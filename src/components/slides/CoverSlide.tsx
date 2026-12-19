@@ -1,0 +1,232 @@
+import { Volume2 } from 'lucide-react';
+import { DictionaryEntry, LessonData, PinyinDisplayMode } from '../../types/lesson';
+import { COVER_AIRPORT_IMAGE } from '../../data/lessonsData';
+import { speakChinese } from '../../utils/speech';
+import { InteractiveChineseText } from '../shared/InteractiveChineseText';
+
+interface CoverSlideProps {
+  lesson: LessonData;
+  dict: Record<string, DictionaryEntry>;
+  vocabSet: Set<string>;
+  pinyinMode: PinyinDisplayMode;
+  speechRate: number;
+  isMobileMode?: boolean;
+  onWordClick: (
+    word: string,
+    entry: DictionaryEntry,
+    rect: { top: number; left: number; width: number; height: number }
+  ) => void;
+}
+
+export function CoverSlide({
+  lesson,
+  dict,
+  vocabSet,
+  speechRate,
+  isMobileMode = false,
+  onWordClick,
+}: CoverSlideProps) {
+  const hasCustomImage = Boolean(lesson.coverImage);
+  const coverImg = lesson.coverImage || COVER_AIRPORT_IMAGE;
+  const featuredWords = lesson.vocabulary.slice(0, 6);
+
+  if (isMobileMode) {
+    return (
+      <div className="relative w-full h-full flex flex-col items-center justify-center px-5 pt-12 pb-5 overflow-y-auto slide-scroll bg-gradient-to-b from-white via-[#F9FCF7] to-[#EFF7EB] text-center">
+        <span className="font-kaiti text-2xl font-extrabold text-[#00796B] tracking-[0.2em]">
+          {lesson.lessonNumberCn}
+        </span>
+
+        <p className="mt-1 text-xs font-semibold text-[#559E2D] tracking-wide">
+          Giáo trình New HSK 3 (HSK 3.0) · 新HSK教程3
+        </p>
+
+        <div className="mt-3 flex flex-col items-center gap-2">
+          <h1 className="font-cn text-3xl font-extrabold text-slate-900 leading-snug tracking-tight">
+            <InteractiveChineseText
+              text={lesson.titleCn}
+              dict={dict}
+              vocabSet={vocabSet}
+              pinyinMode="none"
+              textSizeClass="text-[30px] font-extrabold leading-snug"
+              onWordClick={onWordClick}
+            />
+          </h1>
+
+          <button
+            type="button"
+            onClick={() => speakChinese(lesson.titleCn, speechRate)}
+            aria-label="Nghe đọc tiêu đề bài học"
+            className="inline-flex items-center gap-1.5 px-4 min-h-[40px] rounded-full bg-[#FF8F00] text-white text-xs font-bold hover:bg-[#E65100] shadow-xs transition-colors cursor-pointer"
+          >
+            <Volume2 className="w-4 h-4" />
+            <span>Nghe tiêu đề</span>
+          </button>
+        </div>
+
+        <p className="mt-3 text-base font-semibold text-[#00897B] leading-snug">
+          {lesson.titlePinyin}
+        </p>
+
+        <p className="mt-1.5 text-base font-extrabold text-slate-900 leading-snug">
+          {lesson.titleVn}
+        </p>
+
+        <div className="mt-3 pt-2.5 border-t border-slate-200/80 flex items-center justify-center gap-2.5 text-xs font-medium text-slate-600">
+          <span>{lesson.vocabulary.length} từ mới</span>
+          <span aria-hidden="true">·</span>
+          <span>{lesson.grammar.length} ngữ pháp</span>
+          <span aria-hidden="true">·</span>
+          <span>{lesson.texts.length} bài khóa</span>
+        </div>
+
+        {/* Illustration or Core Vocab Preview */}
+        <div className="mt-4 w-full">
+          {hasCustomImage ? (
+            <div className="w-full aspect-[16/10] rounded-xl overflow-hidden border-2 border-[#8CC63F]/60 shadow-sm bg-[#F1F8E9]">
+              <img
+                src={coverImg}
+                alt={`Minh họa chủ đề ${lesson.titleVn}`}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover"
+              />
+            </div>
+          ) : (
+            <div className="w-full rounded-xl border border-[#8CC63F]/70 bg-white/95 p-3 shadow-xs text-left">
+              <div className="flex items-center justify-between pb-1.5 mb-2 border-b border-[#8CC63F]/30">
+                <span className="font-kaiti text-sm font-extrabold text-[#2E7D32]">
+                  {lesson.lessonNumberCn} · 核心词汇
+                </span>
+                <span className="text-[11px] font-bold text-[#B45309]">
+                  Từ vựng trọng tâm
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {featuredWords.map((v) => (
+                  <div
+                    key={v.stt}
+                    className="rounded-lg bg-[#FAFDF9] border border-[#8CC63F]/40 px-2.5 py-1.5"
+                  >
+                    <div className="font-cn text-base font-extrabold text-[#D32F2F] leading-tight">
+                      {v.hanzi}
+                    </div>
+                    <div className="text-[11px] font-semibold text-[#00897B] truncate">
+                      {v.pinyin}
+                    </div>
+                    <div className="text-[11px] text-slate-600 truncate">
+                      {v.meaning}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative w-full h-full flex items-center px-6 sm:px-10 py-6 bg-gradient-to-br from-white via-[#F9FCF7] to-[#EFF7EB]">
+      {/* Left vertical teal lesson number (第一课) */}
+      <div className="flex flex-col items-center justify-center pr-5 sm:pr-8 border-r-2 border-[#00897B]/25 self-stretch my-8">
+        <span className="writing-vertical font-kaiti text-3xl sm:text-5xl font-bold tracking-[0.22em] text-[#00796B] select-none">
+          {lesson.lessonNumberCn}
+        </span>
+      </div>
+
+      {/* Center title block */}
+      <div className="flex-1 min-w-0 px-5 sm:px-8 flex flex-col justify-center gap-3">
+        <div className="text-xs sm:text-sm font-semibold text-[#559E2D] tracking-wide">
+          Giáo trình New HSK 3 (HSK 3.0) · 新HSK教程3
+        </div>
+
+        <div className="flex items-start gap-3">
+          <h1 className="font-cn text-3xl sm:text-5xl font-extrabold text-slate-900 leading-tight tracking-tight">
+            <InteractiveChineseText
+              text={lesson.titleCn}
+              dict={dict}
+              vocabSet={vocabSet}
+              pinyinMode="none"
+              textSizeClass="text-3xl sm:text-[42px] font-extrabold"
+              onWordClick={onWordClick}
+            />
+          </h1>
+          <button
+            type="button"
+            onClick={() => speakChinese(lesson.titleCn, speechRate)}
+            aria-label="Nghe đọc tiêu đề bài học"
+            className="mt-1 shrink-0 w-9 h-9 rounded-full bg-[#FF8F00] text-white hover:bg-[#E65100] flex items-center justify-center shadow-sm transition-colors cursor-pointer"
+          >
+            <Volume2 className="w-4 h-4" />
+          </button>
+        </div>
+
+        <p className="text-lg sm:text-2xl font-semibold text-[#00897B] tracking-wide">
+          {lesson.titlePinyin}
+        </p>
+
+        <p className="text-base sm:text-xl font-bold text-slate-800 mt-1">
+          {lesson.titleVn}
+        </p>
+
+        <div className="mt-2 pt-3 border-t border-slate-200/80 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm text-slate-600">
+          <span>{lesson.vocabulary.length} từ mới</span>
+          <span aria-hidden="true">·</span>
+          <span>{lesson.grammar.length} điểm ngữ pháp</span>
+          <span aria-hidden="true">·</span>
+          <span>{lesson.texts.length} bài khóa</span>
+        </div>
+      </div>
+
+      {/* Right editorial textbook illustration */}
+      <div className="hidden md:flex w-[38%] shrink-0 items-center justify-center">
+        {hasCustomImage ? (
+          <div className="w-full aspect-[4/3] rounded-xl overflow-hidden border-2 border-[#8CC63F]/60 shadow-md bg-[#F1F8E9]">
+            <img
+              src={coverImg}
+              alt={`Minh họa chủ đề ${lesson.titleVn}`}
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
+          </div>
+        ) : (
+          <div className="w-full aspect-[4/3] rounded-xl border-2 border-[#8CC63F]/70 shadow-md bg-gradient-to-br from-[#F7FBF4] via-white to-[#E8F5E9] p-4 flex flex-col justify-between">
+            <div className="flex items-center justify-between border-b border-[#8CC63F]/30 pb-2">
+              <span className="font-kaiti text-lg font-extrabold text-[#2E7D32]">
+                {lesson.lessonNumberCn} · 核心词汇
+              </span>
+              <span className="px-2 py-0.5 rounded bg-[#FFC107] text-slate-900 text-[11px] font-extrabold">
+                HSK 3.0
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 my-2">
+              {featuredWords.map((v) => (
+                <div
+                  key={v.stt}
+                  className="rounded-lg bg-white/95 border border-[#8CC63F]/40 px-2.5 py-1.5 shadow-2xs"
+                >
+                  <div className="font-cn text-base font-extrabold text-[#D32F2F] leading-tight">
+                    {v.hanzi}
+                  </div>
+                  <div className="text-[11px] font-semibold text-[#00897B] truncate">
+                    {v.pinyin}
+                  </div>
+                  <div className="text-[10px] text-slate-600 truncate">
+                    {v.meaning}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="text-[11px] font-semibold text-[#2E7D32] flex items-center justify-between pt-1 border-t border-[#8CC63F]/30">
+              <span>{lesson.grammar.map((g) => g.titleCn).slice(0, 1).join('')}</span>
+              <span className="text-slate-500">Slide 16:9</span>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

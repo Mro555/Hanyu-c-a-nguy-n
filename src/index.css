@@ -1,0 +1,374 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  body {
+    font-family: "Be Vietnam Pro", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  }
+}
+
+.font-cn {
+  font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+.font-kaiti {
+  font-family: "KaiTi", "STKaiti", "Kaiti SC", "Noto Serif SC", serif;
+}
+
+.font-vn {
+  font-family: "Be Vietnam Pro", system-ui, sans-serif;
+}
+
+.writing-vertical {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+}
+
+.clip-octagon {
+  clip-path: polygon(
+    30% 0%,
+    70% 0%,
+    100% 30%,
+    100% 70%,
+    70% 100%,
+    30% 100%,
+    0% 70%,
+    0% 30%
+  );
+}
+
+/* Hide scrollbars cleanly while keeping smooth horizontal/vertical scroll */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* 米字格 (Mi-zi-ge) interactive calligraphy grid */
+.mizige-grid {
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(to right, transparent calc(50% - 0.5px), rgba(211, 47, 47, 0.35) calc(50% - 0.5px), rgba(211, 47, 47, 0.35) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+    linear-gradient(to bottom, transparent calc(50% - 0.5px), rgba(211, 47, 47, 0.35) calc(50% - 0.5px), rgba(211, 47, 47, 0.35) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+    linear-gradient(45deg, transparent calc(50% - 0.5px), rgba(211, 47, 47, 0.22) calc(50% - 0.5px), rgba(211, 47, 47, 0.22) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+    linear-gradient(-45deg, transparent calc(50% - 0.5px), rgba(211, 47, 47, 0.22) calc(50% - 0.5px), rgba(211, 47, 47, 0.22) calc(50% + 0.5px), transparent calc(50% + 0.5px));
+}
+
+/* Subtle custom scrollbars for slide interiors & sidebars */
+.slide-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.slide-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.slide-scroll::-webkit-scrollbar-thumb {
+  background: rgba(46, 125, 50, 0.24);
+  border-radius: 999px;
+}
+.slide-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(46, 125, 50, 0.45);
+}
+
+/* 3D Flashcard Flip */
+.perspective-1000 {
+  perspective: 1000px;
+}
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+.backface-hidden {
+  backface-visibility: hidden;
+}
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+/* AI Call Sound-Wave Ring Animation */
+@keyframes aiWaveRipple {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.72;
+  }
+  70% {
+    transform: scale(1.26);
+    opacity: 0.14;
+  }
+  100% {
+    transform: scale(1.34);
+    opacity: 0;
+  }
+}
+
+.ai-wave-ring {
+  animation: aiWaveRipple 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+.ai-wave-ring-delay {
+  animation: aiWaveRipple 1.8s cubic-bezier(0.22, 1, 0.36, 1) 0.65s infinite;
+}
+
+/* ============================================================================
+   DARK MODE — Eye-friendly Slate/Charcoal surfaces with high-contrast Hanzi,
+   Mint-Teal Pinyin (#5EEAD4), and Coral-Red highlights (#F87171).
+   Light Mode remains 100% untouched.
+   ============================================================================ */
+.dark body {
+  background-color: #0f172a;
+  color: #f8fafc;
+}
+
+.dark .slide-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+}
+.dark .slide-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.55);
+}
+
+/* Slide Canvas & Integrated Bottom Navigation */
+.dark [data-testid="slide-canvas"] {
+  background-color: #181f26 !important;
+  border-color: #2e7d32 !important;
+  color: #f8fafc;
+}
+
+.dark [data-testid="slide-nav-footer"] {
+  background-color: #1e2732 !important;
+  border-top-color: #334155 !important;
+  color: #f8fafc !important;
+}
+
+/* Slide interiors, Word Lookup Popover/Sheet, Modals, and Sidebar */
+.dark [data-testid="slide-canvas"] .bg-white,
+.dark [data-testid="slide-canvas"] .bg-white\/95,
+.dark [data-testid="slide-canvas"] .bg-white\/90,
+.dark [data-testid="slide-canvas"] .bg-white\/85,
+.dark [data-testid="slide-canvas"] .bg-white\/80,
+.dark [data-testid="slide-canvas"] .bg-white\/60,
+.dark [data-testid="word-lookup-bottom-sheet"],
+.dark [data-testid="word-lookup-bottom-sheet"] .bg-white,
+.dark [role="dialog"]:not([data-testid="settings-popover"]),
+.dark [role="dialog"]:not([data-testid="settings-popover"]) .bg-white,
+.dark aside,
+.dark aside .bg-white {
+  background-color: #1e293b !important;
+  color: #f8fafc;
+}
+
+.dark [data-testid="slide-canvas"] .bg-slate-50,
+.dark [data-testid="slide-canvas"] .bg-slate-100,
+.dark [data-testid="word-lookup-bottom-sheet"] .bg-slate-50,
+.dark [data-testid="word-lookup-bottom-sheet"] .bg-slate-100,
+.dark [role="dialog"]:not([data-testid="settings-popover"]) .bg-slate-50,
+.dark [role="dialog"]:not([data-testid="settings-popover"]) .bg-slate-100,
+.dark aside .bg-slate-50,
+.dark aside .bg-slate-100 {
+  background-color: #243040 !important;
+}
+
+.dark [data-testid="slide-canvas"] .bg-\[\#FAFDF9\],
+.dark [data-testid="slide-canvas"] .bg-\[\#F7FBF4\],
+.dark [data-testid="slide-canvas"] .bg-\[\#F1F8E9\],
+.dark [data-testid="slide-canvas"] .bg-\[\#E8F5E9\],
+.dark [data-testid="word-lookup-bottom-sheet"] .bg-\[\#FAFDF9\],
+.dark [data-testid="word-lookup-bottom-sheet"] .bg-\[\#F7FBF4\],
+.dark [data-testid="word-lookup-bottom-sheet"] .bg-\[\#E8F5E9\],
+.dark [role="dialog"]:not([data-testid="settings-popover"]) .bg-\[\#FAFDF9\],
+.dark [role="dialog"]:not([data-testid="settings-popover"]) .bg-\[\#F7FBF4\],
+.dark [role="dialog"]:not([data-testid="settings-popover"]) .bg-\[\#E8F5E9\],
+.dark aside .bg-\[\#F7FBF4\],
+.dark aside .bg-\[\#E8F5E9\] {
+  background-color: #1a2d23 !important;
+}
+
+.dark [data-testid="slide-canvas"] .bg-\[\#FFFDF5\],
+.dark [data-testid="slide-canvas"] .bg-\[\#FFFDF2\],
+.dark [data-testid="slide-canvas"] .bg-\[\#FFFDE7\],
+.dark [data-testid="slide-canvas"] .bg-\[\#FFF8E1\],
+.dark [data-testid="slide-canvas"] .bg-amber-50,
+.dark [data-testid="slide-canvas"] .bg-amber-50\/70,
+.dark [data-testid="word-lookup-bottom-sheet"] .bg-\[\#FFF8E1\],
+.dark [data-testid="word-lookup-bottom-sheet"] .bg-\[\#FFFDF2\],
+.dark [data-testid="word-lookup-bottom-sheet"] .bg-amber-50,
+.dark [role="dialog"]:not([data-testid="settings-popover"]) .bg-\[\#FFF8E1\],
+.dark [role="dialog"]:not([data-testid="settings-popover"]) .bg-\[\#FFFDF2\] {
+  background-color: #2c2416 !important;
+}
+
+.dark [data-testid="word-lookup-bottom-sheet"] textarea,
+.dark [role="dialog"]:not([data-testid="settings-popover"]) textarea {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+  border-color: #475569 !important;
+}
+
+.dark [data-testid="slide-canvas"] .bg-\[\#E1F5FE\],
+.dark [data-testid="slide-canvas"] .bg-\[\#F5FBFF\] {
+  background-color: #162a3a !important;
+}
+
+.dark [data-testid="slide-canvas"] .bg-\[\#B3E5FC\] {
+  background-color: #1e3a52 !important;
+  color: #e0f2fe !important;
+}
+
+.dark [data-testid="slide-canvas"] .bg-red-50,
+.dark [data-testid="slide-canvas"] .bg-red-50\/80,
+.dark [data-testid="slide-canvas"] .bg-red-50\/85,
+.dark [data-testid="slide-canvas"] .bg-rose-50 {
+  background-color: #3a1d24 !important;
+}
+
+/* Dark Mode Typography inside Slides, Popovers, Modals, and Sidebar */
+.dark [data-testid="slide-canvas"] .text-slate-900,
+.dark [data-testid="slide-canvas"] .text-slate-800,
+.dark [data-testid="word-lookup-bottom-sheet"] .text-slate-900,
+.dark [data-testid="word-lookup-bottom-sheet"] .text-slate-800,
+.dark [role="dialog"]:not([data-testid="settings-popover"]) .text-slate-900,
+.dark [role="dialog"]:not([data-testid="settings-popover"]) .text-slate-800,
+.dark aside .text-slate-900,
+.dark aside .text-slate-800 {
+  color: #f8fafc !important;
+}
+
+.dark [data-testid="slide-canvas"] .text-slate-700,
+.dark [data-testid="slide-canvas"] .text-slate-600,
+.dark [data-testid="word-lookup-bottom-sheet"] .text-slate-700,
+.dark [data-testid="word-lookup-bottom-sheet"] .text-slate-600,
+.dark [role="dialog"]:not([data-testid="settings-popover"]) .text-slate-700,
+.dark [role="dialog"]:not([data-testid="settings-popover"]) .text-slate-600,
+.dark aside .text-slate-700,
+.dark aside .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+
+.dark [data-testid="slide-canvas"] .text-slate-500,
+.dark [data-testid="slide-canvas"] .text-slate-400,
+.dark [data-testid="word-lookup-bottom-sheet"] .text-slate-500,
+.dark [role="dialog"]:not([data-testid="settings-popover"]) .text-slate-500,
+.dark aside .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+/* Bright Mint-Teal Pinyin & Blue Accents (#5EEAD4) */
+.dark [data-testid="slide-canvas"] .text-\[\#00796B\],
+.dark [data-testid="slide-canvas"] .text-\[\#00897B\],
+.dark [data-testid="slide-canvas"] .text-\[\#00695C\],
+.dark [data-testid="slide-canvas"] .text-\[\#01579B\],
+.dark [data-testid="slide-canvas"] .text-\[\#0277BD\],
+.dark [data-testid="word-lookup-bottom-sheet"] .text-\[\#00796B\],
+.dark [data-testid="word-lookup-bottom-sheet"] .text-\[\#00897B\],
+.dark [data-testid="flashcard-studio"] .text-\[\#00796B\],
+.dark [role="dialog"]:not([data-testid="settings-popover"]) .text-\[\#00796B\] {
+  color: #5eead4 !important;
+}
+
+/* Coral-Red Highlights & Answers (#F87171) */
+.dark [data-testid="slide-canvas"] .text-\[\#D32F2F\],
+.dark [data-testid="slide-canvas"] .text-\[\#C62828\],
+.dark [data-testid="slide-canvas"] .text-red-600,
+.dark [data-testid="slide-canvas"] .text-rose-700,
+.dark [data-testid="word-lookup-bottom-sheet"] .text-\[\#D32F2F\],
+.dark [data-testid="word-lookup-bottom-sheet"] .text-red-600,
+.dark [data-testid="flashcard-studio"] .text-\[\#D32F2F\],
+.dark [role="dialog"]:not([data-testid="settings-popover"]) .text-\[\#D32F2F\],
+.dark [role="dialog"]:not([data-testid="settings-popover"]) .text-red-600 {
+  color: #f87171 !important;
+}
+
+/* Luminous Tone Colors & Green / Amber Accents in Dark Mode */
+.dark [data-testid="slide-canvas"] .text-\[\#2E7D32\],
+.dark [data-testid="slide-canvas"] .text-\[\#559E2D\],
+.dark [data-testid="slide-canvas"] .text-emerald-700,
+.dark [data-testid="word-lookup-bottom-sheet"] .text-\[\#2E7D32\],
+.dark [data-testid="word-lookup-bottom-sheet"] .text-emerald-700,
+.dark [data-testid="flashcard-studio"] .text-\[\#2E7D32\],
+.dark [role="dialog"]:not([data-testid="settings-popover"]) .text-\[\#2E7D32\],
+.dark [role="dialog"]:not([data-testid="settings-popover"]) .text-emerald-700,
+.dark aside .text-\[\#2E7D32\] {
+  color: #86efac !important;
+}
+
+.dark [data-testid="slide-canvas"] .text-\[\#B45309\],
+.dark [data-testid="slide-canvas"] .text-\[\#D97706\],
+.dark [data-testid="slide-canvas"] .text-amber-600,
+.dark [data-testid="slide-canvas"] .text-amber-800\/80,
+.dark [data-testid="word-lookup-bottom-sheet"] .text-\[\#B45309\],
+.dark [data-testid="word-lookup-bottom-sheet"] .text-\[\#D97706\],
+.dark [data-testid="word-lookup-bottom-sheet"] .text-amber-600,
+.dark [data-testid="flashcard-studio"] .text-\[\#D97706\],
+.dark [role="dialog"]:not([data-testid="settings-popover"]) .text-\[\#B45309\],
+.dark [role="dialog"]:not([data-testid="settings-popover"]) .text-\[\#D97706\],
+.dark [role="dialog"]:not([data-testid="settings-popover"]) .text-amber-600 {
+  color: #fcd34d !important;
+}
+
+.dark [data-testid="slide-canvas"] .text-blue-600,
+.dark [data-testid="slide-canvas"] .text-\[\#1D4ED8\],
+.dark [data-testid="word-lookup-bottom-sheet"] .text-blue-600,
+.dark [data-testid="word-lookup-bottom-sheet"] .text-\[\#1D4ED8\],
+.dark [data-testid="flashcard-studio"] .text-\[\#1D4ED8\],
+.dark [role="dialog"]:not([data-testid="settings-popover"]) .text-blue-600,
+.dark [role="dialog"]:not([data-testid="settings-popover"]) .text-\[\#1D4ED8\] {
+  color: #7dd3fc !important;
+}
+
+/* Dark Borders & Dividers */
+.dark [data-testid="slide-canvas"] .border-slate-200,
+.dark [data-testid="slide-canvas"] .border-slate-200\/80,
+.dark [data-testid="slide-canvas"] .border-slate-200\/90,
+.dark [data-testid="slide-canvas"] .border-slate-300,
+.dark [data-testid="word-lookup-bottom-sheet"] .border-slate-200,
+.dark [data-testid="word-lookup-bottom-sheet"] .border-slate-300,
+.dark [role="dialog"]:not([data-testid="settings-popover"]) .border-slate-200,
+.dark [role="dialog"]:not([data-testid="settings-popover"]) .border-slate-300,
+.dark aside .border-slate-200 {
+  border-color: #334155 !important;
+}
+
+.dark [data-testid="slide-canvas"] .divide-slate-100 > :not(:last-child),
+.dark [data-testid="slide-canvas"] .divide-slate-200 > :not(:last-child),
+.dark aside .divide-slate-100 > :not(:last-child) {
+  border-color: #334155 !important;
+}
+
+.dark [data-testid="slide-canvas"] .bg-\[\#DCECD3\] {
+  background-color: #334155 !important;
+}
+
+/* Preserve dark readable ink on bright yellow/cyan pills & calligraphy rice-paper */
+.dark [data-testid="slide-canvas"] .bg-\[\#4FC3F7\],
+.dark [data-testid="slide-canvas"] .bg-\[\#4FC3F7\] *,
+.dark [data-testid="slide-canvas"] .bg-\[\#FFC107\],
+.dark [data-testid="slide-canvas"] .bg-\[\#FFC107\] * {
+  color: #0f172a !important;
+}
+
+.dark .mizige-grid {
+  background-color: #f8fafc !important;
+}
+.dark .mizige-grid span {
+  color: #1e293b !important;
+}
+
+/* Gentle hover states in Dark Mode */
+.dark [data-testid="slide-canvas"] button.group:hover {
+  background-color: rgba(140, 198, 63, 0.16) !important;
+}
+.dark [data-testid="slide-canvas"] tr:hover {
+  background-color: rgba(140, 198, 63, 0.1) !important;
+}
+
+/* Soft dark ink-wash background on Divider & Ending slides */
+.dark [data-testid="slide-canvas"] img[alt*="thủy mặc"] {
+  opacity: 0.18 !important;
+  filter: invert(1) hue-rotate(180deg);
+}
+
+/* Cover slide vertical teal title contrast */
+.dark [data-testid="slide-canvas"] .bg-gradient-to-br {
+  background-image: none !important;
+  background-color: #181f26 !important;
+}
+

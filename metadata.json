@@ -1,0 +1,6 @@
+{
+  "name": "Hán Ngữ Nhất Tâm – New HSK 3 Interactive Slides",
+  "description": "Ứng dụng học tiếng Trung tương tác dạng Slide trình chiếu 16:9 theo giáo trình New HSK 3 (HSK 3.0) chuẩn Trung tâm Hán Ngữ Nhất Tâm, tích hợp tra từ thông minh, luyện viết chữ Hán và Flashcard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
