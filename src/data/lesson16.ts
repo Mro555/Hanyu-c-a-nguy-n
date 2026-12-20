@@ -1089,7 +1089,7 @@ export const LESSON_16: LessonData = {
           id: 'l16-t2-7',
           speaker: '刘小明',
           speakerColor: 'red',
-          cn: '我听说有的熊猫出国了，它们去哪儿了？',
+          cn: '我听说有的熊猫出国了，他们去哪儿了？',
           pinyin: 'Wǒ tīngshuō yǒude xióngmāo chūguó le, tāmen qù nǎr le?',
           vn: 'Con nghe nói có một số con gấu trúc đã ra nước ngoài, chúng đi đâu vậy ạ?',
         },
