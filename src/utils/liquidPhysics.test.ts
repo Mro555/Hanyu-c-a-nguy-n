@@ -501,7 +501,7 @@ test('Mobile VocabSlide Scroll-End Gate & Scroll-Top Gate strictly prevent prema
   assert.equal(freshAfterPause.nextActiveIdx, 2);
 });
 
-test('computeVocabDeckWindow bounds visible stacked spines to 3-4 upcoming cards across 27-word consolidated lessons', () => {
+test('computeVocabDeckWindow strictly shows at most 1 prev + active + 1 next spine across 27-word consolidated lessons on 16:9 and 9:16', () => {
   // Initial overview (-1)
   const desktopOverview = computeVocabDeckWindow(-1, 27, false);
   assert.equal(desktopOverview.startIdx, 0);
@@ -514,30 +514,35 @@ test('computeVocabDeckWindow bounds visible stacked spines to 3-4 upcoming cards
   assert.equal(mobileOverview.endIdx, 4);
   assert.equal(mobileOverview.hiddenAfterCount, 22);
 
-  // Active Card 0 (Desktop shows 4 upcoming spines below; Mobile shows 3 upcoming spines below)
-  const desktopFirst = computeVocabDeckWindow(0, 27, false);
-  assert.equal(desktopFirst.startIdx, 0);
-  assert.equal(desktopFirst.endIdx, 4);
-  assert.equal(desktopFirst.hiddenAfterCount, 22);
+  // First word (index 0 => "01"): NO prev bar, NO prev card -> only 01 + 02 + remaining 25
+  for (const isMobile of [false, true]) {
+    const first = computeVocabDeckWindow(0, 27, isMobile);
+    assert.equal(first.startIdx, 0);
+    assert.equal(first.endIdx, 1);
+    assert.equal(first.hiddenBeforeCount, 0);
+    assert.equal(first.hiddenAfterCount, 25);
 
-  const mobileFirst = computeVocabDeckWindow(0, 27, true);
-  assert.equal(mobileFirst.startIdx, 0);
-  assert.equal(mobileFirst.endIdx, 3);
-  assert.equal(mobileFirst.hiddenAfterCount, 23);
+    // Second word (index 1 => "02"): NO top collapsed bar, shows 01 + 02 + 03 + remaining 24
+    const second = computeVocabDeckWindow(1, 27, isMobile);
+    assert.equal(second.startIdx, 0);
+    assert.equal(second.endIdx, 2);
+    assert.equal(second.hiddenBeforeCount, 0);
+    assert.equal(second.hiddenAfterCount, 24);
 
-  // Middle card (index 4 => "Từ 5 / 27"): 1 spine above (idx 3) + active (idx 4) + 3 spines below (5,6,7)
-  const middle = computeVocabDeckWindow(4, 27, false);
-  assert.equal(middle.startIdx, 3);
-  assert.equal(middle.endIdx, 7);
-  assert.equal(middle.hiddenBeforeCount, 3);
-  assert.equal(middle.hiddenAfterCount, 19);
+    // Word 08/27 (index 7): top collapsed 6 (01-06) + prev 07 + active 08 + next 09 + remaining 18
+    const eighth = computeVocabDeckWindow(7, 27, isMobile);
+    assert.equal(eighth.startIdx, 6);
+    assert.equal(eighth.endIdx, 8);
+    assert.equal(eighth.hiddenBeforeCount, 6);
+    assert.equal(eighth.hiddenAfterCount, 18);
 
-  // Last card (index 26 => "Từ 27 / 27"): 1 spine above (25) + active (26), 0 after
-  const last = computeVocabDeckWindow(26, 27, true);
-  assert.equal(last.startIdx, 25);
-  assert.equal(last.endIdx, 26);
-  assert.equal(last.hiddenBeforeCount, 25);
-  assert.equal(last.hiddenAfterCount, 0);
+    // Last word (index 26 => "27"): top collapsed 25 + prev 26 + active 27, NO next card & NO bottom bar
+    const last = computeVocabDeckWindow(26, 27, isMobile);
+    assert.equal(last.startIdx, 25);
+    assert.equal(last.endIdx, 26);
+    assert.equal(last.hiddenBeforeCount, 25);
+    assert.equal(last.hiddenAfterCount, 0);
+  }
 });
 
 test('Sidebar 3D Proximity Wave elevates hovered lesson, ripples ±2 neighbors symmetrically, and settles flat on leave', () => {

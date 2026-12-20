@@ -344,6 +344,8 @@ export default function App() {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
+      if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+
       if (e.key === 'ArrowRight') {
         e.preventDefault();
         goToSlide(slideIndex + 1);
@@ -585,16 +587,35 @@ export default function App() {
         return currentSlide.lessonText ? (
           <TextDialogueSlide
             key={currentSlide.id}
-            lessonText={currentSlide.lessonText}
+            lessonId={currentLesson.id}
+            lessonNumberCn={currentLesson.lessonNumberCn}
+            lessonTexts={currentLesson.texts}
+            initialTextIndex={Math.max(0, currentSlide.lessonText.index - 1)}
+            lessonVocabulary={currentLesson.vocabulary}
+            lessonGrammar={currentLesson.grammar}
             dict={dict}
             vocabSet={vocabSet}
+            bookmarkedSet={bookmarkedSet}
             pinyinMode={readingSettings.pinyinMode}
             showTranslation={readingSettings.showTranslation}
             speechRate={readingSettings.speechRate}
-            maskedSpeaker={readingSettings.maskedSpeaker}
-            onSetMaskedSpeaker={(sp) =>
-              handleUpdateSettings({ maskedSpeaker: sp })
+            overlaysOpen={
+              sidebarOpen || flashcardOpen || importerOpen || settingsOpen || Boolean(activeLookup)
             }
+            onTogglePinyin={() =>
+              handleUpdateSettings({
+                pinyinMode: readingSettings.pinyinMode === 'none' ? 'all' : 'none',
+              })
+            }
+            onToggleTranslation={() =>
+              handleUpdateSettings({
+                showTranslation: !readingSettings.showTranslation,
+              })
+            }
+            onChangeSpeechRate={(rate) =>
+              handleUpdateSettings({ speechRate: rate })
+            }
+            onToggleVocabBookmark={handleToggleVocabBookmark}
             onWordClick={handleWordClick}
             isMobileMode={isMobileMode}
           />

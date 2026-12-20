@@ -310,9 +310,9 @@ export function VocabSlide({
             >
               <span className="inline-flex items-center gap-1">
                 <ChevronUp className="w-3 h-3 text-[#2E7D32]" />
-                <span>Đã qua {deckWindow.hiddenBeforeCount} từ phía trên</span>
+                <span>Đã thu gọn {deckWindow.hiddenBeforeCount} từ phía trên</span>
               </span>
-              <span className="text-[10px] font-bold text-[#2E7D32]">Về từ 01</span>
+              <span className="text-[10px] font-bold text-[#2E7D32]">Quay về từ 01</span>
             </button>
           )}
 
@@ -541,9 +541,9 @@ export function VocabSlide({
             >
               <span className="inline-flex items-center gap-1">
                 <ChevronsDown className="w-3 h-3 text-[#2E7D32]" />
-                <span>Còn {deckWindow.hiddenAfterCount} từ tiếp theo</span>
+                <span>Còn {deckWindow.hiddenAfterCount} từ kế tiếp trong bài</span>
               </span>
-              <span className="text-[10px] font-bold text-[#2E7D32]">Cuộn tiếp</span>
+              <span className="text-[10px] font-bold text-[#2E7D32]">Cuộn tiếp ↓</span>
             </button>
           )}
 

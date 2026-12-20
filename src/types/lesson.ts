@@ -163,6 +163,8 @@ export interface DialogueLine {
   cn: string;
   pinyin: string;
   vn: string;
+  startTime?: number;
+  endTime?: number;
 }
 
 export interface ChoiceQuestion {
@@ -188,6 +190,7 @@ export interface LessonText {
   titleCn: string; // e.g., 课文一
   subtitleCn: string;
   subtitleVn: string;
+  audioUrl?: string;
   isMonologue?: boolean;
   speakers: string[];
   lines: DialogueLine[];

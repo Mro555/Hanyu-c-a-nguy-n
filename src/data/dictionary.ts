@@ -53,7 +53,13 @@ export const BASE_DICTIONARY: Record<string, DictionaryEntry> = {
   '刘明': { hanzi: '刘明', pinyin: 'Liú Míng', meaning: 'Lưu Minh (tên nhân vật)', hanViet: 'Lưu Minh', pos: '专名', hskLevel: 'HSK 3' },
   '王一雪': { hanzi: '王一雪', pinyin: 'Wáng Yīxuě', meaning: 'Vương Nhất Tuyết (tên nhân vật)', hanViet: 'Vương Nhất Tuyết', pos: '专名', hskLevel: 'HSK 3' },
   '李文': { hanzi: '李文', pinyin: 'Lǐ Wén', meaning: 'Lý Văn (tên nhân vật)', hanViet: 'Lý Văn', pos: '专名', hskLevel: 'HSK 3' },
-  '白嘉月': { hanzi: '白嘉月', pinyin: 'Bái Jiāyuè', meaning: 'Bạch Gia Nguyệt (tên nhân vật)', hanViet: 'Bạch Gia Nguyệt', pos: '专名', hskLevel: 'HSK 3' },
+  '同乐': { hanzi: '同乐', pinyin: 'Tónglè', meaning: 'Đồng Lạc (tên nhân vật Dương Đồng Lạc)', hanViet: 'Đồng Lạc', pos: '专名', hskLevel: 'HSK 3' },
+  '沙发': { hanzi: '沙发', pinyin: 'shāfā', meaning: 'ghế sofa', hanViet: 'sa phát', pos: '名', hskLevel: 'HSK 2' },
+  '高个子': { hanzi: '高个子', pinyin: 'gāogèzi', meaning: 'người cao lớn, vóc người cao', hanViet: 'cao cá tử', pos: '名', hskLevel: 'HSK 3' },
+  '行李领取处': { hanzi: '行李领取处', pinyin: 'xíngli lǐngqǔchù', meaning: 'khu vực nhận hành lý', hanViet: 'hành lý lĩnh thủ xứ', pos: '名', hskLevel: 'HSK 3' },
+  '大厅': { hanzi: '大厅', pinyin: 'dàtīng', meaning: 'đại sảnh, sảnh lớn', hanViet: 'đại sảnh', pos: '名', hskLevel: 'HSK 3' },
+  '电话号码': { hanzi: '电话号码', pinyin: 'diànhuà hàomǎ', meaning: 'số điện thoại', hanViet: 'điện thoại hiệu mã', pos: '名', hskLevel: 'HSK 3' },
+  '接机': { hanzi: '接机', pinyin: 'jiējī', meaning: 'đón ở sân bay', hanViet: 'tiếp cơ', pos: '动', hskLevel: 'HSK 3' },
 
   // === Common HSK 1-3 words used in Lesson 1 sentences & dialogues ===
   '我们': { hanzi: '我们', pinyin: 'wǒmen', meaning: 'chúng tôi, chúng ta', hanViet: 'ngã môn', pos: '代', hskLevel: 'HSK 1' },

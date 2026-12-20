@@ -28,7 +28,7 @@ export const DEFAULT_READING_SETTINGS: ReadingSettings = {
 };
 
 const VALID_PINYIN_MODES: readonly PinyinDisplayMode[] = ['all', 'vocab', 'none'];
-const VALID_SPEECH_RATES = [0.75, 1.0, 1.25];
+const VALID_SPEECH_RATES = [0.5, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5];
 
 /**
  * Determine initial slide layout mode from saved localStorage preference

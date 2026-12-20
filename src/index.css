@@ -1750,6 +1750,82 @@ button:not(:disabled):not([role="switch"]):not(.ios-no-press):not(.ios-card-pres
   }
 }
 
+/* 11b. Bài khóa (课文) 2-Column Audio Bar Chrome, Mini Switches & Dark Mode Calibration */
+[data-slide-font-size] [data-no-slide-scale="true"],
+[data-slide-font-size] [data-no-slide-scale="true"] * {
+  --slide-font-scale: 1;
+  --slide-display-scale: 1;
+}
+
+.text-mini-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 34px;
+  height: 20px;
+  padding: 2px;
+  border-radius: 9999px;
+  background-color: rgba(203, 213, 225, 0.92);
+  transition: background-color 200ms ease;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.dark .text-mini-switch {
+  background-color: rgba(71, 85, 105, 0.85);
+}
+
+.text-mini-switch[aria-checked="true"] {
+  background-color: #559e2d;
+}
+
+.dark .text-mini-switch[aria-checked="true"] {
+  background-color: #22c55e;
+}
+
+.text-mini-switch-thumb {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background-color: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.28);
+  transform: translate3d(0, 0, 0);
+  transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.text-mini-switch[aria-checked="true"] .text-mini-switch-thumb {
+  transform: translate3d(14px, 0, 0);
+}
+
+.dark [data-testid="slide-canvas"] [data-testid="text-dialogue-slide"] {
+  background-color: #141c24 !important;
+}
+
+.dark [data-testid="slide-canvas"] [data-testid="text-reader-column"] {
+  background-color: #181f26 !important;
+  border-right-color: #334155 !important;
+}
+
+.dark [data-testid="slide-canvas"] [data-testid="text-vocab-column"] {
+  background-color: #131b24 !important;
+}
+
+.dark [data-testid="slide-canvas"] [data-testid="text-audio-bar"] {
+  background-color: #18222f !important;
+  border-top-color: #334155 !important;
+}
+
+.dark [data-testid="slide-canvas"] [data-testid="text-dialogue-slide"] article[data-speaking="true"] {
+  background-color: #1b3527 !important;
+  border-color: rgba(74, 222, 128, 0.65) !important;
+}
+
+.dark [data-testid="slide-canvas"] [data-testid="text-dialogue-slide"] [data-vocab-highlighted="true"] {
+  background-color: #2f2513 !important;
+  border-color: rgba(251, 191, 36, 0.65) !important;
+}
+
 /* 12. Accessibility: Respect OS Reduced Motion Preference */
 @media (prefers-reduced-motion: reduce) {
   .vocab-deck-cue-icon {

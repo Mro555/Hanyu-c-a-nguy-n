@@ -105,8 +105,8 @@ export interface VocabDeckWindow {
 
 /**
  * Computes the visible sliding stack window for long consolidated vocabulary decks (20–30 words).
- * Keeps at most 1 collapsed spine immediately above and 3–4 upcoming spines stacked below
- * so the active card's detail body always enjoys spacious reading & 米字格 writing room.
+ * Strictly keeps at most 1 previous spine above and 1 upcoming spine below the active card
+ * on both 16:9 and 9:16 so the expanded detail body & 米字格 canvas maximize vertical space.
  */
 export function computeVocabDeckWindow(
   activeIdx: number,
@@ -129,11 +129,8 @@ export function computeVocabDeckWindow(
   }
 
   const clampedActive = Math.max(0, Math.min(itemCount - 1, activeIdx));
-  const maxBefore = 1;
-  const maxAfter = !isMobileMode && clampedActive === 0 ? 4 : 3;
-
-  const startIdx = Math.max(0, clampedActive - maxBefore);
-  const endIdx = Math.min(itemCount - 1, clampedActive + maxAfter);
+  const startIdx = Math.max(0, clampedActive - 1);
+  const endIdx = Math.min(itemCount - 1, clampedActive + 1);
 
   return {
     startIdx,
