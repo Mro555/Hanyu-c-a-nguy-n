@@ -1826,6 +1826,20 @@ button:not(:disabled):not([role="switch"]):not(.ios-no-press):not(.ios-card-pres
   border-color: rgba(251, 191, 36, 0.65) !important;
 }
 
+.dark [data-testid="slide-canvas"] [data-testid="homework-slide"] {
+  background-color: #141c24 !important;
+}
+
+.dark [data-testid="slide-canvas"] [data-testid="homework-action-bar"] {
+  background-color: #18222f !important;
+  border-top-color: #334155 !important;
+}
+
+.dark [data-testid="slide-canvas"] [data-testid="sbt-audio-player"] {
+  background-color: #18232e !important;
+  border-color: #334155 !important;
+}
+
 /* 12. Accessibility: Respect OS Reduced Motion Preference */
 @media (prefers-reduced-motion: reduce) {
   .vocab-deck-cue-icon {

@@ -163,6 +163,14 @@ export function buildLessonSlides(lesson: LessonData): SlideDescriptor[] {
     label: 'Tổng kết bài học',
   });
 
+  // 8. Homework Slide (课后作业 · Bài tập về nhà)
+  slides.push({
+    id: `l${lesson.id}-homework`,
+    type: 'homework',
+    section: 'homework',
+    label: `课后作业 · Bài tập về nhà (Bài ${lesson.id})`,
+  });
+
   return slides;
 }
 
@@ -179,9 +187,18 @@ export function getSectionStartIndices(
     grammar: 0,
     text: 0,
     practice: 0,
+    homework: Math.max(0, slides.length - 1),
   };
 
-  const keys: SlideSectionKey[] = ['cover', 'warmup', 'vocab', 'grammar', 'text', 'practice'];
+  const keys: SlideSectionKey[] = [
+    'cover',
+    'warmup',
+    'vocab',
+    'grammar',
+    'text',
+    'practice',
+    'homework',
+  ];
   for (const key of keys) {
     if (key === 'vocab') {
       const directVocabIdx = slides.findIndex((s) => s.type === 'vocab');

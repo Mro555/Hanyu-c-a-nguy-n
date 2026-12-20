@@ -59,6 +59,14 @@ import { ExerciseFillBlankSlide } from './components/slides/ExerciseFillBlankSli
 import { ActivityCultureSlide } from './components/slides/ActivityCultureSlide';
 import { StudySummarySlide } from './components/slides/StudySummarySlide';
 import { EndingSlide } from './components/slides/EndingSlide';
+import { HomeworkSlide } from './components/slides/HomeworkSlide';
+import {
+  HomeworkGradeResult,
+  HomeworkLessonProgress,
+  loadHomeworkProgressMap,
+  saveHomeworkProgressMap,
+  updateHomeworkProgressMap,
+} from './data/homework';
 
 import { SettingsPopover } from './components/features/SettingsPopover';
 import { WordLookupPopover } from './components/features/WordLookupPopover';
@@ -76,6 +84,7 @@ const SECTION_NAV_ITEMS: { key: SlideSectionKey; label: string }[] = [
   { key: 'grammar', label: 'Ngữ pháp' },
   { key: 'text', label: 'Bài khóa' },
   { key: 'practice', label: 'Luyện tập' },
+  { key: 'homework', label: 'Bài tập về nhà' },
 ];
 
 function loadFromStorage<T>(key: string, fallback: T): T {
@@ -130,6 +139,21 @@ export default function App() {
   const [exerciseScores, setExerciseScores] = useState<
     Record<string, { correct: number; total: number }>
   >({});
+
+  const [homeworkProgressMap, setHomeworkProgressMap] = useState<
+    Record<number, HomeworkLessonProgress>
+  >(() => loadHomeworkProgressMap());
+
+  const handleSaveHomeworkProgress = useCallback(
+    (lessonId: number, grade: HomeworkGradeResult) => {
+      setHomeworkProgressMap((prev) => {
+        const next = updateHomeworkProgressMap(prev, lessonId, grade);
+        saveHomeworkProgressMap(next);
+        return next;
+      });
+    },
+    []
+  );
 
   // UI overlays state
   const [activeLookup, setActiveLookup] = useState<ActiveWordLookup | null>(null);
@@ -677,6 +701,21 @@ export default function App() {
             isMobileMode={isMobileMode}
           />
         ) : null;
+      case 'homework':
+        return (
+          <HomeworkSlide
+            key={currentSlide.id}
+            lesson={currentLesson}
+            dict={dict}
+            vocabSet={vocabSet}
+            pinyinMode={readingSettings.pinyinMode}
+            showTranslation={readingSettings.showTranslation}
+            savedProgress={homeworkProgressMap[currentLesson.id] ?? null}
+            onSaveProgress={handleSaveHomeworkProgress}
+            onWordClick={handleWordClick}
+            isMobileMode={isMobileMode}
+          />
+        );
       case 'ending':
       default:
         return (
@@ -686,7 +725,11 @@ export default function App() {
             totalSlides={slides.length}
             bookmarkedCount={bookmarks.length}
             exerciseScoreSummary={exerciseScoreSummary}
+            homeworkProgress={homeworkProgressMap[currentLesson.id] ?? null}
             onOpenFlashcards={() => setFlashcardOpen(true)}
+            onOpenHomework={() =>
+              scheduleWaterDropAction(() => goToSlide(sectionStarts.homework))
+            }
             onRestartLesson={() => goToSlide(0)}
             isMobileMode={isMobileMode}
           />
@@ -773,7 +816,7 @@ export default function App() {
           <nav
             ref={sectionNavRef}
             aria-label="Nhảy nhanh theo mục bài học"
-            className="relative hidden sm:flex items-center gap-1.5 md:gap-3 overflow-x-auto no-scrollbar min-w-0"
+            className="relative hidden sm:flex items-center gap-1 md:gap-2 overflow-x-auto no-scrollbar min-w-0"
           >
             <MorphingTabIndicator
               containerRef={sectionNavRef}
@@ -794,11 +837,12 @@ export default function App() {
                   key={item.key}
                   type="button"
                   data-tab-active={isActive ? 'true' : 'false'}
+                  data-testid={`nav-section-${item.key}`}
                   onClick={() => {
                     if (flashcardOpen) setSlideLayerPopped(true);
                     goToSlide(sectionStarts[item.key]);
                   }}
-                  className={`px-2 py-1.5 text-xs md:text-[13px] font-semibold border-b-2 border-transparent transition-colors cursor-pointer whitespace-nowrap shrink-0 rounded-md ${
+                  className={`px-1.5 md:px-2 py-1.5 text-xs md:text-[13px] font-semibold border-b-2 border-transparent transition-colors cursor-pointer whitespace-nowrap shrink-0 rounded-md ${
                     isActive
                       ? isDark
                         ? 'text-[#86EFAC]'

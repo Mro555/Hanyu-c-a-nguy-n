@@ -162,7 +162,8 @@ test('buildLessonSlides generates complete Lesson 1 slide deck covering all 27 v
   const slides = buildLessonSlides(LESSON_1);
   assert.equal(slides[0].type, 'cover');
   assert.equal(slides[1].type, 'warmup');
-  assert.equal(slides[slides.length - 1].type, 'ending');
+  assert.equal(slides[slides.length - 2].type, 'ending');
+  assert.equal(slides[slides.length - 1].type, 'homework');
 
   const vocabSlides = slides.filter((s) => s.type === 'vocab');
   assert.equal(vocabSlides.length, 1);
@@ -230,8 +231,9 @@ test('Lesson 2 and Lesson 3 are registered and build complete slide decks includ
   assert.equal(slides3.filter((s) => s.type === 'text_dialogue').length, 4);
   assert.equal(slides3.filter((s) => s.type === 'exercise_fillblank').length, 2);
   assert.equal(LESSON_3.fillBlankItems.length, 10);
-  assert.equal(slides3[slides3.length - 2].type, 'study_summary');
-  assert.equal(slides3[slides3.length - 1].type, 'ending');
+  assert.equal(slides3[slides3.length - 3].type, 'study_summary');
+  assert.equal(slides3[slides3.length - 2].type, 'ending');
+  assert.equal(slides3[slides3.length - 1].type, 'homework');
   assert.equal(LESSON_3.studySummary?.grammarChecklist.length, 9);
 });
 
@@ -283,9 +285,10 @@ test('Lesson 6 and Lesson 7 are registered and build complete slide decks includ
   assert.equal(slides6.filter((s) => s.type === 'exercise_fillblank').length, 2);
   assert.equal(LESSON_6.fillBlankItems.length, 10);
   assert.equal(LESSON_6.fillBlankWordBank.length, 10);
-  assert.equal(slides6[slides6.length - 2].type, 'study_summary');
-  assert.equal(slides6[slides6.length - 2].label, '学习小结 · Tổng kết Bài 4–6');
-  assert.equal(slides6[slides6.length - 1].type, 'ending');
+  assert.equal(slides6[slides6.length - 3].type, 'study_summary');
+  assert.equal(slides6[slides6.length - 3].label, '学习小结 · Tổng kết Bài 4–6');
+  assert.equal(slides6[slides6.length - 2].type, 'ending');
+  assert.equal(slides6[slides6.length - 1].type, 'homework');
   assert.equal(LESSON_6.studySummary?.grammarChecklist.length, 10);
 
   // Lesson 7: 27 vocab, 4 grammar, 4 texts, 10 fill-blanks
@@ -333,9 +336,10 @@ test('Lesson 8 and Lesson 9 are registered and build complete slide decks includ
   assert.equal(slides9.filter((s) => s.type === 'exercise_fillblank').length, 2);
   assert.equal(LESSON_9.fillBlankItems.length, 10);
   assert.equal(LESSON_9.fillBlankWordBank.length, 10);
-  assert.equal(slides9[slides9.length - 2].type, 'study_summary');
-  assert.equal(slides9[slides9.length - 2].label, '学习小结 · Tổng kết Bài 7–9');
-  assert.equal(slides9[slides9.length - 1].type, 'ending');
+  assert.equal(slides9[slides9.length - 3].type, 'study_summary');
+  assert.equal(slides9[slides9.length - 3].label, '学习小结 · Tổng kết Bài 7–9');
+  assert.equal(slides9[slides9.length - 2].type, 'ending');
+  assert.equal(slides9[slides9.length - 1].type, 'homework');
   assert.equal(LESSON_9.studySummary?.grammarChecklist.length, 11);
 });
 
@@ -390,9 +394,10 @@ test('Lesson 12 and Lesson 13 are registered and build complete slide decks incl
   assert.equal(LESSON_12.fillBlankItems.length, 10);
   assert.equal(LESSON_12.fillBlankWordBank.length, 10);
   assert.ok(LESSON_12.cultureEgg.titleCn.includes('中国四季的代表城市'));
-  assert.equal(slides12[slides12.length - 2].type, 'study_summary');
-  assert.equal(slides12[slides12.length - 2].label, '学习小结 · Tổng kết Bài 10–12');
-  assert.equal(slides12[slides12.length - 1].type, 'ending');
+  assert.equal(slides12[slides12.length - 3].type, 'study_summary');
+  assert.equal(slides12[slides12.length - 3].label, '学习小结 · Tổng kết Bài 10–12');
+  assert.equal(slides12[slides12.length - 2].type, 'ending');
+  assert.equal(slides12[slides12.length - 1].type, 'homework');
   assert.equal(LESSON_12.studySummary?.grammarChecklist.length, 11);
 
   // Lesson 13: 28 vocab (27 numbered + proper noun 英国), 3 grammar, 4 texts, 10 fill-blanks
@@ -441,9 +446,10 @@ test('Lesson 14 and Lesson 15 are registered and build complete slide decks incl
   assert.equal(LESSON_15.fillBlankItems.length, 10);
   assert.equal(LESSON_15.fillBlankWordBank.length, 10);
   assert.ok(LESSON_15.cultureEgg.titleCn.includes('长江与黄河'));
-  assert.equal(slides15[slides15.length - 2].type, 'study_summary');
-  assert.equal(slides15[slides15.length - 2].label, '学习小结 · Tổng kết Bài 13–15');
-  assert.equal(slides15[slides15.length - 1].type, 'ending');
+  assert.equal(slides15[slides15.length - 3].type, 'study_summary');
+  assert.equal(slides15[slides15.length - 3].label, '学习小结 · Tổng kết Bài 13–15');
+  assert.equal(slides15[slides15.length - 2].type, 'ending');
+  assert.equal(slides15[slides15.length - 1].type, 'homework');
   assert.equal(LESSON_15.studySummary?.grammarChecklist.length, 10);
 });
 
@@ -495,9 +501,10 @@ test('Lessons 16, 17, and 18 are registered, all 18/18 outlines are unlocked, an
   assert.equal(slides18.filter((s) => s.type === 'exercise_fillblank').length, 2);
   assert.equal(LESSON_18.fillBlankItems.length, 10);
   assert.equal(LESSON_18.fillBlankWordBank.length, 10);
-  assert.equal(slides18[slides18.length - 2].type, 'study_summary');
-  assert.equal(slides18[slides18.length - 2].label, '学习小结 · Tổng kết Bài 16–18');
-  assert.equal(slides18[slides18.length - 1].type, 'ending');
+  assert.equal(slides18[slides18.length - 3].type, 'study_summary');
+  assert.equal(slides18[slides18.length - 3].label, '学习小结 · Tổng kết Bài 16–18');
+  assert.equal(slides18[slides18.length - 2].type, 'ending');
+  assert.equal(slides18[slides18.length - 1].type, 'homework');
   assert.equal(LESSON_18.studySummary?.grammarChecklist.length, 12);
 });
 

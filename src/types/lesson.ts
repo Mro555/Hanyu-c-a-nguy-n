@@ -12,7 +12,8 @@ export type SlideSectionKey =
   | 'vocab'
   | 'grammar'
   | 'text'
-  | 'practice';
+  | 'practice'
+  | 'homework';
 
 export interface DictionaryEntry {
   hanzi: string;
@@ -285,7 +286,8 @@ export type SlideType =
   | 'exercise_fillblank'
   | 'activity_culture'
   | 'study_summary'
-  | 'ending';
+  | 'ending'
+  | 'homework';
 
 export interface SlideDescriptor {
   id: string;
