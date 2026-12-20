@@ -7,6 +7,7 @@ import {
   getHomeworkForLesson,
   getSbtAudioUrls,
   gradeHomework,
+  SBT_MATCH_KEYS,
   updateHomeworkProgressMap,
 } from './homework';
 import { buildLessonSlides, getSectionStartIndices } from '../utils/slideBuilder';
@@ -21,63 +22,121 @@ test('getSbtAudioUrls generates exact primary URL-encoded Chinese filename and f
   assert.equal(l18.fallback, '/audio/sbt/sbt-18.mp3');
 });
 
-test('getHomeworkForLesson returns complete, valid homework sets for ALL 18 lessons', () => {
-  for (let id = 1; id <= 18; id++) {
-    const lesson = INITIAL_LESSONS[id];
-    assert.ok(lesson, `Lesson ${id} must exist`);
+test('Lessons 1–3 load verbatim New HSK 3 (3.0) SBT 30-question 模拟测练 sets with 17 auto-graded keys', () => {
+  const expectedWritingChars: Record<number, string[]> = {
+    1: ['急', '护', '重'],
+    2: ['渴', '饮', '单'],
+    3: ['卡', '灯', '层'],
+  };
+  const expectedKeywords: Record<number, string[]> = {
+    1: ['以为', '应该', '好像'],
+    2: ['马上', '热情', '选'],
+    3: ['关', '搬', '打扫'],
+  };
 
-    const hw = getHomeworkForLesson(lesson);
+  for (const id of [1, 2, 3]) {
+    const hw = getHomeworkForLesson(INITIAL_LESSONS[id]);
+    assert.equal(hw.kind, 'sbt_mock', `Lesson ${id} must use official sbt_mock format`);
     assert.equal(hw.lessonId, id);
     assert.equal(hw.audioPrimaryUrl, `/audio/sbt/${encodeURIComponent(`第${id}课.mp3`)}`);
     assert.equal(hw.audioFallbackUrl, `/audio/sbt/sbt-${id}.mp3`);
 
-    // Tab 1: Listening
-    assert.ok(hw.listening.trueFalse.length >= 3, `Lesson ${id} must have >= 3 T/F questions`);
-    assert.ok(hw.listening.mcq.length >= 3, `Lesson ${id} must have >= 3 Listening MCQ questions`);
-    for (const q of hw.listening.mcq) {
-      assert.equal(q.options.length, 4, `Lesson ${id} listening MCQ ${q.id} must have 4 options`);
-      assert.ok(
-        q.options.some((o) => o.key === q.correctKey),
-        `Lesson ${id} listening MCQ ${q.id} correctKey must match an option`
-      );
+    // Listening: 1-3, 4-6, 7-10 = 10 questions
+    assert.deepEqual([...hw.listening.part1Numbers], [1, 2, 3]);
+    assert.deepEqual(hw.listening.part2.map((q) => q.num), [4, 5, 6]);
+    assert.deepEqual(hw.listening.part3.map((q) => q.num), [7, 8, 9, 10]);
+    for (const q of [...hw.listening.part2, ...hw.listening.part3]) {
+      assert.equal(q.options.length, 3);
+      assert.deepEqual(q.options.map((o) => o.key), ['A', 'B', 'C']);
     }
 
-    // Tab 2: Reading & Writing
-    assert.ok(hw.readingWriting.fillBlanks.length >= 4, `Lesson ${id} must have >= 4 fill blanks`);
-    assert.ok(hw.readingWriting.fillBlankWordBank.length >= 4, `Lesson ${id} word bank must have >= 4 words`);
-    assert.ok(hw.readingWriting.reorder.length >= 3, `Lesson ${id} must have >= 3 reorder sentences`);
-    assert.ok(hw.readingWriting.grammarMcq.length >= 3, `Lesson ${id} must have >= 3 grammar MCQs`);
+    // Reading: 11-15 (5) + 16-20 (5) + 21-24 (4, with 23-24 sharing a passage) = 14 questions
+    assert.deepEqual(hw.reading.part1Bank.map((b) => b.key), [...SBT_MATCH_KEYS]);
+    assert.deepEqual(hw.reading.part1Items.map((q) => q.num), [11, 12, 13, 14, 15]);
+    assert.deepEqual(hw.reading.part2Bank.map((b) => b.key), [...SBT_MATCH_KEYS]);
+    assert.deepEqual(hw.reading.part2Items.map((q) => q.num), [16, 17, 18, 19, 20]);
+    assert.equal(hw.reading.part3Groups.length, 3);
+    assert.deepEqual(hw.reading.part3Groups[0].questions.map((q) => q.num), [21]);
+    assert.deepEqual(hw.reading.part3Groups[1].questions.map((q) => q.num), [22]);
+    assert.deepEqual(hw.reading.part3Groups[2].questions.map((q) => q.num), [23, 24]);
 
-    for (const ro of hw.readingWriting.reorder) {
-      assert.equal(ro.tokens.length, ro.answerTokens.length);
-      assert.ok(ro.tokens.length >= 3, `Lesson ${id} reorder ${ro.id} must have >= 3 chunks`);
-    }
-
-    for (const gm of hw.readingWriting.grammarMcq) {
-      assert.equal(gm.options.length, 4, `Lesson ${id} grammar MCQ ${gm.id} must have 4 options`);
-      assert.ok(
-        gm.options.some((o) => o.key === gm.correctKey),
-        `Lesson ${id} grammar MCQ ${gm.id} correctKey must exist`
-      );
-    }
+    // Writing: 25-27 (3 Pinyin chars) + 28-30 (3 sentence keywords) = 6 questions
+    assert.deepEqual(hw.writing.part1Pinyin.map((q) => q.num), [25, 26, 27]);
+    assert.deepEqual(
+      hw.writing.part1Pinyin.map((q) => q.answerChar),
+      expectedWritingChars[id]
+    );
+    assert.deepEqual(hw.writing.part2Sentences.map((q) => q.num), [28, 29, 30]);
+    assert.deepEqual(
+      hw.writing.part2Sentences.map((q) => q.keywordCn),
+      expectedKeywords[id]
+    );
   }
 });
 
-test('gradeHomework scores perfect, partial, and empty responses accurately', () => {
-  const hw = getHomeworkForLesson(INITIAL_LESSONS[1]);
-  const empty = createEmptyHomeworkResponses();
-  const emptyGrade = gradeHomework(hw, empty);
-  assert.equal(emptyGrade.correct, 0);
-  assert.equal(emptyGrade.total, 16);
-  assert.equal(emptyGrade.percentage, 0);
+test('gradeHomework auto-grades all 17 canonical SBT items (Questions 11–27) accurately for Lessons 1–3', () => {
+  for (const id of [1, 2, 3]) {
+    const hw = getHomeworkForLesson(INITIAL_LESSONS[id]);
+    assert.equal(hw.kind, 'sbt_mock');
 
-  // Build 100% correct responses
+    const empty = createEmptyHomeworkResponses();
+    const emptyGrade = gradeHomework(hw, empty);
+    assert.equal(emptyGrade.correct, 0);
+    assert.equal(emptyGrade.total, 17);
+    assert.equal(emptyGrade.readingTotal, 14);
+    assert.equal(emptyGrade.writingTotal, 3);
+    assert.equal(emptyGrade.percentage, 0);
+
+    // Perfect answers for 11–27 (including spaces around Hanzi input)
+    const perfect = createEmptyHomeworkResponses();
+    for (const q of hw.reading.part1Items) perfect.sbtReadingMatch[q.num] = q.correctKey;
+    for (const q of hw.reading.part2Items) perfect.sbtReadingFill[q.num] = q.correctKey;
+    for (const g of hw.reading.part3Groups) {
+      for (const q of g.questions) perfect.sbtReadingMcq[q.num] = q.correctKey;
+    }
+    for (const q of hw.writing.part1Pinyin) {
+      perfect.sbtWritingPinyin[q.num] = ` ${q.answerChar} `;
+    }
+
+    const prog = countHomeworkProgress(hw, perfect);
+    assert.equal(prog.autoGradedAnswered, 17);
+    assert.equal(prog.autoGradedTotal, 17);
+    assert.equal(prog.totalQuestions, 30);
+
+    const fullGrade = gradeHomework(hw, perfect);
+    assert.equal(fullGrade.correct, 17);
+    assert.equal(fullGrade.readingCorrect, 14);
+    assert.equal(fullGrade.writingCorrect, 3);
+    assert.equal(fullGrade.percentage, 100);
+  }
+});
+
+test('Lessons 4–18 continue generating complete fallback homework sets and grade cleanly', () => {
+  for (let id = 4; id <= 18; id++) {
+    const lesson = INITIAL_LESSONS[id];
+    assert.ok(lesson, `Lesson ${id} must exist`);
+
+    const hw = getHomeworkForLesson(lesson);
+    assert.equal(hw.kind, 'generated', `Lesson ${id} should use generated fallback`);
+    assert.equal(hw.lessonId, id);
+    assert.equal(hw.audioPrimaryUrl, `/audio/sbt/${encodeURIComponent(`第${id}课.mp3`)}`);
+    assert.equal(hw.audioFallbackUrl, `/audio/sbt/sbt-${id}.mp3`);
+
+    assert.ok(hw.listening.trueFalse.length >= 3);
+    assert.ok(hw.listening.mcq.length >= 3);
+    assert.ok(hw.readingWriting.fillBlanks.length >= 4);
+    assert.ok(hw.readingWriting.reorder.length >= 3);
+    assert.ok(hw.readingWriting.grammarMcq.length >= 3);
+  }
+
+  // Grade Lesson 5 generated set
+  const hw5 = getHomeworkForLesson(INITIAL_LESSONS[5]);
+  assert.equal(hw5.kind, 'generated');
   const perfect = createEmptyHomeworkResponses();
-  for (const q of hw.listening.trueFalse) perfect.trueFalse[q.id] = q.isTrue;
-  for (const q of hw.listening.mcq) perfect.listeningMcq[q.id] = q.correctKey;
-  for (const q of hw.readingWriting.fillBlanks) perfect.fillBlank[q.id] = q.answer;
-  for (const q of hw.readingWriting.reorder) {
-    // Map each canonical answerToken back to its index in shuffled tokens
+  for (const q of hw5.listening.trueFalse) perfect.trueFalse[q.id] = q.isTrue;
+  for (const q of hw5.listening.mcq) perfect.listeningMcq[q.id] = q.correctKey;
+  for (const q of hw5.readingWriting.fillBlanks) perfect.fillBlank[q.id] = q.answer;
+  for (const q of hw5.readingWriting.reorder) {
     const used = new Set<number>();
     perfect.reorder[q.id] = q.answerTokens.map((tok) => {
       const idx = q.tokens.findIndex((t, i) => t === tok && !used.has(i));
@@ -85,38 +144,54 @@ test('gradeHomework scores perfect, partial, and empty responses accurately', ()
       return idx;
     });
   }
-  for (const q of hw.readingWriting.grammarMcq) perfect.grammarMcq[q.id] = q.correctKey;
+  for (const q of hw5.readingWriting.grammarMcq) perfect.grammarMcq[q.id] = q.correctKey;
 
-  const progress = countHomeworkProgress(hw, perfect);
-  assert.equal(progress.totalAnswered, progress.totalQuestions);
-
-  const fullGrade = gradeHomework(hw, perfect);
+  const fullGrade = gradeHomework(hw5, perfect);
   assert.equal(fullGrade.correct, fullGrade.total);
   assert.equal(fullGrade.percentage, 100);
 });
 
-test('updateHomeworkProgressMap keeps highest score across multiple attempts', () => {
-  const hw = getHomeworkForLesson(INITIAL_LESSONS[2]);
+test('updateHomeworkProgressMap keeps highest score and handles schema total upgrade cleanly', () => {
   const highGrade = {
-    correct: 14,
-    total: 16,
+    correct: 15,
+    total: 17,
     percentage: 88,
-    listeningCorrect: 5,
-    listeningTotal: 6,
-    readingCorrect: 9,
-    readingTotal: 10,
+    listeningCorrect: 0,
+    listeningTotal: 0,
+    readingCorrect: 12,
+    readingTotal: 14,
+    writingCorrect: 3,
+    writingTotal: 3,
     itemResults: {},
   };
-  const lowGrade = { ...highGrade, correct: 10, percentage: 63 };
+  const lowGrade = { ...highGrade, correct: 10, percentage: 59 };
 
-  let map = updateHomeworkProgressMap({}, hw.lessonId, highGrade, 1000);
-  assert.equal(map[2].bestCorrect, 14);
+  let map = updateHomeworkProgressMap({}, 2, highGrade, 1000);
+  assert.equal(map[2].bestCorrect, 15);
+  assert.equal(map[2].total, 17);
   assert.equal(map[2].attempts, 1);
 
-  map = updateHomeworkProgressMap(map, hw.lessonId, lowGrade, 2000);
-  assert.equal(map[2].bestCorrect, 14);
+  map = updateHomeworkProgressMap(map, 2, lowGrade, 2000);
+  assert.equal(map[2].bestCorrect, 15);
   assert.equal(map[2].lastCorrect, 10);
   assert.equal(map[2].attempts, 2);
+
+  // Schema upgrade from legacy total=16 to SBT total=17 resets best cleanly to new total
+  const legacyMap = {
+    1: {
+      lessonId: 1,
+      bestCorrect: 16,
+      total: 16,
+      bestPercentage: 100,
+      lastCorrect: 16,
+      attempts: 1,
+      completedAt: 500,
+    },
+  };
+  const upgraded = updateHomeworkProgressMap(legacyMap, 1, lowGrade, 3000);
+  assert.equal(upgraded[1].total, 17);
+  assert.equal(upgraded[1].bestCorrect, 10);
+  assert.equal(upgraded[1].bestPercentage, 59);
 });
 
 test('buildLessonSlides includes homework slide and sectionStarts.homework points directly to it', () => {

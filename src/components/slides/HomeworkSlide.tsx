@@ -20,6 +20,7 @@ import {
 import {
   countHomeworkProgress,
   createEmptyHomeworkResponses,
+  GeneratedLessonHomework,
   getHomeworkForLesson,
   gradeHomework,
   HomeworkChoiceKey,
@@ -29,6 +30,7 @@ import {
 } from '../../data/homework';
 import { InteractiveChineseText } from '../shared/InteractiveChineseText';
 import { HomeworkAudioPlayer, SbtAudioStatus } from './HomeworkAudioPlayer';
+import SbtMockHomeworkView from './SbtMockHomeworkView';
 
 interface HomeworkSlideProps {
   lesson: LessonData;
@@ -48,8 +50,34 @@ interface HomeworkSlideProps {
 
 type HomeworkTab = 'listening' | 'reading';
 
-export function HomeworkSlide({
+export function HomeworkSlide(props: HomeworkSlideProps) {
+  const homework = useMemo(
+    () => getHomeworkForLesson(props.lesson),
+    [props.lesson]
+  );
+
+  if (homework.kind === 'sbt_mock') {
+    return (
+      <SbtMockHomeworkView
+        lesson={props.lesson}
+        homework={homework}
+        isMobileMode={Boolean(props.isMobileMode)}
+        savedProgress={props.savedProgress}
+        onSaveResult={props.onSaveProgress}
+      />
+    );
+  }
+
+  return <GeneratedHomeworkSlideBody {...props} homework={homework} />;
+}
+
+interface GeneratedHomeworkSlideBodyProps extends HomeworkSlideProps {
+  homework: GeneratedLessonHomework;
+}
+
+function GeneratedHomeworkSlideBody({
   lesson,
+  homework,
   dict,
   vocabSet,
   pinyinMode,
@@ -58,9 +86,7 @@ export function HomeworkSlide({
   onSaveProgress,
   onWordClick,
   isMobileMode = false,
-}: HomeworkSlideProps) {
-  const homework = useMemo(() => getHomeworkForLesson(lesson), [lesson]);
-
+}: GeneratedHomeworkSlideBodyProps) {
   const [activeTab, setActiveTab] = useState<HomeworkTab>('listening');
   const [responses, setResponses] = useState<HomeworkResponses>(() =>
     createEmptyHomeworkResponses()
