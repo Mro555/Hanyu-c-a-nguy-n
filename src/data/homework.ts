@@ -1,4 +1,5 @@
-import { LessonData, VocabItem } from '../types/lesson';
+import { HskCurriculum, LessonData, VocabItem } from '../types/lesson';
+import { getCurriculumStorageKeys } from '../utils/curriculum';
 
 export type HomeworkChoiceKey = 'A' | 'B' | 'C' | 'D';
 export type SbtThreeChoiceKey = 'A' | 'B' | 'C';
@@ -242,18 +243,22 @@ export const STORAGE_HOMEWORK_PROGRESS_KEY = 'nhattam_hsk3_homework_progress_v1'
 export const SBT_PLAYBACK_SPEEDS = [0.75, 1.0, 1.25] as const;
 
 /**
- * Derive official SBT workbook audio URLs for a given lessonId (1..18).
- * Primary: /audio/sbt/${encodeURIComponent(`第${lessonId}课.mp3`)}
- * Fallback: /audio/sbt/sbt-${lessonId}.mp3
+ * Derive official SBT workbook audio URLs for a given lessonId & curriculum.
+ * HSK 3: Primary /audio/sbt/${encodeURIComponent(`第${lessonId}课.mp3`)}, Fallback /audio/sbt/sbt-${lessonId}.mp3
+ * HSK 4: Primary /audio/sbt-hsk4/${encodeURIComponent(`第${lessonId}课.mp3`)}, Fallback /audio/sbt-hsk4/sbt-${lessonId}.mp3
  */
-export function getSbtAudioUrls(lessonId: number): {
+export function getSbtAudioUrls(
+  lessonId: number,
+  curriculum: HskCurriculum = 'hsk3'
+): {
   primary: string;
   fallback: string;
 } {
   const safeId = Math.max(1, Math.floor(lessonId));
+  const folder = curriculum === 'hsk4' ? 'sbt-hsk4' : 'sbt';
   return {
-    primary: `/audio/sbt/${encodeURIComponent(`第${safeId}课.mp3`)}`,
-    fallback: `/audio/sbt/sbt-${safeId}.mp3`,
+    primary: `/audio/${folder}/${encodeURIComponent(`第${safeId}课.mp3`)}`,
+    fallback: `/audio/${folder}/sbt-${safeId}.mp3`,
   };
 }
 
@@ -582,10 +587,13 @@ export function updateHomeworkProgressMap(
   };
 }
 
-export function loadHomeworkProgressMap(): Record<number, HomeworkLessonProgress> {
+export function loadHomeworkProgressMap(
+  curriculum: HskCurriculum = 'hsk3'
+): Record<number, HomeworkLessonProgress> {
   if (typeof window === 'undefined') return {};
   try {
-    const raw = window.localStorage.getItem(STORAGE_HOMEWORK_PROGRESS_KEY);
+    const storageKey = getCurriculumStorageKeys(curriculum).homeworkProgress;
+    const raw = window.localStorage.getItem(storageKey);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as Record<string, HomeworkLessonProgress>;
     const normalized: Record<number, HomeworkLessonProgress> = {};
@@ -602,14 +610,13 @@ export function loadHomeworkProgressMap(): Record<number, HomeworkLessonProgress
 }
 
 export function saveHomeworkProgressMap(
-  map: Record<number, HomeworkLessonProgress>
+  map: Record<number, HomeworkLessonProgress>,
+  curriculum: HskCurriculum = 'hsk3'
 ): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(
-      STORAGE_HOMEWORK_PROGRESS_KEY,
-      JSON.stringify(map)
-    );
+    const storageKey = getCurriculumStorageKeys(curriculum).homeworkProgress;
+    window.localStorage.setItem(storageKey, JSON.stringify(map));
   } catch {
     // ignore storage quota errors
   }
@@ -5151,8 +5158,11 @@ function chunkChineseSentence(sentence: string, vocabList: VocabItem[]): string[
   return chunks;
 }
 
-function buildGeneratedHomework(lesson: LessonData): LessonHomework {
-  const { primary, fallback } = getSbtAudioUrls(lesson.id);
+function buildGeneratedHomework(
+  lesson: LessonData,
+  curriculum: HskCurriculum = 'hsk3'
+): LessonHomework {
+  const { primary, fallback } = getSbtAudioUrls(lesson.id, curriculum);
   const allTexts = lesson.texts;
   const allChoiceQs = allTexts.flatMap((t) =>
     t.choiceQuestions.map((q) => ({ text: t, q }))
@@ -5437,11 +5447,26 @@ function buildGeneratedHomework(lesson: LessonData): LessonHomework {
 }
 
 /**
- * Retrieve custom homework set if configured for lesson.id; otherwise generate a complete,
- * high-quality lesson-scoped homework set from the lesson's vocabulary, grammar, and texts.
+ * Custom HSK 4 workbook homework registry (populated in subsequent batches).
  */
-export function getHomeworkForLesson(lesson: LessonData): LessonHomework {
+const HSK4_CUSTOM_HOMEWORK_MAP: Record<number, LessonHomework> = {};
+
+/**
+ * Retrieve custom homework set if configured for the lesson & curriculum; otherwise generate a
+ * lesson-scoped homework set from the lesson's vocabulary, grammar, and texts.
+ */
+export function getHomeworkForLesson(
+  lesson: LessonData,
+  curriculum?: HskCurriculum
+): LessonHomework {
+  const resolvedCurriculum: HskCurriculum =
+    curriculum ?? lesson.curriculum ?? 'hsk3';
+  if (resolvedCurriculum === 'hsk4') {
+    const customHsk4 = HSK4_CUSTOM_HOMEWORK_MAP[lesson.id];
+    if (customHsk4) return customHsk4;
+    return buildGeneratedHomework(lesson, 'hsk4');
+  }
   const custom = CUSTOM_HOMEWORK_MAP[lesson.id];
   if (custom) return custom;
-  return buildGeneratedHomework(lesson);
+  return buildGeneratedHomework(lesson, 'hsk3');
 }

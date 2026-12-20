@@ -2,6 +2,7 @@ import {
   ChoiceQuestion,
   DictionaryEntry,
   FillBlankItem,
+  HskCurriculum,
   LessonData,
   VocabItem,
 } from '../types/lesson';
@@ -392,14 +393,20 @@ export function gradeChoiceQuiz(
  */
 export function validateAndNormalizeLesson(
   raw: unknown,
-  fallbackId: number
+  fallbackId: number,
+  curriculum: HskCurriculum = 'hsk3'
 ): LessonData {
   if (!raw || typeof raw !== 'object') {
     throw new Error('Dữ liệu JSON bài học không hợp lệ.');
   }
 
+  const maxLessonId = curriculum === 'hsk4' ? 20 : 18;
+  const defaultLevelLabel = curriculum === 'hsk4' ? 'HSK 4' : 'HSK 3';
   const data = raw as Partial<LessonData>;
-  const id = typeof data.id === 'number' && data.id >= 1 && data.id <= 18 ? data.id : fallbackId;
+  const id =
+    typeof data.id === 'number' && data.id >= 1 && data.id <= maxLessonId
+      ? data.id
+      : fallbackId;
   const titleCn = (data.titleCn ?? '').trim();
   if (!titleCn) {
     throw new Error('Thiếu tiêu đề tiếng Trung (titleCn) trong dữ liệu bài học.');
@@ -415,7 +422,7 @@ export function validateAndNormalizeLesson(
           pos: (v.pos ?? '词').trim(),
           meaning: (v.meaning ?? '').trim(),
           hanViet: v.hanViet?.trim(),
-          hskLevel: v.hskLevel ?? 'HSK 3',
+          hskLevel: v.hskLevel ?? defaultLevelLabel,
           textGroup: typeof v.textGroup === 'number' ? v.textGroup : Math.min(4, Math.floor(idx / 6) + 1),
           examples: Array.isArray(v.examples) && v.examples.length > 0
             ? v.examples.map((ex) => ({
@@ -457,9 +464,12 @@ export function validateAndNormalizeLesson(
     lessonNumberCn: data.lessonNumberCn?.trim() || `第${id}课`,
     titleCn,
     titlePinyin: data.titlePinyin?.trim() || '',
-    titleVn: data.titleVn?.trim() || 'Bài học New HSK 3 (tạo bằng AI)',
+    titleVn:
+      data.titleVn?.trim() ||
+      `Bài học New ${defaultLevelLabel} (tạo bằng AI)`,
     coverImage: data.coverImage,
     activityImage: data.activityImage,
+    curriculum,
     isFullContent: true,
     isCustom: true,
     objectives:

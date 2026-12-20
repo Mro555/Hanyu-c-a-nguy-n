@@ -1,4 +1,4 @@
-import { DialogueLine, LessonText, VocabItem } from '../types/lesson';
+import { DialogueLine, HskCurriculum, LessonText, VocabItem } from '../types/lesson';
 
 export const PLAYBACK_SPEED_OPTIONS = [0.5, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5] as const;
 
@@ -10,13 +10,19 @@ export interface LineTiming {
 }
 
 /**
- * Mandatory New HSK 3 textbook MP3 URL mapper.
- * lessonId: 1..18, textIndex: 0..3 (Bài khóa 1–4).
- * Formula: trackNum = textIndex * 2 + 1 -> /audio/hsk3/${lessonId}-${trackNum}.mp3
+ * Curriculum-aware textbook MP3 URL mapper.
+ * HSK 3: lessonId 1..18, textIndex 0..3 -> /audio/hsk3/${lessonId}-${trackNum}.mp3
+ * HSK 4: lessonId 1..20, textIndex 0..3 -> /audio/hsk4/${lessonId}-${trackNum}.mp3
+ * Formula: trackNum = textIndex * 2 + 1 (1, 3, 5, 7 for Bài khóa 1–4).
  */
-export function getTextAudioUrl(lessonId: number, textIndex: number): string {
+export function getTextAudioUrl(
+  lessonId: number,
+  textIndex: number,
+  curriculum: HskCurriculum = 'hsk3'
+): string {
   const trackNum = textIndex * 2 + 1;
-  return `/audio/hsk3/${lessonId}-${trackNum}.mp3`;
+  const folder = curriculum === 'hsk4' ? 'hsk4' : 'hsk3';
+  return `/audio/${folder}/${lessonId}-${trackNum}.mp3`;
 }
 
 /**
@@ -25,11 +31,12 @@ export function getTextAudioUrl(lessonId: number, textIndex: number): string {
 export function resolveTextAudioUrl(
   lessonId: number,
   textIndex: number,
-  audioUrl?: string
+  audioUrl?: string,
+  curriculum: HskCurriculum = 'hsk3'
 ): string {
   const trimmed = audioUrl?.trim();
   if (trimmed) return trimmed;
-  return getTextAudioUrl(lessonId, textIndex);
+  return getTextAudioUrl(lessonId, textIndex, curriculum);
 }
 
 /**

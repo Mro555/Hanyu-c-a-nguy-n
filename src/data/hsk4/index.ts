@@ -1,0 +1,49 @@
+import { LessonData, LessonOutline } from '../../types/lesson';
+import { HSK4_BASE_OUTLINES, HSK4_VOLUME_SECTIONS } from './outlines';
+import { createHsk4PlaceholderLesson } from './placeholderLesson';
+import { HSK4_LESSON_1 } from './lesson01';
+import { HSK4_LESSON_2 } from './lesson02';
+import { HSK4_LESSON_3 } from './lesson03';
+import { HSK4_LESSON_4 } from './lesson04';
+import { HSK4_LESSON_5 } from './lesson05';
+import { HSK4_LESSON_6 } from './lesson06';
+
+export { HSK4_VOLUME_SECTIONS };
+
+/**
+ * Populated full-content HSK 4 lessons registered incrementally across batches.
+ */
+const POPULATED_HSK4_LESSONS: Partial<Record<number, LessonData>> = {
+  1: HSK4_LESSON_1,
+  2: HSK4_LESSON_2,
+  3: HSK4_LESSON_3,
+  4: HSK4_LESSON_4,
+  5: HSK4_LESSON_5,
+  6: HSK4_LESSON_6,
+};
+
+export const HSK4_INITIAL_LESSONS: Record<number, LessonData> = Object.fromEntries(
+  HSK4_BASE_OUTLINES.map((outline) => {
+    const populated = POPULATED_HSK4_LESSONS[outline.id];
+    const lesson: LessonData = populated
+      ? { ...populated, curriculum: 'hsk4' }
+      : createHsk4PlaceholderLesson(outline);
+    return [outline.id, lesson];
+  })
+);
+
+export const NEW_HSK4_OUTLINES: LessonOutline[] = HSK4_BASE_OUTLINES.map(
+  (outline) => {
+    const populated = POPULATED_HSK4_LESSONS[outline.id];
+    if (populated && populated.isFullContent) {
+      return {
+        ...outline,
+        titleCn: populated.titleCn,
+        titlePinyin: populated.titlePinyin,
+        titleVn: populated.titleVn,
+        hasFullContent: true,
+      };
+    }
+    return outline;
+  }
+);

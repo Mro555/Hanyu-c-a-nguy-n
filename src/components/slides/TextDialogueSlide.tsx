@@ -10,10 +10,12 @@ import {
   DictionaryEntry,
   DialogueLine,
   GrammarPoint,
+  HskCurriculum,
   LessonText,
   PinyinDisplayMode,
   VocabItem,
 } from '../../types/lesson';
+import { CURRICULUM_META } from '../../utils/curriculum';
 import {
   clampSeekTime,
   computeLineTimings,
@@ -30,6 +32,7 @@ import { AudioSourceMode, TextAudioBar } from './TextAudioBar';
 import { TextGrammarPopup } from './TextGrammarPopup';
 
 interface TextDialogueSlideProps {
+  curriculum?: HskCurriculum;
   lessonId: number;
   lessonNumberCn: string;
   lessonTexts: LessonText[];
@@ -56,6 +59,7 @@ interface TextDialogueSlideProps {
 }
 
 export function TextDialogueSlide({
+  curriculum = 'hsk3',
   lessonId,
   lessonNumberCn,
   lessonTexts,
@@ -125,8 +129,13 @@ export function TextDialogueSlide({
 
   const resolvedAudioUrl = useMemo(
     () =>
-      resolveTextAudioUrl(lessonId, activeTextIndex, activeText?.audioUrl),
-    [lessonId, activeTextIndex, activeText?.audioUrl]
+      resolveTextAudioUrl(
+        lessonId,
+        activeTextIndex,
+        activeText?.audioUrl,
+        curriculum
+      ),
+    [lessonId, activeTextIndex, activeText?.audioUrl, curriculum]
   );
 
   const estimatedTtsDuration = useMemo(
@@ -629,7 +638,8 @@ export function TextDialogueSlide({
                         meaning: v.meaning,
                         hanViet: v.hanViet,
                         pos: v.pos,
-                        hskLevel: v.hskLevel ?? 'HSK 3',
+                        hskLevel:
+                          v.hskLevel ?? CURRICULUM_META[curriculum].defaultHskLevel,
                       },
                       {
                         top: rect.top,

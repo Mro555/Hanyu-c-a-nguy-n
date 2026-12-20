@@ -6,6 +6,10 @@ export type ThemeMode = 'light' | 'dark';
 
 export type SlideFontSize = 'small' | 'medium' | 'large';
 
+export type HskCurriculum = 'hsk3' | 'hsk4';
+
+export type Hsk4VolumeGroup = '4A' | '4B';
+
 export type SlideSectionKey =
   | 'cover'
   | 'warmup'
@@ -233,6 +237,7 @@ export interface LessonData {
   titleVn: string;
   coverImage?: string;
   activityImage?: string;
+  curriculum?: HskCurriculum;
   isFullContent: boolean;
   isCustom?: boolean;
   objectives: string[];
@@ -273,6 +278,7 @@ export interface LessonOutline {
   topicVn: string;
   hasFullContent: boolean;
   isCustom?: boolean;
+  volumeGroup?: Hsk4VolumeGroup;
 }
 
 export type SlideType =

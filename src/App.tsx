@@ -12,6 +12,7 @@ import {
   ActiveWordLookup,
   BookmarkedWord,
   DictionaryEntry,
+  HskCurriculum,
   LessonData,
   ReadingSettings,
   SlideFontSize,
@@ -22,7 +23,16 @@ import {
 } from './types/lesson';
 import { BASE_DICTIONARY } from './data/dictionary';
 import { INITIAL_LESSONS, NEW_HSK3_OUTLINES } from './data/index';
+import { HSK4_INITIAL_LESSONS, NEW_HSK4_OUTLINES } from './data/hsk4/index';
 import { buildMergedDictionary } from './utils/chinese';
+import {
+  CURRICULUM_META,
+  getCurriculumStorageKeys,
+  parseSlideProgressMap,
+  resolveInitialCurriculum,
+  resolveSavedLessonId,
+  STORAGE_ACTIVE_CURRICULUM_KEY,
+} from './utils/curriculum';
 import {
   parsePersistedReadingSettings,
   resolveInitialPrismCursor,
@@ -45,6 +55,7 @@ import {
 } from './utils/vocabNotes';
 
 import { SlideFrame } from './components/shared/SlideFrame';
+import { CurriculumSwitcher } from './components/shared/CurriculumSwitcher';
 import { LiquidPhysicsLayer } from './components/shared/LiquidPhysicsLayer';
 import { LiquidPrismCursor } from './components/shared/LiquidPrismCursor';
 import { MorphingTabIndicator } from './components/shared/MorphingTabIndicator';
@@ -74,9 +85,6 @@ import { FlashcardStudio } from './components/flashcard/FlashcardStudio';
 import { LessonSidebar } from './components/features/LessonSidebar';
 import { AiLessonImporterModal } from './components/features/AiLessonImporterModal';
 
-const STORAGE_BOOKMARKS_KEY = 'nhattam_hsk3_bookmarks_v1';
-const STORAGE_CUSTOM_LESSONS_KEY = 'nhattam_hsk3_custom_lessons_v1';
-
 const SECTION_NAV_ITEMS: { key: SlideSectionKey; label: string }[] = [
   { key: 'cover', label: 'Bìa' },
   { key: 'warmup', label: 'Khởi động' },
@@ -96,17 +104,108 @@ function loadFromStorage<T>(key: string, fallback: T): T {
   }
 }
 
-export default function App() {
-  const [lessonsMap, setLessonsMap] = useState<Record<number, LessonData>>(() => {
-    const custom = loadFromStorage<Record<number, LessonData>>(
-      STORAGE_CUSTOM_LESSONS_KEY,
-      {}
+function getBaseLessonsForCurriculum(
+  curriculum: HskCurriculum
+): Record<number, LessonData> {
+  return curriculum === 'hsk4' ? HSK4_INITIAL_LESSONS : INITIAL_LESSONS;
+}
+
+function loadCurriculumLessonsMap(
+  curriculum: HskCurriculum
+): Record<number, LessonData> {
+  const base = getBaseLessonsForCurriculum(curriculum);
+  const custom = loadFromStorage<Record<number, LessonData>>(
+    getCurriculumStorageKeys(curriculum).customLessons,
+    {}
+  );
+  return { ...base, ...custom };
+}
+
+function loadSavedLessonIdForCurriculum(curriculum: HskCurriculum): number {
+  let raw: string | null = null;
+  try {
+    raw = window.localStorage.getItem(
+      getCurriculumStorageKeys(curriculum).lastLessonId
     );
-    return { ...INITIAL_LESSONS, ...custom };
+  } catch {
+    // ignore storage read errors
+  }
+  return resolveSavedLessonId(raw, CURRICULUM_META[curriculum].lessonCount);
+}
+
+function loadSavedSlideIndexForLesson(
+  curriculum: HskCurriculum,
+  lessonId: number,
+  maxSlideIndex: number
+): number {
+  let raw: string | null = null;
+  try {
+    raw = window.localStorage.getItem(
+      getCurriculumStorageKeys(curriculum).slideProgress
+    );
+  } catch {
+    // ignore storage read errors
+  }
+  const map = parseSlideProgressMap(raw);
+  const saved = map[lessonId];
+  if (typeof saved !== 'number' || !Number.isFinite(saved)) return 0;
+  return Math.max(0, Math.min(Math.max(0, maxSlideIndex), Math.floor(saved)));
+}
+
+function persistLastLessonId(curriculum: HskCurriculum, lessonId: number): void {
+  try {
+    window.localStorage.setItem(
+      getCurriculumStorageKeys(curriculum).lastLessonId,
+      String(lessonId)
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function persistSlideIndex(
+  curriculum: HskCurriculum,
+  lessonId: number,
+  slideIdx: number
+): void {
+  const key = getCurriculumStorageKeys(curriculum).slideProgress;
+  try {
+    const map = parseSlideProgressMap(window.localStorage.getItem(key));
+    map[lessonId] = Math.max(0, Math.floor(slideIdx));
+    window.localStorage.setItem(key, JSON.stringify(map));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export default function App() {
+  const [curriculum, setCurriculum] = useState<HskCurriculum>(() => {
+    let saved: string | null = null;
+    try {
+      saved = window.localStorage.getItem(STORAGE_ACTIVE_CURRICULUM_KEY);
+    } catch {
+      // ignore storage read errors
+    }
+    return resolveInitialCurriculum(saved);
   });
 
-  const [currentLessonId, setCurrentLessonId] = useState<number>(1);
-  const [slideIndex, setSlideIndex] = useState<number>(0);
+  const [lessonsMap, setLessonsMap] = useState<Record<number, LessonData>>(() =>
+    loadCurriculumLessonsMap(curriculum)
+  );
+
+  const [currentLessonId, setCurrentLessonId] = useState<number>(() =>
+    loadSavedLessonIdForCurriculum(curriculum)
+  );
+
+  const [slideIndex, setSlideIndex] = useState<number>(() => {
+    const initialMap = loadCurriculumLessonsMap(curriculum);
+    const initialLessonId = loadSavedLessonIdForCurriculum(curriculum);
+    const initialLesson =
+      initialMap[initialLessonId] ?? getBaseLessonsForCurriculum(curriculum)[1];
+    const total = buildLessonSlides(initialLesson).length;
+    return loadSavedSlideIndexForLesson(curriculum, initialLessonId, total - 1);
+  });
+
   const [slideDirection, setSlideDirection] = useState<'forward' | 'backward' | 'none'>('none');
   const [visitedSlides, setVisitedSlides] = useState<Set<string>>(new Set());
 
@@ -121,20 +220,26 @@ export default function App() {
   });
 
   const [bookmarks, setBookmarks] = useState<BookmarkedWord[]>(() =>
-    loadFromStorage<BookmarkedWord[]>(STORAGE_BOOKMARKS_KEY, [])
+    loadFromStorage<BookmarkedWord[]>(
+      getCurriculumStorageKeys(curriculum).bookmarks,
+      []
+    )
   );
 
   const [vocabNotes, setVocabNotes] = useState<Record<string, string>>(() =>
-    loadVocabNotes()
+    loadVocabNotes(curriculum)
   );
 
-  const handleSaveVocabNote = useCallback((hanzi: string, noteText: string) => {
-    setVocabNotes((prev) => {
-      const next = updateVocabNoteMap(prev, hanzi, noteText);
-      saveVocabNotesToStorage(next);
-      return next;
-    });
-  }, []);
+  const handleSaveVocabNote = useCallback(
+    (hanzi: string, noteText: string) => {
+      setVocabNotes((prev) => {
+        const next = updateVocabNoteMap(prev, hanzi, noteText);
+        saveVocabNotesToStorage(next, curriculum);
+        return next;
+      });
+    },
+    [curriculum]
+  );
 
   const [exerciseScores, setExerciseScores] = useState<
     Record<string, { correct: number; total: number }>
@@ -142,17 +247,17 @@ export default function App() {
 
   const [homeworkProgressMap, setHomeworkProgressMap] = useState<
     Record<number, HomeworkLessonProgress>
-  >(() => loadHomeworkProgressMap());
+  >(() => loadHomeworkProgressMap(curriculum));
 
   const handleSaveHomeworkProgress = useCallback(
     (lessonId: number, grade: HomeworkGradeResult) => {
       setHomeworkProgressMap((prev) => {
         const next = updateHomeworkProgressMap(prev, lessonId, grade);
-        saveHomeworkProgressMap(next);
+        saveHomeworkProgressMap(next, curriculum);
         return next;
       });
     },
-    []
+    [curriculum]
   );
 
   // UI overlays state
@@ -282,7 +387,11 @@ export default function App() {
   const settingsBtnRef = useRef<HTMLButtonElement | null>(null);
   const sectionNavRef = useRef<HTMLElement | null>(null);
 
-  const currentLesson = lessonsMap[currentLessonId] ?? INITIAL_LESSONS[1];
+  const activeMeta = CURRICULUM_META[curriculum];
+  const activeOutlines =
+    curriculum === 'hsk4' ? NEW_HSK4_OUTLINES : NEW_HSK3_OUTLINES;
+  const baseLessons = getBaseLessonsForCurriculum(curriculum);
+  const currentLesson = lessonsMap[currentLessonId] ?? baseLessons[1];
 
   const slides = useMemo(() => buildLessonSlides(currentLesson), [currentLesson]);
   const sectionStarts = useMemo(() => getSectionStartIndices(slides), [slides]);
@@ -309,14 +418,22 @@ export default function App() {
     });
   }, [currentSlide]);
 
-  // Persist bookmarks
+  // Persist active curriculum, last opened lesson, and per-lesson slide progress
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_BOOKMARKS_KEY, JSON.stringify(bookmarks));
+      window.localStorage.setItem(STORAGE_ACTIVE_CURRICULUM_KEY, curriculum);
     } catch {
       // ignore storage quota errors
     }
-  }, [bookmarks]);
+  }, [curriculum]);
+
+  useEffect(() => {
+    persistLastLessonId(curriculum, currentLessonId);
+  }, [curriculum, currentLessonId]);
+
+  useEffect(() => {
+    persistSlideIndex(curriculum, currentLessonId, slideIndex);
+  }, [curriculum, currentLessonId, slideIndex]);
 
   // Fullscreen sync
   useEffect(() => {
@@ -428,28 +545,34 @@ export default function App() {
 
   const toggleBookmarkEntry = useCallback(
     (entry: DictionaryEntry, example?: VocabItem['examples'][0]) => {
+      const storageKey = getCurriculumStorageKeys(curriculum).bookmarks;
       setBookmarks((prev) => {
         const exists = prev.some((b) => b.hanzi === entry.hanzi);
-        if (exists) {
-          return prev.filter((b) => b.hanzi !== entry.hanzi);
+        const next = exists
+          ? prev.filter((b) => b.hanzi !== entry.hanzi)
+          : [
+              {
+                hanzi: entry.hanzi,
+                pinyin: entry.pinyin,
+                meaning: entry.meaning,
+                hanViet: entry.hanViet,
+                pos: entry.pos,
+                hskLevel: entry.hskLevel,
+                example,
+                lessonId: currentLesson.id,
+                savedAt: Date.now(),
+              },
+              ...prev,
+            ];
+        try {
+          window.localStorage.setItem(storageKey, JSON.stringify(next));
+        } catch {
+          // ignore storage quota errors
         }
-        return [
-          {
-            hanzi: entry.hanzi,
-            pinyin: entry.pinyin,
-            meaning: entry.meaning,
-            hanViet: entry.hanViet,
-            pos: entry.pos,
-            hskLevel: entry.hskLevel,
-            example,
-            lessonId: currentLesson.id,
-            savedAt: Date.now(),
-          },
-          ...prev,
-        ];
+        return next;
       });
     },
-    [currentLesson.id]
+    [curriculum, currentLesson.id]
   );
 
   const handleToggleVocabBookmark = useCallback(
@@ -461,15 +584,16 @@ export default function App() {
           meaning: vocab.meaning,
           hanViet: vocab.hanViet,
           pos: vocab.pos,
-          hskLevel: vocab.hskLevel ?? 'HSK 3',
+          hskLevel: vocab.hskLevel ?? activeMeta.defaultHskLevel,
         },
         vocab.examples[0]
       );
     },
-    [toggleBookmarkEntry]
+    [toggleBookmarkEntry, activeMeta.defaultHskLevel]
   );
 
   const handleLessonCreated = (newLesson: LessonData) => {
+    const storageKey = getCurriculumStorageKeys(curriculum).customLessons;
     setLessonsMap((prev) => {
       const updated = { ...prev, [newLesson.id]: newLesson };
       const customOnly: Record<number, LessonData> = {};
@@ -477,10 +601,7 @@ export default function App() {
         if (l.isCustom) customOnly[l.id] = l;
       });
       try {
-        window.localStorage.setItem(
-          STORAGE_CUSTOM_LESSONS_KEY,
-          JSON.stringify(customOnly)
-        );
+        window.localStorage.setItem(storageKey, JSON.stringify(customOnly));
       } catch {
         // ignore storage errors
       }
@@ -500,6 +621,45 @@ export default function App() {
     setActiveLookup(null);
     setReadingSettings((prev) => ({ ...prev, maskedSpeaker: null }));
   };
+
+  const handleChangeCurriculum = useCallback(
+    (nextCurriculum: HskCurriculum) => {
+      if (nextCurriculum === curriculum) return;
+      stopSpeaking();
+      setActiveLookup(null);
+      setFlashcardOpen(false);
+
+      // Persist outgoing curriculum position before switching
+      persistLastLessonId(curriculum, currentLessonId);
+      persistSlideIndex(curriculum, currentLessonId, slideIndex);
+
+      const nextLessonsMap = loadCurriculumLessonsMap(nextCurriculum);
+      const nextLessonId = loadSavedLessonIdForCurriculum(nextCurriculum);
+      const nextLesson =
+        nextLessonsMap[nextLessonId] ??
+        getBaseLessonsForCurriculum(nextCurriculum)[1];
+      const nextTotalSlides = buildLessonSlides(nextLesson).length;
+      const nextSlideIndex = loadSavedSlideIndexForLesson(
+        nextCurriculum,
+        nextLessonId,
+        nextTotalSlides - 1
+      );
+      const nextKeys = getCurriculumStorageKeys(nextCurriculum);
+
+      setCurriculum(nextCurriculum);
+      setLessonsMap(nextLessonsMap);
+      setCurrentLessonId(nextLessonId);
+      setSlideDirection('none');
+      setSlideIndex(nextSlideIndex);
+      setBookmarks(loadFromStorage<BookmarkedWord[]>(nextKeys.bookmarks, []));
+      setVocabNotes(loadVocabNotes(nextCurriculum));
+      setHomeworkProgressMap(loadHomeworkProgressMap(nextCurriculum));
+      setExerciseScores({});
+      setVisitedSlides(new Set());
+      setReadingSettings((prev) => ({ ...prev, maskedSpeaker: null }));
+    },
+    [curriculum, currentLessonId, slideIndex]
+  );
 
   const handleRecordScore = (key: string, correct: number, total: number) => {
     setExerciseScores((prev) => ({ ...prev, [key]: { correct, total } }));
@@ -526,6 +686,7 @@ export default function App() {
       case 'cover':
         return (
           <CoverSlide
+            curriculum={curriculum}
             lesson={currentLesson}
             dict={dict}
             vocabSet={vocabSet}
@@ -610,7 +771,8 @@ export default function App() {
       case 'text_dialogue':
         return currentSlide.lessonText ? (
           <TextDialogueSlide
-            key={currentSlide.id}
+            key={`${curriculum}-${currentSlide.id}`}
+            curriculum={curriculum}
             lessonId={currentLesson.id}
             lessonNumberCn={currentLesson.lessonNumberCn}
             lessonTexts={currentLesson.texts}
@@ -690,7 +852,8 @@ export default function App() {
       case 'study_summary':
         return currentLesson.studySummary ? (
           <StudySummarySlide
-            key={currentSlide.id}
+            key={`${curriculum}-${currentSlide.id}`}
+            curriculum={curriculum}
             lessonId={currentLesson.id}
             summary={currentLesson.studySummary}
             dict={dict}
@@ -704,7 +867,8 @@ export default function App() {
       case 'homework':
         return (
           <HomeworkSlide
-            key={currentSlide.id}
+            key={`${curriculum}-${currentSlide.id}`}
+            curriculum={curriculum}
             lesson={currentLesson}
             dict={dict}
             vocabSet={vocabSet}
@@ -720,6 +884,7 @@ export default function App() {
       default:
         return (
           <EndingSlide
+            curriculum={curriculum}
             lesson={currentLesson}
             visitedCount={visitedSlides.size}
             totalSlides={slides.length}
@@ -765,13 +930,14 @@ export default function App() {
               : 'bg-white border-slate-200/90 text-slate-900'
         }`}
       >
-        {/* Left: Lesson Drawer Button + Clean Section Navigation (Zero Visible Scrollbar) */}
-        <div className="flex items-center gap-2 sm:gap-4 min-w-0 flex-1">
+        {/* Left: Lesson Drawer Button + HSK 3/4 Switcher + Clean Section Navigation */}
+        <div className="flex items-center gap-1.5 sm:gap-2.5 lg:gap-3.5 min-w-0 flex-1">
           <button
             type="button"
+            data-testid="lesson-drawer-btn"
             onClick={() => scheduleWaterDropAction(() => setSidebarOpen(true))}
-            aria-label="Mở danh mục 18 bài New HSK 3"
-            className={`oppo-water-btn-soft-green inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            aria-label={`Mở danh mục ${activeMeta.lessonCount} bài ${activeMeta.fullTitleVn}`}
+            className={`oppo-water-btn-soft-green inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl border text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               isDark
                 ? 'text-[#86EFAC]'
                 : isFullscreen
@@ -780,25 +946,26 @@ export default function App() {
             }`}
           >
             <Menu className="w-4 h-4 shrink-0" />
-            <span className="hidden sm:inline">Bài 1–18</span>
+            <span className="hidden sm:inline">{activeMeta.rangeLabel}</span>
           </button>
 
+          <CurriculumSwitcher
+            curriculum={curriculum}
+            onChange={handleChangeCurriculum}
+            variant="header"
+            isDark={isDark}
+            isFullscreen={isFullscreen}
+          />
+
           {/* Compact Dropdown on Narrow Mobile (< 640px) to guarantee 1 single top row */}
-          <div className="sm:hidden flex items-center gap-1.5 min-w-0 flex-1">
-            <span
-              className={`font-cn text-xs font-extrabold shrink-0 ${
-                isDark ? 'text-[#86EFAC]' : 'text-[#2E7D32]'
-              }`}
-            >
-              {currentLesson.lessonNumberCn}
-            </span>
+          <div className="sm:hidden flex items-center gap-1 min-w-0 flex-1">
             <select
               aria-label="Chọn mục bài học"
               value={currentSlide.section}
               onChange={(e) =>
                 goToSlide(sectionStarts[e.target.value as SlideSectionKey])
               }
-              className={`min-w-0 max-w-[126px] truncate rounded-lg border px-2 py-1 text-xs font-bold cursor-pointer focus:outline-none ${
+              className={`min-w-0 w-full max-w-[116px] truncate rounded-lg border px-1.5 py-1 text-xs font-bold cursor-pointer focus:outline-none ${
                 isDark
                   ? 'bg-[#0F172A] border-[#334155] text-slate-100'
                   : 'bg-slate-50 border-slate-200 text-slate-800'
@@ -902,11 +1069,11 @@ export default function App() {
             type="button"
             onClick={() => {
               scheduleWaterDropAction(() => {
-                setImporterTargetId(4);
+                setImporterTargetId(curriculum === 'hsk4' ? currentLessonId : 4);
                 setImporterOpen(true);
               });
             }}
-            className="oppo-water-btn-green hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+            className="oppo-water-btn-green hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
           >
             <Sparkles className="w-3.5 h-3.5 text-[#FFC107] shrink-0" />
             <span>Tạo bài AI</span>
@@ -1008,6 +1175,7 @@ export default function App() {
             className="w-full h-full min-h-0 flex flex-col liquid-layer-push"
           >
             <FlashcardStudio
+              key={curriculum}
               currentLesson={currentLesson}
               lessonsMap={lessonsMap}
               bookmarks={bookmarks}
@@ -1027,7 +1195,7 @@ export default function App() {
                     meaning: card.meaning,
                     hanViet: card.hanViet,
                     pos: card.pos,
-                    hskLevel: card.hskLevel ?? 'HSK 3',
+                    hskLevel: card.hskLevel ?? activeMeta.defaultHskLevel,
                   },
                   card.exampleCn
                     ? {
@@ -1058,11 +1226,12 @@ export default function App() {
             } ${slideLayerPopped ? 'liquid-layer-pop' : ''}`}
           >
             <SlideFrame
+              curriculum={curriculum}
               badgePosition={badgePosition}
               slideIndex={slideIndex}
               totalSlides={slides.length}
               slideLabel={currentSlide.label}
-              slideKey={`${currentLesson.id}-${currentSlide.id}`}
+              slideKey={`${curriculum}-${currentLesson.id}-${currentSlide.id}`}
               slideDirection={slideDirection}
               slideFontSize={slideFontSize}
               isMobileMode={isMobileMode}
@@ -1095,10 +1264,12 @@ export default function App() {
         onSaveNote={handleSaveVocabNote}
       />
 
-      {/* 18-Lesson Curriculum Sidebar */}
+      {/* Multi-Curriculum Sidebar (HSK 3: 18 lessons | HSK 4: 20 lessons grouped 4A/4B) */}
       <LessonSidebar
         open={sidebarOpen}
-        outlines={NEW_HSK3_OUTLINES}
+        curriculum={curriculum}
+        onChangeCurriculum={handleChangeCurriculum}
+        outlines={activeOutlines}
         loadedLessons={lessonsMap}
         currentLessonId={currentLessonId}
         onSelectLesson={handleSelectLesson}
@@ -1112,8 +1283,9 @@ export default function App() {
       {/* AI Lesson PDF-to-Slides Importer Modal */}
       <AiLessonImporterModal
         open={importerOpen}
+        curriculum={curriculum}
         defaultLessonId={importerTargetId}
-        outlines={NEW_HSK3_OUTLINES}
+        outlines={activeOutlines}
         onClose={() => setImporterOpen(false)}
         onLessonCreated={handleLessonCreated}
       />

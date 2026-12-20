@@ -1,9 +1,11 @@
 import { Award, BookMarked, CheckCircle2, Layers, RotateCcw } from 'lucide-react';
-import { LessonData } from '../../types/lesson';
+import { HskCurriculum, LessonData } from '../../types/lesson';
 import { HomeworkLessonProgress } from '../../data/homework';
 import { DIVIDER_INK_IMAGE } from '../../data/lessonsData';
+import { CURRICULUM_META } from '../../utils/curriculum';
 
 interface EndingSlideProps {
+  curriculum?: HskCurriculum;
   lesson: LessonData;
   visitedCount: number;
   totalSlides: number;
@@ -17,6 +19,7 @@ interface EndingSlideProps {
 }
 
 export function EndingSlide({
+  curriculum,
   lesson,
   visitedCount,
   totalSlides,
@@ -28,6 +31,8 @@ export function EndingSlide({
   onRestartLesson,
   isMobileMode = false,
 }: EndingSlideProps) {
+  const activeCurriculum: HskCurriculum = curriculum ?? lesson.curriculum ?? 'hsk3';
+  const curriculumLabel = CURRICULUM_META[activeCurriculum].shortLabel;
   const progressPct = Math.min(100, Math.round((visitedCount / Math.max(1, totalSlides)) * 100));
 
   if (isMobileMode) {
@@ -43,7 +48,7 @@ export function EndingSlide({
         <div className="relative z-10 w-full flex flex-col items-center text-center my-auto">
           <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#559E2D] text-white text-xs font-extrabold tracking-wide shadow-xs mb-3">
             <Award className="w-4 h-4 text-[#FFC107]" />
-            <span>HSK 3 (3.0) · {lesson.lessonNumberCn}</span>
+            <span>{curriculumLabel} (3.0) · {lesson.lessonNumberCn}</span>
           </div>
 
           <h2 className="font-kaiti text-4xl font-black text-[#D32F2F] tracking-wider mb-2">
@@ -141,10 +146,10 @@ export function EndingSlide({
       />
 
       <div className="relative z-10 flex flex-col items-center text-center max-w-2xl my-auto">
-        {/* HSK 3 (3.0) Golden-Green Emblem */}
+        {/* HSK (3.0) Golden-Green Emblem */}
         <div className="inline-flex items-center gap-2 px-4 py-1 rounded-full bg-[#559E2D] text-white text-xs sm:text-sm font-extrabold tracking-wide shadow-xs mb-3">
           <Award className="w-4 h-4 text-[#FFC107]" />
-          <span>HSK 3 (3.0) · {lesson.lessonNumberCn}</span>
+          <span>{curriculumLabel} (3.0) · {lesson.lessonNumberCn}</span>
         </div>
 
         <h2 className="font-kaiti text-5xl sm:text-6xl font-black text-[#D32F2F] tracking-wider mb-2">

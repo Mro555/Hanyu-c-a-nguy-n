@@ -5,6 +5,7 @@ import {
   Check,
   CheckCircle2,
   ClipboardCheck,
+  Clock,
   Eye,
   EyeOff,
   Headphones,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import {
   DictionaryEntry,
+  HskCurriculum,
   LessonData,
   PinyinDisplayMode,
 } from '../../types/lesson';
@@ -28,11 +30,13 @@ import {
   HomeworkLessonProgress,
   HomeworkResponses,
 } from '../../data/homework';
+import { CURRICULUM_META } from '../../utils/curriculum';
 import { InteractiveChineseText } from '../shared/InteractiveChineseText';
 import { HomeworkAudioPlayer, SbtAudioStatus } from './HomeworkAudioPlayer';
 import SbtMockHomeworkView from './SbtMockHomeworkView';
 
 interface HomeworkSlideProps {
+  curriculum?: HskCurriculum;
   lesson: LessonData;
   dict: Record<string, DictionaryEntry>;
   vocabSet: Set<string>;
@@ -51,9 +55,12 @@ interface HomeworkSlideProps {
 type HomeworkTab = 'listening' | 'reading';
 
 export function HomeworkSlide(props: HomeworkSlideProps) {
+  const activeCurriculum: HskCurriculum =
+    props.curriculum ?? props.lesson.curriculum ?? 'hsk3';
+
   const homework = useMemo(
-    () => getHomeworkForLesson(props.lesson),
-    [props.lesson]
+    () => getHomeworkForLesson(props.lesson, activeCurriculum),
+    [props.lesson, activeCurriculum]
   );
 
   if (homework.kind === 'sbt_mock') {
@@ -65,6 +72,66 @@ export function HomeworkSlide(props: HomeworkSlideProps) {
         savedProgress={props.savedProgress}
         onSaveResult={props.onSaveProgress}
       />
+    );
+  }
+
+  const isEmptyPlaceholder =
+    !props.lesson.isFullContent &&
+    props.lesson.vocabulary.length === 0 &&
+    props.lesson.texts.length === 0;
+
+  if (isEmptyPlaceholder) {
+    const meta = CURRICULUM_META[activeCurriculum];
+    return (
+      <div
+        data-testid="homework-slide"
+        className="w-full h-full flex flex-col overflow-hidden bg-white dark:bg-[#141C24]"
+      >
+        <div
+          data-no-slide-scale="true"
+          className={`shrink-0 border-b border-slate-200/90 dark:border-slate-700/80 bg-[#FAFDF9] dark:bg-[#18212C] ${
+            props.isMobileMode ? 'px-3 pt-2.5 pb-2 pr-14' : 'px-5 pt-2.5 pb-2 pr-16'
+          }`}
+        >
+          <div className="flex items-baseline gap-2 flex-wrap">
+            <h2 className="font-kaiti text-lg sm:text-xl font-black text-[#D32F2F] dark:text-[#F87171] leading-tight">
+              课后作业
+            </h2>
+            <span className="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-100">
+              Bài tập về nhà · {meta.shortLabel} Bài {props.lesson.id}
+            </span>
+            <span className="hidden sm:inline text-xs text-slate-500 dark:text-slate-400">
+              · {props.lesson.titleVn}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex-1 min-h-0 overflow-y-auto slide-scroll px-5 py-4 flex flex-col gap-4">
+          <HomeworkAudioPlayer
+            lessonId={props.lesson.id}
+            primaryUrl={homework.audioPrimaryUrl}
+            fallbackUrl={homework.audioFallbackUrl}
+            isMobileMode={Boolean(props.isMobileMode)}
+          />
+
+          <div
+            data-testid="homework-placeholder-notice"
+            className="flex-1 flex items-center justify-center"
+          >
+            <div className="max-w-lg w-full rounded-2xl border border-[#8CC63F]/60 bg-[#FAFDF9] dark:bg-[#18242C] p-6 text-center space-y-2.5">
+              <div className="w-10 h-10 mx-auto rounded-full bg-[#E8F5E9] dark:bg-[#1A3327] flex items-center justify-center text-[#2E7D32] dark:text-[#86EFAC]">
+                <Clock className="w-5 h-5" />
+              </div>
+              <p className="text-sm sm:text-base font-extrabold text-slate-800 dark:text-slate-100">
+                Nội dung bài tập về nhà đang được cập nhật...
+              </p>
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Hệ thống bài tập 3 kỹ năng (Nghe · Đọc · Viết) cho {meta.fullTitleVn} · Bài {props.lesson.id} ({props.lesson.titleCn}) sẽ sớm được nạp đầy đủ.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
     );
   }
 

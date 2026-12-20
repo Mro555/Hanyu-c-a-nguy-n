@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { NhatTamBadge } from './NhatTamBadge';
-import { SlideFontSize } from '../../types/lesson';
+import { HskCurriculum, SlideFontSize } from '../../types/lesson';
 import { SLIDE_FONT_SCALE_MAP } from '../../utils/layoutMode';
 import {
   computeStaggerDelayMs,
@@ -13,6 +13,7 @@ import {
 
 interface SlideFrameProps {
   badgePosition?: 'top-left' | 'top-right';
+  curriculum?: HskCurriculum;
   slideIndex: number;
   totalSlides: number;
   slideLabel?: string;
@@ -127,6 +128,7 @@ const slideShellVariants = {
 };
 
 export function SlideFrame({
+  curriculum = 'hsk3',
   badgePosition = 'top-right',
   slideIndex,
   totalSlides,
@@ -451,7 +453,7 @@ export function SlideFrame({
         {/* Compact Logo Badge Top-Right */}
         <div className="absolute z-20 top-1.5 right-2 pointer-events-none">
           <div className="scale-90 origin-top-right">
-            <NhatTamBadge size="xs" />
+            <NhatTamBadge size="xs" curriculum={curriculum} />
           </div>
         </div>
 
@@ -476,7 +478,10 @@ export function SlideFrame({
           badgePosition === 'top-left' ? 'top-2.5 left-3' : 'top-1.5 right-3'
         }`}
       >
-        <NhatTamBadge size={badgePosition === 'top-left' ? 'sm' : 'xs'} />
+        <NhatTamBadge
+          size={badgePosition === 'top-left' ? 'sm' : 'xs'}
+          curriculum={curriculum}
+        />
       </div>
 
       {/* Slide Main Content Area */}

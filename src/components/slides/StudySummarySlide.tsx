@@ -2,13 +2,16 @@ import { useEffect, useState } from 'react';
 import { BookCheck, CheckSquare, Square, Volume2 } from 'lucide-react';
 import {
   DictionaryEntry,
+  HskCurriculum,
   PinyinDisplayMode,
   StudySummaryData,
 } from '../../types/lesson';
+import { getStudySummaryStorageKey } from '../../utils/curriculum';
 import { speakChinese } from '../../utils/speech';
 import { InteractiveChineseText } from '../shared/InteractiveChineseText';
 
 interface StudySummarySlideProps {
+  curriculum?: HskCurriculum;
   lessonId: number;
   summary: StudySummaryData;
   dict: Record<string, DictionaryEntry>;
@@ -36,6 +39,7 @@ const DEFAULT_PROGRESS: SummaryProgressState = {
 };
 
 export function StudySummarySlide({
+  curriculum = 'hsk3',
   lessonId,
   summary,
   dict,
@@ -45,7 +49,7 @@ export function StudySummarySlide({
   onWordClick,
   isMobileMode = false,
 }: StudySummarySlideProps) {
-  const storageKey = `hsk3_study_summary_l${lessonId}_v1`;
+  const storageKey = getStudySummaryStorageKey(lessonId, curriculum);
 
   const [progress, setProgress] = useState<SummaryProgressState>(() => {
     try {

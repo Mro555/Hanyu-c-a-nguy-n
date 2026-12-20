@@ -1,12 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { FileText, Loader2, Sparkles, X } from 'lucide-react';
-import { LessonData, LessonOutline } from '../../types/lesson';
+import { HskCurriculum, LessonData, LessonOutline } from '../../types/lesson';
 import { validateAndNormalizeLesson } from '../../utils/chinese';
+import { CURRICULUM_META } from '../../utils/curriculum';
 import { SPRING_PRESETS } from '../../utils/liquidPhysics';
 
 interface AiLessonImporterModalProps {
   open: boolean;
+  curriculum?: HskCurriculum;
   defaultLessonId: number;
   outlines: LessonOutline[];
   onClose: () => void;
@@ -32,21 +34,30 @@ const SAMPLE_LESSON_2_TEXT = `第二课 房间里又干净又安静 (Fángjiān 
 
 export function AiLessonImporterModal({
   open,
+  curriculum = 'hsk3',
   defaultLessonId,
   outlines,
   onClose,
   onLessonCreated,
 }: AiLessonImporterModalProps) {
+  const meta = CURRICULUM_META[curriculum];
   const [lessonNumber, setLessonNumber] = useState(defaultLessonId);
   const [rawText, setRawText] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (open) {
+      setLessonNumber(defaultLessonId);
+      setError(null);
+    }
+  }, [open, defaultLessonId, curriculum]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = rawText.trim();
     if (trimmed.length < 20) {
-      setError('Vui lòng dán nội dung từ file PDF New HSK 3 (tối thiểu 20 ký tự).');
+      setError(`Vui lòng dán nội dung từ file PDF New ${meta.shortLabel} (tối thiểu 20 ký tự).`);
       return;
     }
 
@@ -65,7 +76,11 @@ export function AiLessonImporterModal({
         throw new Error(payload.error || 'Không thể chuyển đổi nội dung bài học.');
       }
 
-      const normalized = validateAndNormalizeLesson(payload.lesson, lessonNumber);
+      const normalized = validateAndNormalizeLesson(
+        payload.lesson,
+        lessonNumber,
+        curriculum
+      );
       onLessonCreated(normalized);
       setRawText('');
       onClose();
@@ -131,7 +146,7 @@ export function AiLessonImporterModal({
                     Nhập / Tạo bài học mới bằng AI (Gemini)
                   </h2>
                   <p className="text-xs text-white/90">
-                    Dán văn bản PDF New HSK 3 → Tự động dựng trọn bộ slide 16:9 chuẩn 汉语 của Nguyên
+                    Dán văn bản PDF New {meta.shortLabel} → Tự động dựng trọn bộ slide 16:9 chuẩn 汉语 của Nguyên
                   </p>
                 </div>
               </div>
@@ -152,7 +167,7 @@ export function AiLessonImporterModal({
                     htmlFor="ai-lesson-select"
                     className="block text-xs font-bold text-slate-700 mb-1"
                   >
-                    Chọn vị trí bài học trong giáo trình (Bài 1 – 18)
+                    Chọn vị trí bài học trong giáo trình ({meta.rangeLabel})
                   </label>
                   <select
                     id="ai-lesson-select"
@@ -187,14 +202,14 @@ export function AiLessonImporterModal({
                   htmlFor="ai-raw-text"
                   className="block text-xs font-bold text-slate-700 mb-1"
                 >
-                  Nội dung văn bản giáo trình (Từ mới, Ngữ pháp, Bài khóa từ PDF New HSK 3)
+                  Nội dung văn bản giáo trình (Từ mới, Ngữ pháp, Bài khóa từ PDF New {meta.shortLabel})
                 </label>
                 <textarea
                   id="ai-raw-text"
                   rows={9}
                   value={rawText}
                   onChange={(e) => setRawText(e.target.value)}
-                  placeholder="Dán đoạn chữ Hán từ file PDF New HSK 3 (ví dụ: tiêu đề bài, danh sách 生词, mục 语法 và hội thoại 课文)..."
+                  placeholder={`Dán đoạn chữ Hán từ file PDF New ${meta.shortLabel} (ví dụ: tiêu đề bài, danh sách 生词, mục 语法 và hội thoại 课文)...`}
                   className="w-full rounded-lg border border-slate-300 p-3 text-sm font-cn text-slate-800 focus:border-[#559E2D] focus:outline-none resize-y"
                 />
               </div>

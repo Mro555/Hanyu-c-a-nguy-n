@@ -1,14 +1,23 @@
+import { HskCurriculum } from '../../types/lesson';
+import { CURRICULUM_META } from '../../utils/curriculum';
+
 interface NhatTamBadgeProps {
   size?: 'xs' | 'sm' | 'md';
+  curriculum?: HskCurriculum;
   className?: string;
 }
 
-export function NhatTamBadge({ size = 'md', className = '' }: NhatTamBadgeProps) {
+export function NhatTamBadge({
+  size = 'md',
+  curriculum = 'hsk3',
+  className = '',
+}: NhatTamBadgeProps) {
   const dim = size === 'xs' ? 42 : size === 'sm' ? 54 : 68;
+  const badgeText = CURRICULUM_META[curriculum].badgeText;
   return (
     <div
       className={`inline-flex items-center justify-center select-none pointer-events-none ${className}`}
-      aria-label="Logo 汉语 của Nguyên"
+      aria-label={`Logo 汉语 của Nguyên — ${badgeText}`}
     >
       <svg
         width={dim}
@@ -58,7 +67,7 @@ export function NhatTamBadge({ size = 'md', className = '' }: NhatTamBadgeProps)
           className="font-vn"
         >
           <textPath href="#nt-bottom-arc" startOffset="50%" textAnchor="middle">
-            NEW HSK 3 (3.0)
+            {badgeText}
           </textPath>
         </text>
 

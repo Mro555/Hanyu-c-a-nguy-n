@@ -291,6 +291,53 @@ export function WarmupSlide({
     lesson.warmupMatches.length > 0 &&
     (matchedIds.length === lesson.warmupMatches.length || teacherMode);
 
+  const isUpdatingPlaceholder =
+    !lesson.isFullContent &&
+    lesson.warmupMatches.length === 0 &&
+    lesson.warmupQuestions.length === 0;
+
+  if (isUpdatingPlaceholder) {
+    return (
+      <div
+        className={`w-full h-full flex flex-col overflow-y-auto slide-scroll ${
+          isMobileMode ? 'px-4 pt-3.5 pb-4' : 'px-6 sm:px-8 pt-4 pb-3'
+        }`}
+      >
+        <div className={`flex items-center justify-between ${isMobileMode ? 'pr-12 mb-3' : 'pr-16 mb-3'}`}>
+          <div
+            className={`inline-flex items-center gap-2 bg-[#8CC63F] text-white rounded-full shadow-xs ${
+              isMobileMode ? 'px-4 py-1' : 'px-5 py-1.5'
+            }`}
+          >
+            <span className={`font-cn font-extrabold tracking-wide ${isMobileMode ? 'text-base' : 'text-lg sm:text-xl'}`}>
+              一、热身
+            </span>
+            <span className="text-xs sm:text-sm font-semibold text-white/95">
+              Mục tiêu & Khởi động
+            </span>
+          </div>
+        </div>
+
+        <div className="flex-1 flex items-center justify-center">
+          <div className="max-w-lg w-full rounded-2xl border border-[#8CC63F]/60 bg-[#F7FBF4] dark:bg-[#1a2722] p-6 text-center space-y-2.5 shadow-xs">
+            <p className="font-kaiti text-xl font-extrabold text-[#2E7D32] dark:text-[#86EFAC]">
+              {lesson.lessonNumberCn} · {lesson.titleCn}
+            </p>
+            <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+              {lesson.titleVn}
+            </p>
+            <p className="text-sm font-bold text-[#B45309] dark:text-[#FCD34D] pt-1">
+              Nội dung bài học đang được cập nhật...
+            </p>
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              Mục tiêu, phần nối từ khởi động và câu hỏi thảo luận của bài này sẽ sớm được bổ sung đầy đủ.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       className={`w-full h-full flex flex-col overflow-y-auto slide-scroll ${

@@ -1,10 +1,17 @@
-import { Volume2 } from 'lucide-react';
-import { DictionaryEntry, LessonData, PinyinDisplayMode } from '../../types/lesson';
+import { Clock, Volume2 } from 'lucide-react';
+import {
+  DictionaryEntry,
+  HskCurriculum,
+  LessonData,
+  PinyinDisplayMode,
+} from '../../types/lesson';
 import { COVER_AIRPORT_IMAGE } from '../../data/lessonsData';
+import { CURRICULUM_META } from '../../utils/curriculum';
 import { speakChinese } from '../../utils/speech';
 import { InteractiveChineseText } from '../shared/InteractiveChineseText';
 
 interface CoverSlideProps {
+  curriculum?: HskCurriculum;
   lesson: LessonData;
   dict: Record<string, DictionaryEntry>;
   vocabSet: Set<string>;
@@ -19,6 +26,7 @@ interface CoverSlideProps {
 }
 
 export function CoverSlide({
+  curriculum,
   lesson,
   dict,
   vocabSet,
@@ -26,9 +34,19 @@ export function CoverSlide({
   isMobileMode = false,
   onWordClick,
 }: CoverSlideProps) {
+  const activeCurriculum: HskCurriculum = curriculum ?? lesson.curriculum ?? 'hsk3';
+  const meta = CURRICULUM_META[activeCurriculum];
   const hasCustomImage = Boolean(lesson.coverImage);
   const coverImg = lesson.coverImage || COVER_AIRPORT_IMAGE;
   const featuredWords = lesson.vocabulary.slice(0, 6);
+  const isUpdatingPlaceholder =
+    !lesson.isFullContent && featuredWords.length === 0 && lesson.texts.length === 0;
+  const volumeLabel =
+    activeCurriculum === 'hsk4'
+      ? lesson.id <= 10
+        ? 'HSK 4 Thượng · Tập 4A'
+        : 'HSK 4 Hạ · Tập 4B'
+      : null;
 
   if (isMobileMode) {
     return (
@@ -42,7 +60,8 @@ export function CoverSlide({
         </span>
 
         <p className="mt-1 text-xs font-semibold text-[#559E2D] dark:text-[#86efac] tracking-wide">
-          Giáo trình New HSK 3 (HSK 3.0) · 新HSK教程3
+          {meta.fullTitleVn} · {meta.cnTitle}
+          {volumeLabel ? ` · ${volumeLabel}` : ''}
         </p>
 
         <div className="mt-3 flex flex-col items-center gap-2">
@@ -84,7 +103,7 @@ export function CoverSlide({
           <span>{lesson.texts.length} bài khóa</span>
         </div>
 
-        {/* Illustration or Core Vocab Preview */}
+        {/* Illustration, Updating Notice, or Core Vocab Preview */}
         <div className="mt-4 w-full">
           {hasCustomImage ? (
             <div className="w-full aspect-[16/10] rounded-xl overflow-hidden border-2 border-[#8CC63F]/60 dark:border-[#86efac]/35 shadow-sm bg-[#F1F8E9] dark:bg-[#1a2d23]">
@@ -94,6 +113,22 @@ export function CoverSlide({
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
               />
+            </div>
+          ) : isUpdatingPlaceholder ? (
+            <div
+              data-testid="cover-placeholder-notice"
+              className="w-full rounded-xl border border-[#8CC63F]/70 dark:border-[#86efac]/30 bg-white/95 dark:bg-[#1e293b]/95 p-4 shadow-xs text-center space-y-2"
+            >
+              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#2E7D32] dark:text-[#86efac]">
+                <Clock className="w-4 h-4 shrink-0" />
+                <span>{volumeLabel ?? meta.shortLabel}</span>
+              </div>
+              <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                Nội dung bài học đang được cập nhật...
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                Từ mới, Ngữ pháp, Bài khóa và Bài tập về nhà của bài này sẽ sớm được bổ sung theo đúng chuẩn {meta.fullTitleVn}.
+              </p>
             </div>
           ) : (
             <div className="w-full rounded-xl border border-[#8CC63F]/70 dark:border-[#86efac]/30 bg-white/95 dark:bg-[#1e293b]/95 p-3 shadow-xs text-left">
@@ -143,7 +178,8 @@ export function CoverSlide({
       {/* Center title block */}
       <div className="flex-1 min-w-0 px-5 sm:px-8 flex flex-col justify-center gap-3">
         <div className="text-xs sm:text-sm font-semibold text-[#559E2D] tracking-wide">
-          Giáo trình New HSK 3 (HSK 3.0) · 新HSK教程3
+          {meta.fullTitleVn} · {meta.cnTitle}
+          {volumeLabel ? ` · ${volumeLabel}` : ''}
         </div>
 
         <div className="flex items-start gap-3">
@@ -184,7 +220,7 @@ export function CoverSlide({
         </div>
       </div>
 
-      {/* Right editorial textbook illustration */}
+      {/* Right editorial textbook illustration / updating card */}
       <div className="hidden md:flex w-[38%] shrink-0 items-center justify-center">
         {hasCustomImage ? (
           <div className="w-full aspect-[4/3] rounded-xl overflow-hidden border-2 border-[#8CC63F]/60 shadow-md bg-[#F1F8E9]">
@@ -194,6 +230,37 @@ export function CoverSlide({
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"
             />
+          </div>
+        ) : isUpdatingPlaceholder ? (
+          <div
+            data-testid="cover-placeholder-notice"
+            className="w-full aspect-[4/3] rounded-xl border-2 border-[#8CC63F]/70 shadow-md bg-gradient-to-br from-[#F7FBF4] via-white to-[#E8F5E9] p-5 flex flex-col justify-between"
+          >
+            <div className="flex items-center justify-between border-b border-[#8CC63F]/30 pb-2">
+              <span className="font-kaiti text-lg font-extrabold text-[#2E7D32]">
+                {lesson.lessonNumberCn} · {meta.shortLabel}
+              </span>
+              <span className="px-2 py-0.5 rounded bg-[#FFC107] text-slate-900 text-[11px] font-extrabold">
+                HSK 3.0
+              </span>
+            </div>
+
+            <div className="flex flex-col items-center justify-center text-center px-2 py-3 space-y-2">
+              <div className="w-10 h-10 rounded-full bg-[#E8F5E9] border border-[#8CC63F]/50 flex items-center justify-center text-[#2E7D32]">
+                <Clock className="w-5 h-5" />
+              </div>
+              <p className="text-sm sm:text-base font-extrabold text-slate-800">
+                Nội dung bài học đang được cập nhật...
+              </p>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Khung {meta.fullTitleVn} đã sẵn sàng. Từ vựng, Ngữ pháp, Bài khóa và Sách Bài Tập sẽ sớm được nạp đầy đủ.
+              </p>
+            </div>
+
+            <div className="text-[11px] font-semibold text-[#2E7D32] flex items-center justify-between pt-1.5 border-t border-[#8CC63F]/30">
+              <span>{volumeLabel ?? meta.fullTitleVn}</span>
+              <span className="text-slate-500">Slide 16:9</span>
+            </div>
           </div>
         ) : (
           <div className="w-full aspect-[4/3] rounded-xl border-2 border-[#8CC63F]/70 shadow-md bg-gradient-to-br from-[#F7FBF4] via-white to-[#E8F5E9] p-4 flex flex-col justify-between">

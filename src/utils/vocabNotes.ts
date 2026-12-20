@@ -1,3 +1,6 @@
+import { HskCurriculum } from '../types/lesson';
+import { getCurriculumStorageKeys } from './curriculum';
+
 export const VOCAB_NOTES_STORAGE_KEY = 'vocabNotes';
 
 /**
@@ -26,12 +29,16 @@ export function parseVocabNotes(raw: string | null): Record<string, string> {
 }
 
 /**
- * Load all saved personal vocabulary notes from localStorage.
+ * Load all saved personal vocabulary notes from localStorage for the given curriculum.
+ * HSK 3 preserves legacy `vocabNotes`; HSK 4 uses `hsk4_vocabNotes`.
  */
-export function loadVocabNotes(): Record<string, string> {
+export function loadVocabNotes(
+  curriculum: HskCurriculum = 'hsk3'
+): Record<string, string> {
   if (typeof window === 'undefined') return {};
   try {
-    return parseVocabNotes(window.localStorage.getItem(VOCAB_NOTES_STORAGE_KEY));
+    const key = getCurriculumStorageKeys(curriculum).vocabNotes;
+    return parseVocabNotes(window.localStorage.getItem(key));
   } catch {
     return {};
   }
@@ -60,12 +67,16 @@ export function updateVocabNoteMap(
 }
 
 /**
- * Persist personal vocabulary notes map to localStorage under `vocabNotes`.
+ * Persist personal vocabulary notes map to localStorage scoped by curriculum.
  */
-export function saveVocabNotesToStorage(notes: Record<string, string>): void {
+export function saveVocabNotesToStorage(
+  notes: Record<string, string>,
+  curriculum: HskCurriculum = 'hsk3'
+): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(VOCAB_NOTES_STORAGE_KEY, JSON.stringify(notes));
+    const key = getCurriculumStorageKeys(curriculum).vocabNotes;
+    window.localStorage.setItem(key, JSON.stringify(notes));
   } catch {
     // ignore storage quota / privacy mode errors
   }
