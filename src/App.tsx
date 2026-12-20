@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MotionConfig } from 'framer-motion';
 import {
   Layers,
   Maximize2,
@@ -13,6 +14,7 @@ import {
   DictionaryEntry,
   LessonData,
   ReadingSettings,
+  SlideFontSize,
   SlideSectionKey,
   SlideViewMode,
   ThemeMode,
@@ -23,12 +25,17 @@ import { INITIAL_LESSONS, NEW_HSK3_OUTLINES } from './data/index';
 import { buildMergedDictionary } from './utils/chinese';
 import {
   parsePersistedReadingSettings,
+  resolveInitialPrismCursor,
+  resolveInitialSlideFontSize,
   resolveInitialTheme,
   resolveInitialViewMode,
+  STORAGE_PRISM_CURSOR_KEY,
   STORAGE_READING_SETTINGS_KEY,
+  STORAGE_SLIDE_FONT_SIZE_KEY,
   STORAGE_THEME_KEY,
   STORAGE_VIEW_MODE_KEY,
 } from './utils/layoutMode';
+import { scheduleWaterDropAction } from './utils/liquidPhysics';
 import { buildLessonSlides, getSectionStartIndices } from './utils/slideBuilder';
 import { stopSpeaking } from './utils/speech';
 import {
@@ -38,6 +45,9 @@ import {
 } from './utils/vocabNotes';
 
 import { SlideFrame } from './components/shared/SlideFrame';
+import { LiquidPhysicsLayer } from './components/shared/LiquidPhysicsLayer';
+import { LiquidPrismCursor } from './components/shared/LiquidPrismCursor';
+import { MorphingTabIndicator } from './components/shared/MorphingTabIndicator';
 import { CoverSlide } from './components/slides/CoverSlide';
 import { WarmupSlide } from './components/slides/WarmupSlide';
 import { SectionDividerSlide } from './components/slides/SectionDividerSlide';
@@ -88,6 +98,7 @@ export default function App() {
 
   const [currentLessonId, setCurrentLessonId] = useState<number>(1);
   const [slideIndex, setSlideIndex] = useState<number>(0);
+  const [slideDirection, setSlideDirection] = useState<'forward' | 'backward' | 'none'>('none');
   const [visitedSlides, setVisitedSlides] = useState<Set<string>>(new Set());
 
   const [readingSettings, setReadingSettings] = useState<ReadingSettings>(() => {
@@ -124,6 +135,7 @@ export default function App() {
   const [activeLookup, setActiveLookup] = useState<ActiveWordLookup | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [flashcardOpen, setFlashcardOpen] = useState(false);
+  const [slideLayerPopped, setSlideLayerPopped] = useState(false);
   const [importerOpen, setImporterOpen] = useState(false);
   const [importerTargetId, setImporterTargetId] = useState(4);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -150,6 +162,26 @@ export default function App() {
     return resolveInitialTheme(saved);
   });
 
+  const [slideFontSize, setSlideFontSize] = useState<SlideFontSize>(() => {
+    let saved: string | null = null;
+    try {
+      saved = window.localStorage.getItem(STORAGE_SLIDE_FONT_SIZE_KEY);
+    } catch {
+      // ignore storage read errors
+    }
+    return resolveInitialSlideFontSize(saved);
+  });
+
+  const [prismCursorEnabled, setPrismCursorEnabled] = useState<boolean>(() => {
+    let saved: string | null = null;
+    try {
+      saved = window.localStorage.getItem(STORAGE_PRISM_CURSOR_KEY);
+    } catch {
+      // ignore storage read errors
+    }
+    return resolveInitialPrismCursor(saved);
+  });
+
   const isMobileMode = viewMode === 'mobile';
   const isDark = themeMode === 'dark';
 
@@ -165,6 +197,25 @@ export default function App() {
       // ignore storage quota errors
     }
   }, [viewMode]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_SLIDE_FONT_SIZE_KEY, slideFontSize);
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [slideFontSize]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        STORAGE_PRISM_CURSOR_KEY,
+        String(prismCursorEnabled)
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [prismCursorEnabled]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -205,6 +256,7 @@ export default function App() {
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const settingsBtnRef = useRef<HTMLButtonElement | null>(null);
+  const sectionNavRef = useRef<HTMLElement | null>(null);
 
   const currentLesson = lessonsMap[currentLessonId] ?? INITIAL_LESSONS[1];
 
@@ -256,7 +308,12 @@ export default function App() {
       stopSpeaking();
       setActiveLookup(null);
       setFlashcardOpen(false);
-      setSlideIndex(Math.max(0, Math.min(slides.length - 1, nextIndex)));
+      setSlideIndex((prev) => {
+        const clamped = Math.max(0, Math.min(slides.length - 1, nextIndex));
+        if (clamped > prev) setSlideDirection('forward');
+        else if (clamped < prev) setSlideDirection('backward');
+        return clamped;
+      });
     },
     [slides.length]
   );
@@ -331,12 +388,14 @@ export default function App() {
       rect: { top: number; left: number; width: number; height: number }
     ) => {
       const vocabMatch = currentLesson.vocabulary.find((v) => v.hanzi === word);
-      setActiveLookup({
-        word,
-        entry,
-        example: vocabMatch?.examples[0],
-        rect,
-      });
+      scheduleWaterDropAction(() => {
+        setActiveLookup({
+          word,
+          entry,
+          example: vocabMatch?.examples[0],
+          rect,
+        });
+      }, 90);
     },
     [currentLesson.vocabulary]
   );
@@ -402,6 +461,7 @@ export default function App() {
       return updated;
     });
     setCurrentLessonId(newLesson.id);
+    setSlideDirection('forward');
     setSlideIndex(0);
     setActiveLookup(null);
   };
@@ -409,6 +469,7 @@ export default function App() {
   const handleSelectLesson = (id: number) => {
     stopSpeaking();
     setCurrentLessonId(id);
+    setSlideDirection('forward');
     setSlideIndex(0);
     setActiveLookup(null);
     setReadingSettings((prev) => ({ ...prev, maskedSpeaker: null }));
@@ -613,6 +674,7 @@ export default function App() {
   };
 
   return (
+    <MotionConfig reducedMotion="user">
     <div
       ref={stageRef}
       data-theme={themeMode}
@@ -624,6 +686,10 @@ export default function App() {
             : 'bg-[#EEF3EC] text-slate-900'
       } ${isFullscreen ? 'fixed inset-0 z-50' : ''}`}
     >
+      {/* Global ColorOS 17 Luminous Glass & Liquid Physics Layer */}
+      <LiquidPhysicsLayer />
+      <LiquidPrismCursor enabled={prismCursorEnabled} />
+
       {/* Ultra-Clean Single-Row Top Header (~52px) */}
       <header
         data-testid="app-header"
@@ -639,14 +705,14 @@ export default function App() {
         <div className="flex items-center gap-2 sm:gap-4 min-w-0 flex-1">
           <button
             type="button"
-            onClick={() => setSidebarOpen(true)}
+            onClick={() => scheduleWaterDropAction(() => setSidebarOpen(true))}
             aria-label="Mở danh mục 18 bài New HSK 3"
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`oppo-water-btn-soft-green inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               isDark
-                ? 'border-[#2E7D32] bg-[#162720] text-[#86EFAC] hover:bg-[#1E352A]'
+                ? 'text-[#86EFAC]'
                 : isFullscreen
-                  ? 'border-white/20 text-white hover:bg-white/10'
-                  : 'border-[#8CC63F] bg-[#F7FBF4] text-[#2E7D32] hover:bg-[#E8F5E9]'
+                  ? 'text-white'
+                  : 'text-[#2E7D32]'
             }`}
           >
             <Menu className="w-4 h-4 shrink-0" />
@@ -682,30 +748,47 @@ export default function App() {
             </select>
           </div>
 
-          {/* Smooth Horizontal Section Tabs (Hidden Scrollbar) on >= 640px */}
+          {/* Smooth Horizontal Section Tabs with Morphing Underline Indicator on >= 640px */}
           <nav
+            ref={sectionNavRef}
             aria-label="Nhảy nhanh theo mục bài học"
-            className="hidden sm:flex items-center gap-1.5 md:gap-3 overflow-x-auto no-scrollbar min-w-0"
+            className="relative hidden sm:flex items-center gap-1.5 md:gap-3 overflow-x-auto no-scrollbar min-w-0"
           >
+            <MorphingTabIndicator
+              containerRef={sectionNavRef}
+              activeKey={flashcardOpen ? null : currentSlide.section}
+              variant="underline"
+              className={
+                isDark
+                  ? 'bg-[#86EFAC]'
+                  : isFullscreen
+                    ? 'bg-[#FFC107]'
+                    : 'bg-[#559E2D]'
+              }
+            />
             {SECTION_NAV_ITEMS.map((item) => {
               const isActive = !flashcardOpen && currentSlide.section === item.key;
               return (
                 <button
                   key={item.key}
                   type="button"
-                  onClick={() => goToSlide(sectionStarts[item.key])}
-                  className={`px-2 py-1.5 text-xs md:text-[13px] font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  data-tab-active={isActive ? 'true' : 'false'}
+                  onClick={() => {
+                    if (flashcardOpen) setSlideLayerPopped(true);
+                    goToSlide(sectionStarts[item.key]);
+                  }}
+                  className={`px-2 py-1.5 text-xs md:text-[13px] font-semibold border-b-2 border-transparent transition-colors cursor-pointer whitespace-nowrap shrink-0 rounded-md ${
                     isActive
                       ? isDark
-                        ? 'border-[#86EFAC] text-[#86EFAC]'
+                        ? 'text-[#86EFAC]'
                         : isFullscreen
-                          ? 'border-[#FFC107] text-[#FFC107]'
-                          : 'border-[#559E2D] text-[#2E7D32]'
+                          ? 'text-[#FFC107]'
+                          : 'text-[#2E7D32]'
                       : isDark
-                        ? 'border-transparent text-slate-300 hover:text-white'
+                        ? 'text-slate-300 hover:text-white'
                         : isFullscreen
-                          ? 'border-transparent text-white/75 hover:text-white'
-                          : 'border-transparent text-slate-600 hover:text-slate-900'
+                          ? 'text-white/75 hover:text-white'
+                          : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   {item.label}
@@ -715,25 +798,30 @@ export default function App() {
           </nav>
         </div>
 
-        {/* Right: Flashcard, AI Creator, Fullscreen Icon, and Settings Popover Trigger */}
+        {/* Right: Flashcard, AI Creator, Fullscreen Icon, and Settings Popover Trigger (OPPO Water-Drop Buttons) */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={() => {
               stopSpeaking();
               setActiveLookup(null);
-              setFlashcardOpen((prev) => !prev);
+              scheduleWaterDropAction(() => {
+                setFlashcardOpen((prev) => {
+                  if (prev) setSlideLayerPopped(true);
+                  return !prev;
+                });
+              });
             }}
             aria-label={flashcardOpen ? 'Quay lại bài giảng Slide' : 'Mở thẻ Flashcard'}
             aria-pressed={flashcardOpen}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
               flashcardOpen
-                ? 'bg-[#559E2D] text-white shadow-2xs'
+                ? 'oppo-water-btn-green text-white'
                 : isDark
-                  ? 'bg-[#162720] text-[#86EFAC] border border-[#2E7D32]/60 hover:bg-[#1E352A]'
+                  ? 'oppo-water-btn-soft-green text-[#86EFAC]'
                   : isFullscreen
-                    ? 'bg-white/15 text-white hover:bg-white/25'
-                    : 'bg-[#E8F5E9] text-[#2E7D32] hover:bg-[#DCEDC8]'
+                    ? 'oppo-water-btn text-white'
+                    : 'oppo-water-btn-soft-green text-[#2E7D32]'
             }`}
           >
             <Layers className="w-3.5 h-3.5 shrink-0" />
@@ -748,10 +836,12 @@ export default function App() {
           <button
             type="button"
             onClick={() => {
-              setImporterTargetId(4);
-              setImporterOpen(true);
+              scheduleWaterDropAction(() => {
+                setImporterTargetId(4);
+                setImporterOpen(true);
+              });
             }}
-            className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#559E2D] text-white text-xs font-bold hover:bg-[#2E7D32] transition-colors cursor-pointer whitespace-nowrap"
+            className="oppo-water-btn-green hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
           >
             <Sparkles className="w-3.5 h-3.5 text-[#FFC107] shrink-0" />
             <span>Tạo bài AI</span>
@@ -762,12 +852,12 @@ export default function App() {
             onClick={handleToggleFullscreen}
             aria-label={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
             title={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
-            className={`hidden sm:inline-flex items-center justify-center w-8 h-8 rounded-lg border transition-colors cursor-pointer shrink-0 ${
+            className={`oppo-water-btn hidden sm:inline-flex items-center justify-center w-8 h-8 rounded-xl border transition-colors cursor-pointer shrink-0 ${
               isDark
-                ? 'bg-[#0F172A] border-[#334155] text-slate-200 hover:bg-slate-800'
+                ? 'text-slate-200'
                 : isFullscreen
-                  ? 'bg-white/15 border-white/20 text-white hover:bg-white/25'
-                  : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200/80'
+                  ? 'text-white'
+                  : 'text-slate-700'
             }`}
           >
             {isFullscreen ? (
@@ -785,15 +875,21 @@ export default function App() {
               data-testid="settings-button"
               aria-expanded={settingsOpen}
               aria-haspopup="dialog"
-              onClick={() => setSettingsOpen((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              onClick={() => {
+                if (settingsOpen) {
+                  setSettingsOpen(false);
+                } else {
+                  scheduleWaterDropAction(() => setSettingsOpen(true));
+                }
+              }}
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 settingsOpen
-                  ? 'bg-[#559E2D] border-[#559E2D] text-white shadow-2xs'
+                  ? 'oppo-water-btn-green text-white'
                   : isDark
-                    ? 'bg-[#0F172A] border-[#334155] text-slate-100 hover:bg-slate-800'
+                    ? 'oppo-water-btn text-slate-100'
                     : isFullscreen
-                      ? 'bg-white/15 border-white/20 text-white hover:bg-white/25'
-                      : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50'
+                      ? 'oppo-water-btn text-white'
+                      : 'oppo-water-btn text-slate-800'
               }`}
             >
               <Settings className="w-3.5 h-3.5 shrink-0" />
@@ -805,11 +901,15 @@ export default function App() {
               settings={readingSettings}
               viewMode={viewMode}
               themeMode={themeMode}
+              slideFontSize={slideFontSize}
+              prismCursorEnabled={prismCursorEnabled}
               isFullscreen={isFullscreen}
               anchorRef={settingsBtnRef}
               onUpdateSettings={handleUpdateSettings}
               onSetViewMode={handleSetViewMode}
               onSetThemeMode={setThemeMode}
+              onSetSlideFontSize={setSlideFontSize}
+              onTogglePrismCursor={() => setPrismCursorEnabled((prev) => !prev)}
               onToggleFullscreen={handleToggleFullscreen}
               onClose={() => setSettingsOpen(false)}
             />
@@ -817,9 +917,19 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Presentation Stage — Slide Canvas OR Focused Flashcard Studio */}
+      {/* Main Presentation Stage — Slide Canvas OR Focused Flashcard Studio with Layered Parallax Depth */}
       <main
-        className={`flex-1 min-h-0 overflow-hidden flex flex-col ${
+        data-testid="main-stage"
+        data-depth-receded={
+          sidebarOpen || importerOpen || (Boolean(activeLookup) && isMobileMode)
+            ? 'true'
+            : 'false'
+        }
+        className={`liquid-depth-stage flex-1 min-h-0 overflow-hidden flex flex-col ${
+          sidebarOpen || importerOpen || (Boolean(activeLookup) && isMobileMode)
+            ? 'liquid-depth-recede'
+            : ''
+        } ${
           flashcardOpen
             ? ''
             : isMobileMode
@@ -828,58 +938,68 @@ export default function App() {
         }`}
       >
         {flashcardOpen ? (
-          <FlashcardStudio
-            currentLesson={currentLesson}
-            lessonsMap={lessonsMap}
-            bookmarks={bookmarks}
-            bookmarkedSet={bookmarkedSet}
-            dict={dict}
-            vocabSet={vocabSet}
-            pinyinMode={readingSettings.pinyinMode}
-            showTranslation={readingSettings.showTranslation}
-            speechRate={readingSettings.speechRate}
-            vocabNotes={vocabNotes}
-            isMobileMode={isMobileMode}
-            onToggleBookmark={(card) =>
-              toggleBookmarkEntry(
-                {
-                  hanzi: card.hanzi,
-                  pinyin: card.pinyin,
-                  meaning: card.meaning,
-                  hanViet: card.hanViet,
-                  pos: card.pos,
-                  hskLevel: card.hskLevel ?? 'HSK 3',
-                },
-                card.exampleCn
-                  ? {
-                      cn: card.exampleCn,
-                      pinyin: card.examplePinyin ?? '',
-                      vn: card.exampleVn ?? '',
-                    }
-                  : undefined
-              )
-            }
-            onSaveNote={handleSaveVocabNote}
-            onWordClick={handleWordClick}
-            onBackToSlides={() => {
-              stopSpeaking();
-              setActiveLookup(null);
-              setFlashcardOpen(false);
-            }}
-          />
+          <div
+            key="flashcard-view"
+            className="w-full h-full min-h-0 flex flex-col liquid-layer-push"
+          >
+            <FlashcardStudio
+              currentLesson={currentLesson}
+              lessonsMap={lessonsMap}
+              bookmarks={bookmarks}
+              bookmarkedSet={bookmarkedSet}
+              dict={dict}
+              vocabSet={vocabSet}
+              pinyinMode={readingSettings.pinyinMode}
+              showTranslation={readingSettings.showTranslation}
+              speechRate={readingSettings.speechRate}
+              vocabNotes={vocabNotes}
+              isMobileMode={isMobileMode}
+              onToggleBookmark={(card) =>
+                toggleBookmarkEntry(
+                  {
+                    hanzi: card.hanzi,
+                    pinyin: card.pinyin,
+                    meaning: card.meaning,
+                    hanViet: card.hanViet,
+                    pos: card.pos,
+                    hskLevel: card.hskLevel ?? 'HSK 3',
+                  },
+                  card.exampleCn
+                    ? {
+                        cn: card.exampleCn,
+                        pinyin: card.examplePinyin ?? '',
+                        vn: card.exampleVn ?? '',
+                      }
+                    : undefined
+                )
+              }
+              onSaveNote={handleSaveVocabNote}
+              onWordClick={handleWordClick}
+              onBackToSlides={() => {
+                stopSpeaking();
+                setActiveLookup(null);
+                setSlideLayerPopped(true);
+                setFlashcardOpen(false);
+              }}
+            />
+          </div>
         ) : (
           <div
-            className={
+            key="slide-view"
+            className={`${
               isMobileMode
                 ? 'w-full flex-1 min-h-0 md:flex-none flex flex-col items-center justify-center'
                 : 'w-full flex-1 min-h-0 flex items-center justify-center'
-            }
+            } ${slideLayerPopped ? 'liquid-layer-pop' : ''}`}
           >
             <SlideFrame
               badgePosition={badgePosition}
               slideIndex={slideIndex}
               totalSlides={slides.length}
               slideLabel={currentSlide.label}
+              slideKey={`${currentLesson.id}-${currentSlide.id}`}
+              slideDirection={slideDirection}
+              slideFontSize={slideFontSize}
               isMobileMode={isMobileMode}
               onPrev={() => goToSlide(slideIndex - 1)}
               onNext={() => goToSlide(slideIndex + 1)}
@@ -933,5 +1053,6 @@ export default function App() {
         onLessonCreated={handleLessonCreated}
       />
     </div>
+    </MotionConfig>
   );
 }

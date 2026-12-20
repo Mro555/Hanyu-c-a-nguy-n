@@ -366,9 +366,1463 @@
   filter: invert(1) hue-rotate(180deg);
 }
 
-/* Cover slide vertical teal title contrast */
-.dark [data-testid="slide-canvas"] .bg-gradient-to-br {
+/* Cover slide dark background (desktop 16:9 & mobile 9:16) */
+.dark [data-testid="slide-canvas"] .bg-gradient-to-br,
+.dark [data-testid="slide-canvas"] .bg-gradient-to-b {
   background-image: none !important;
   background-color: #181f26 !important;
 }
 
+/* ============================================================================
+   COLOROS 17 LUMINOUS GLASS & iOS LIQUID PHYSICS SYSTEM (60fps GPU-only)
+   ============================================================================ */
+
+html,
+body {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+/* 1. Ambient Cursor Glow Spotlight (Desktop fine pointers only — pure GPU translate3d) */
+.liquid-ambient-glow {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 420px;
+  height: 420px;
+  border-radius: 9999px;
+  pointer-events: none;
+  z-index: 42;
+  opacity: 0;
+  transform: translate3d(calc(var(--ambient-x, -999px) - 210px), calc(var(--ambient-y, -999px) - 210px), 0);
+  transition: opacity 280ms ease;
+  will-change: transform, opacity;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .liquid-ambient-glow {
+    display: block;
+    background: radial-gradient(
+      circle,
+      rgba(255, 255, 255, 0.36) 0%,
+      rgba(140, 198, 63, 0.06) 42%,
+      transparent 70%
+    );
+  }
+
+  .dark .liquid-ambient-glow {
+    background: radial-gradient(
+      circle,
+      rgba(148, 232, 255, 0.14) 0%,
+      rgba(94, 234, 212, 0.05) 42%,
+      transparent 70%
+    );
+  }
+}
+
+/* 2. Local Luminous Border & Surface Specular Reflection */
+button:not(.fixed):not(.absolute):not([role="switch"]):not(.ios-no-press),
+.ios-card-press:not(.fixed):not(.absolute),
+.liquid-surface:not(.fixed):not(.absolute) {
+  position: relative;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-luminous-hover="true"]::before,
+  [data-luminous-hover="true"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  /* Soft surface specular sheen following local cursor coordinates */
+  [data-luminous-hover="true"]::before {
+    z-index: 1;
+    background: radial-gradient(
+      145px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+      rgba(255, 255, 255, 0.42) 0%,
+      rgba(255, 255, 255, 0.12) 42%,
+      transparent 72%
+    );
+  }
+
+  .dark [data-luminous-hover="true"]::before {
+    background: radial-gradient(
+      165px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+      rgba(165, 243, 252, 0.16) 0%,
+      rgba(94, 234, 212, 0.06) 44%,
+      transparent 72%
+    );
+  }
+
+  /* Luminous Glass Edge Highlight right on the border closest to cursor */
+  [data-luminous-hover="true"]::after {
+    z-index: 2;
+    padding: 1.5px;
+    background: radial-gradient(
+      125px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+      rgba(255, 255, 255, 0.92) 0%,
+      rgba(140, 198, 63, 0.34) 45%,
+      transparent 74%
+    );
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+  }
+
+  .dark [data-luminous-hover="true"]::after {
+    background: radial-gradient(
+      135px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+      rgba(186, 236, 255, 0.48) 0%,
+      rgba(94, 234, 212, 0.24) 45%,
+      transparent 74%
+    );
+  }
+}
+
+/* 3. OPPO Aquamorphic Translucent Water-Drop Buttons & Elastic Press */
+.oppo-water-btn,
+.oppo-water-btn-green,
+.oppo-water-btn-soft-green,
+.oppo-water-btn-amber,
+.oppo-water-card {
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  backdrop-filter: blur(18px) saturate(170%);
+}
+
+/* Neutral translucent crystal water-drop button */
+.oppo-water-btn {
+  background-color: rgba(255, 255, 255, 0.58) !important;
+  border-color: rgba(203, 213, 225, 0.72) !important;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.62),
+    inset 0 -1px 1px rgba(15, 23, 42, 0.06),
+    0 6px 16px -6px rgba(15, 23, 42, 0.14);
+}
+
+.oppo-water-btn:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.76) !important;
+}
+
+.dark .oppo-water-btn {
+  background-color: rgba(30, 41, 59, 0.52) !important;
+  border-color: rgba(148, 210, 255, 0.22) !important;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.36),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.28),
+    0 8px 20px -6px rgba(0, 0, 0, 0.42);
+}
+
+.dark .oppo-water-btn:hover:not(:disabled) {
+  background-color: rgba(42, 56, 78, 0.66) !important;
+  border-color: rgba(148, 225, 255, 0.36) !important;
+}
+
+/* Primary emerald jade translucent water-drop button */
+.oppo-water-btn-green {
+  background-color: rgba(74, 152, 42, 0.82) !important;
+  border-color: rgba(140, 214, 96, 0.55) !important;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.46),
+    inset 0 -1px 1px rgba(20, 65, 18, 0.24),
+    0 8px 20px -6px rgba(46, 125, 50, 0.38);
+}
+
+.oppo-water-btn-green:hover:not(:disabled) {
+  background-color: rgba(60, 138, 36, 0.9) !important;
+}
+
+.dark .oppo-water-btn-green {
+  background-color: rgba(54, 158, 72, 0.72) !important;
+  border-color: rgba(134, 239, 172, 0.38) !important;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.42),
+    inset 0 -1px 1px rgba(6, 44, 24, 0.36),
+    0 8px 22px -6px rgba(34, 197, 94, 0.34);
+}
+
+/* Soft mint-glass translucent water-drop button */
+.oppo-water-btn-soft-green {
+  background-color: rgba(232, 245, 233, 0.64) !important;
+  border-color: rgba(140, 198, 63, 0.52) !important;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.64),
+    inset 0 -1px 1px rgba(46, 125, 50, 0.08),
+    0 6px 16px -6px rgba(46, 125, 50, 0.16);
+}
+
+.dark .oppo-water-btn-soft-green {
+  background-color: rgba(22, 54, 42, 0.54) !important;
+  border-color: rgba(134, 239, 172, 0.32) !important;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.34),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.32),
+    0 8px 20px -6px rgba(0, 0, 0, 0.42);
+}
+
+/* Amber honey translucent water-drop button (Audio / Note active) */
+.oppo-water-btn-amber {
+  background-color: rgba(245, 138, 12, 0.84) !important;
+  border-color: rgba(255, 213, 128, 0.55) !important;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.46),
+    inset 0 -1px 1px rgba(146, 64, 14, 0.22),
+    0 8px 18px -6px rgba(234, 88, 12, 0.34);
+}
+
+.dark .oppo-water-btn-amber {
+  background-color: rgba(245, 158, 11, 0.74) !important;
+  border-color: rgba(253, 224, 71, 0.38) !important;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.4),
+    inset 0 -1px 1px rgba(69, 26, 3, 0.35),
+    0 8px 20px -6px rgba(245, 158, 11, 0.32);
+}
+
+/* Translucent crystal water-drop card (8 Flashcard modes & interactive tiles) */
+.oppo-water-card {
+  background-color: rgba(255, 255, 255, 0.66) !important;
+  border-color: rgba(203, 213, 225, 0.72) !important;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.68),
+    inset 0 -1px 1px rgba(15, 23, 42, 0.05),
+    0 8px 22px -8px rgba(15, 23, 42, 0.14);
+}
+
+.dark .oppo-water-card {
+  background-color: rgba(30, 41, 59, 0.56) !important;
+  border-color: rgba(148, 210, 255, 0.2) !important;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.32),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.3),
+    0 10px 26px -8px rgba(0, 0, 0, 0.45);
+}
+
+/* Subtle water-drop inner specular rim on remaining rounded action buttons */
+button:not(:disabled):not([role="switch"]):not(.ios-no-press):not(.ios-card-press):not(.group):not([data-tab-active]):not(.oppo-water-btn):not(.oppo-water-btn-green):not(.oppo-water-btn-soft-green):not(.oppo-water-btn-amber) {
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.34),
+    0 2px 8px -4px rgba(15, 23, 42, 0.12);
+}
+
+.dark button:not(:disabled):not([role="switch"]):not(.ios-no-press):not(.ios-card-press):not(.group):not([data-tab-active]):not(.oppo-water-btn):not(.oppo-water-btn-green):not(.oppo-water-btn-soft-green):not(.oppo-water-btn-amber) {
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.22),
+    0 4px 12px -6px rgba(0, 0, 0, 0.35);
+}
+
+button:not(:disabled):not([role="switch"]):not(.ios-no-press):not(.ios-card-press) {
+  transition:
+    transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    box-shadow 160ms ease,
+    filter 120ms ease;
+}
+
+button:not(:disabled):not([role="switch"]):not(.ios-no-press):not(.ios-card-press):active,
+button:not(:disabled):not([role="switch"]):not(.ios-no-press):not(.ios-card-press)[data-liquid-pressed="button"] {
+  transform: translate3d(var(--pull-x, 0px), var(--pull-y, 0px), 0)
+    scale(calc(0.93 * var(--pull-sx, 1)), calc(0.93 * var(--pull-sy, 1)));
+  filter: brightness(0.95);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.24),
+    0 2px 6px -3px rgba(15, 23, 42, 0.14);
+  transition-duration: 75ms;
+  transition-timing-function: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+
+@media (hover: hover) {
+  button:not(:disabled):not([role="switch"]):not(.ios-no-press):not(.ios-card-press):hover {
+    filter: brightness(1.03);
+  }
+}
+
+/* Large interactive cards (8 Flashcard modes, Lesson drawer items, Test/Game options) */
+.ios-card-press {
+  transition:
+    transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    filter 120ms ease;
+}
+
+.ios-card-press:active,
+.ios-card-press[data-liquid-pressed="card"] {
+  transform: translate3d(var(--pull-x, 0px), var(--pull-y, 0px), 0)
+    scale(calc(0.96 * var(--pull-sx, 1)), calc(0.96 * var(--pull-sy, 1)));
+  filter: brightness(0.96);
+  transition-duration: 75ms;
+  transition-timing-function: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+
+@media (hover: hover) {
+  .ios-card-press:hover {
+    box-shadow:
+      0 12px 26px -8px rgba(15, 23, 42, 0.16),
+      inset 0 1px 1px rgba(255, 255, 255, 0.72);
+  }
+
+  .dark .ios-card-press:hover {
+    box-shadow:
+      0 14px 30px -8px rgba(0, 0, 0, 0.52),
+      inset 0 1px 1px rgba(186, 236, 255, 0.34);
+  }
+}
+
+/* Water-Drop Release Overflow Wave (expands cleanly beyond button frame on pointerup) */
+.oppo-drop-wave-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 65;
+  overflow: hidden;
+}
+
+@keyframes oppoDropOverflowWave {
+  0% {
+    opacity: 0.78;
+    transform: scale(0.96);
+  }
+  42% {
+    opacity: 0.54;
+    transform: scale(1.09);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.22);
+  }
+}
+
+.oppo-drop-wave {
+  position: fixed;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(255, 255, 255, 0.52) 64%,
+    rgba(140, 198, 63, 0.24) 100%
+  );
+  border: 1.5px solid rgba(255, 255, 255, 0.76);
+  box-shadow:
+    0 0 16px rgba(140, 198, 63, 0.24),
+    inset 0 1px 1px rgba(255, 255, 255, 0.75);
+  animation: oppoDropOverflowWave 130ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.dark .oppo-drop-wave {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(186, 236, 255, 0.16) 0%,
+    rgba(148, 225, 255, 0.26) 66%,
+    rgba(94, 234, 212, 0.22) 100%
+  );
+  border: 1.5px solid rgba(186, 236, 255, 0.58);
+  box-shadow:
+    0 0 20px rgba(94, 234, 212, 0.28),
+    inset 0 1px 1px rgba(255, 255, 255, 0.45);
+}
+
+/* 4. Luminous Touch Glow Ripple (Soft Radial Glow Clipped to Button Radius) */
+.liquid-ripple-host {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2;
+}
+
+@keyframes liquidRippleGlow {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.14);
+  }
+  55% {
+    opacity: 0.34;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.15);
+  }
+}
+
+.liquid-ripple {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(140, 198, 63, 0.24) 42%,
+    transparent 70%
+  );
+  animation: liquidRippleGlow 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.dark .liquid-ripple {
+  background: radial-gradient(
+    circle,
+    rgba(186, 236, 255, 0.46) 0%,
+    rgba(94, 234, 212, 0.18) 44%,
+    transparent 72%
+  );
+}
+
+/* 5. Velocity-Decelerated Directional Slide Transitions */
+@keyframes iosSlideInNext {
+  0% {
+    opacity: 0;
+    transform: translate3d(34px, 0, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes iosSlideInPrev {
+  0% {
+    opacity: 0;
+    transform: translate3d(-34px, 0, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.ios-slide-in-next {
+  animation: iosSlideInNext 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+.ios-slide-in-prev {
+  animation: iosSlideInPrev 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+/* Liquid Acrylic Progress Rail & Specular Fill */
+.liquid-progress-track {
+  box-shadow:
+    inset 0 1px 2px rgba(15, 23, 42, 0.12),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.32);
+}
+
+.ios-progress-fill {
+  position: relative;
+  transition: width 380ms cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 0 10px rgba(85, 158, 45, 0.35);
+}
+
+/* 6. Layered Parallax Depth & Overlay Animations (Pure GPU transform + opacity) */
+.liquid-depth-stage {
+  transition:
+    transform 340ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 300ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-radius 320ms cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: center center;
+  will-change: transform, opacity;
+}
+
+.liquid-depth-recede {
+  transform: scale(0.955);
+  opacity: 0.78;
+  border-radius: 16px;
+}
+
+.dark .liquid-depth-recede {
+  transform: scale(0.955);
+  opacity: 0.68;
+  border-radius: 16px;
+}
+
+@keyframes liquidLayerPush {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.968);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes liquidLayerPop {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.955);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.liquid-layer-push {
+  animation: liquidLayerPush 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+.liquid-layer-pop {
+  animation: liquidLayerPop 300ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+@keyframes iosPopIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.93);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes iosSheetUp {
+  0% {
+    opacity: 0.7;
+    transform: translate3d(0, 100%, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes iosDrawerLeft {
+  0% {
+    opacity: 0.85;
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes iosBackdropFade {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes iosViewEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.988);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.ios-pop-in {
+  animation: iosPopIn 250ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  will-change: transform, opacity;
+}
+
+.ios-sheet-up {
+  animation: iosSheetUp 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+.ios-drawer-left {
+  animation: iosDrawerLeft 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+.ios-backdrop-fade {
+  animation: iosBackdropFade 220ms ease-out both;
+}
+
+.ios-view-enter {
+  animation: iosViewEnter 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+/* 7. Liquid Frosted Glass Surface (Light & Dark with Specular Rim) */
+.ios-glass {
+  background-color: rgba(255, 255, 255, 0.86) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 20px 50px -12px rgba(15, 23, 42, 0.22);
+}
+
+.dark .ios-glass,
+.dark [role="dialog"].ios-glass.ios-pop-in,
+.dark [role="dialog"] .ios-glass.ios-pop-in {
+  background-color: rgba(22, 31, 46, 0.84) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 24px 60px -12px rgba(0, 0, 0, 0.6);
+}
+
+.dark [role="dialog"].ios-backdrop-fade.fixed {
+  background-color: rgba(15, 23, 42, 0.55) !important;
+}
+
+.dark [role="dialog"].ios-drawer-shell.fixed {
+  background-color: transparent !important;
+}
+
+/* 8. Liquid Acrylic Toggle Switch (Specular Rim + Liquid Drop Stretch) */
+.ios-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 50px;
+  height: 28px;
+  padding: 2px;
+  border-radius: 9999px;
+  background-color: rgba(203, 213, 225, 0.88);
+  box-shadow:
+    inset 0 1px 2px rgba(15, 23, 42, 0.16),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.28);
+  transition:
+    background-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms ease;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.dark .ios-switch {
+  background-color: rgba(71, 85, 105, 0.78);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.ios-switch[aria-checked="true"] {
+  background-color: #34c759;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 0 12px rgba(52, 199, 89, 0.32);
+}
+
+.ios-switch-thumb {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+  box-shadow:
+    0 2px 6px rgba(15, 23, 42, 0.26),
+    inset 0 1px 1px rgba(255, 255, 255, 0.95);
+  transform: translate3d(0, 0, 0) scaleX(1) scaleY(1);
+  transform-origin: left center;
+  transition:
+    transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 180ms ease;
+  will-change: transform;
+}
+
+.ios-switch[aria-checked="true"] .ios-switch-thumb {
+  transform: translate3d(22px, 0, 0) scaleX(1) scaleY(1);
+  transform-origin: right center;
+}
+
+/* Liquid Acrylic Distortion when pressing/holding toggle thumb */
+.ios-switch:active .ios-switch-thumb {
+  transform: translate3d(0, 0, 0) scaleX(1.16) scaleY(0.94);
+  box-shadow:
+    0 2px 10px rgba(255, 255, 255, 0.55),
+    0 2px 6px rgba(15, 23, 42, 0.28),
+    inset 0 1px 1px rgba(255, 255, 255, 1);
+}
+
+.ios-switch[aria-checked="true"]:active .ios-switch-thumb {
+  transform: translate3d(22px, 0, 0) scaleX(1.16) scaleY(0.94);
+  box-shadow:
+    0 0 12px rgba(255, 255, 255, 0.65),
+    0 2px 6px rgba(15, 23, 42, 0.28),
+    inset 0 1px 1px rgba(255, 255, 255, 1);
+}
+
+/* 9. Morphing Tab Indicator Specular Highlight */
+.liquid-morph-indicator {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 2px 8px -2px rgba(15, 23, 42, 0.2);
+  will-change: transform, width;
+}
+
+.ios-segment-pill {
+  transition: transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  will-change: transform;
+}
+
+/* 10. Slide Content Font Size Scaling (Nhỏ 1.15x · Vừa 1.40x · To 1.65x)
+   Strictly scoped inside [data-testid="slide-transition-stage"] so top header,
+   Settings popover, Flashcards, and bottom < Trước / Sau > footer stay untouched. */
+[data-slide-font-size] {
+  font-size: calc(1rem * var(--slide-font-scale, 1.4));
+}
+
+[data-slide-font-size] p,
+[data-slide-font-size] h1,
+[data-slide-font-size] h2,
+[data-slide-font-size] h3,
+[data-slide-font-size] h4,
+[data-slide-font-size] td,
+[data-slide-font-size] th,
+[data-slide-font-size] li,
+[data-slide-font-size] span:not(.ios-switch-thumb) {
+  transition: font-size 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-slide-font-size="small"] {
+  --slide-font-scale: 1.15;
+  --slide-display-scale: 1.1;
+}
+
+[data-slide-font-size="medium"] {
+  --slide-font-scale: 1.4;
+  --slide-display-scale: 1.24;
+}
+
+[data-slide-font-size="large"] {
+  --slide-font-scale: 1.65;
+  --slide-display-scale: 1.36;
+}
+
+/* Uniformly scale every Tailwind text-* class used across all slide types (all 3 tiers) */
+[data-slide-font-size] .text-\[9px\] {
+  font-size: calc(9px * var(--slide-font-scale));
+}
+[data-slide-font-size] .text-\[10px\] {
+  font-size: calc(10px * var(--slide-font-scale));
+}
+[data-slide-font-size] .text-\[11px\] {
+  font-size: calc(11px * var(--slide-font-scale));
+}
+[data-slide-font-size] .text-xs {
+  font-size: calc(0.75rem * var(--slide-font-scale));
+}
+[data-slide-font-size] .text-\[13px\] {
+  font-size: calc(13px * var(--slide-font-scale));
+}
+[data-slide-font-size] .text-sm {
+  font-size: calc(0.875rem * var(--slide-font-scale));
+}
+[data-slide-font-size] .text-\[15px\] {
+  font-size: calc(15px * var(--slide-font-scale));
+}
+[data-slide-font-size] .text-base,
+[data-slide-font-size] .text-\[16px\] {
+  font-size: calc(1rem * var(--slide-font-scale));
+}
+[data-slide-font-size] .text-\[17px\] {
+  font-size: calc(17px * var(--slide-font-scale));
+}
+[data-slide-font-size] .text-lg,
+[data-slide-font-size] .text-\[18px\] {
+  font-size: calc(1.125rem * var(--slide-font-scale));
+}
+[data-slide-font-size] .text-\[19px\] {
+  font-size: calc(19px * var(--slide-font-scale));
+}
+[data-slide-font-size] .text-xl {
+  font-size: calc(1.25rem * var(--slide-font-scale));
+}
+[data-slide-font-size] .text-2xl {
+  font-size: calc(1.5rem * var(--slide-font-scale));
+}
+[data-slide-font-size] .text-3xl,
+[data-slide-font-size] .text-\[30px\] {
+  font-size: calc(1.875rem * var(--slide-font-scale));
+}
+[data-slide-font-size] .text-4xl {
+  font-size: calc(2.25rem * var(--slide-font-scale));
+}
+[data-slide-font-size] .text-\[42px\] {
+  font-size: calc(42px * var(--slide-font-scale));
+}
+[data-slide-font-size] .text-5xl {
+  font-size: calc(3rem * var(--slide-display-scale));
+}
+[data-slide-font-size] .text-6xl {
+  font-size: calc(3.75rem * var(--slide-display-scale));
+}
+
+@media (min-width: 640px) {
+  [data-slide-font-size] .sm\:text-\[11px\] {
+    font-size: calc(11px * var(--slide-font-scale));
+  }
+  [data-slide-font-size] .sm\:text-xs {
+    font-size: calc(0.75rem * var(--slide-font-scale));
+  }
+  [data-slide-font-size] .sm\:text-\[13px\] {
+    font-size: calc(13px * var(--slide-font-scale));
+  }
+  [data-slide-font-size] .sm\:text-sm {
+    font-size: calc(0.875rem * var(--slide-font-scale));
+  }
+  [data-slide-font-size] .sm\:text-\[15px\] {
+    font-size: calc(15px * var(--slide-font-scale));
+  }
+  [data-slide-font-size] .sm\:text-base {
+    font-size: calc(1rem * var(--slide-font-scale));
+  }
+  [data-slide-font-size] .sm\:text-\[17px\] {
+    font-size: calc(17px * var(--slide-font-scale));
+  }
+  [data-slide-font-size] .sm\:text-lg {
+    font-size: calc(1.125rem * var(--slide-font-scale));
+  }
+  [data-slide-font-size] .sm\:text-xl {
+    font-size: calc(1.25rem * var(--slide-font-scale));
+  }
+  [data-slide-font-size] .sm\:text-2xl {
+    font-size: calc(1.5rem * var(--slide-font-scale));
+  }
+  [data-slide-font-size] .sm\:text-3xl {
+    font-size: calc(1.875rem * var(--slide-font-scale));
+  }
+  [data-slide-font-size] .sm\:text-\[42px\] {
+    font-size: calc(42px * var(--slide-font-scale));
+  }
+  [data-slide-font-size] .sm\:text-5xl {
+    font-size: calc(3rem * var(--slide-display-scale));
+  }
+  [data-slide-font-size] .sm\:text-6xl {
+    font-size: calc(3.75rem * var(--slide-display-scale));
+  }
+}
+
+/* Crisp Pinyin/Hanzi vertical rhythm & spacing protection across all 3 tiers */
+[data-slide-font-size="small"] .font-cn.inline-flex {
+  row-gap: 0.3rem;
+  line-height: 1.38;
+}
+
+[data-slide-font-size="medium"] .font-cn.inline-flex {
+  row-gap: 0.42rem;
+  line-height: 1.44;
+}
+
+[data-slide-font-size="large"] .font-cn.inline-flex {
+  row-gap: 0.55rem;
+  line-height: 1.5;
+}
+
+[data-slide-font-size] .font-cn.inline-flex > button > span:first-child:not(:last-child) {
+  line-height: 1.2;
+  margin-bottom: 0.18em;
+}
+
+[data-slide-font-size="small"] p,
+[data-slide-font-size="small"] td,
+[data-slide-font-size="small"] li {
+  line-height: 1.42;
+}
+
+[data-slide-font-size="medium"] p,
+[data-slide-font-size="medium"] td,
+[data-slide-font-size="medium"] li {
+  line-height: 1.46;
+}
+
+[data-slide-font-size="large"] p,
+[data-slide-font-size="large"] td,
+[data-slide-font-size="large"] li {
+  line-height: 1.5;
+}
+
+/* Reclaim excess outer slide padding & gaps at Vừa (1.40x) and To (1.65x) so large text fills space cleanly */
+[data-slide-font-size="medium"] .slide-scroll.px-4 {
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+}
+
+[data-slide-font-size="large"] .slide-scroll.px-4 {
+  padding-left: 0.625rem;
+  padding-right: 0.625rem;
+}
+
+[data-slide-font-size="medium"] .slide-scroll.px-5,
+[data-slide-font-size="medium"] .slide-scroll.px-6 {
+  padding-left: 0.9rem;
+  padding-right: 0.9rem;
+}
+
+[data-slide-font-size="large"] .slide-scroll.px-5,
+[data-slide-font-size="large"] .slide-scroll.px-6 {
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+}
+
+[data-slide-font-size="medium"] .slide-scroll.py-6 {
+  padding-top: 1rem;
+  padding-bottom: 1rem;
+}
+
+[data-slide-font-size="large"] .slide-scroll.py-6 {
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
+[data-slide-font-size="medium"] .slide-scroll.gap-3\.5 {
+  gap: 0.65rem;
+}
+
+[data-slide-font-size="large"] .slide-scroll.gap-3\.5 {
+  gap: 0.55rem;
+}
+
+@media (min-width: 640px) {
+  [data-slide-font-size="medium"] .slide-scroll.sm\:px-7 {
+    padding-left: 1.1rem;
+    padding-right: 1.1rem;
+  }
+  [data-slide-font-size="large"] .slide-scroll.sm\:px-7 {
+    padding-left: 0.875rem;
+    padding-right: 0.875rem;
+  }
+  [data-slide-font-size="medium"] .slide-scroll.sm\:px-10 {
+    padding-left: 1.45rem;
+    padding-right: 1.45rem;
+  }
+  [data-slide-font-size="large"] .slide-scroll.sm\:px-10 {
+    padding-left: 1.1rem;
+    padding-right: 1.1rem;
+  }
+}
+
+/* 10b. VocabSlide (生词) Scroll-Driven Stacked Accordion Deck (Light & Dark calibration) */
+@keyframes vocabDeckCueBob {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, 2.5px, 0);
+  }
+}
+
+.vocab-deck-cue-icon {
+  animation: vocabDeckCueBob 2s ease-in-out infinite;
+}
+
+.vocab-deck-legend {
+  background-color: #e1f5fe;
+  border: 1px solid rgba(129, 212, 250, 0.78);
+  color: #0f172a;
+}
+
+.vocab-deck-card {
+  background-color: #ffffff;
+  border-color: rgba(148, 163, 184, 0.45);
+  box-shadow:
+    0 -3px 10px -4px rgba(15, 23, 42, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  transition:
+    border-color 220ms ease,
+    box-shadow 220ms ease,
+    background-color 220ms ease;
+}
+
+.vocab-deck-card[data-deck-active="true"] {
+  border-color: rgba(85, 158, 45, 0.78);
+  box-shadow:
+    0 -5px 18px -6px rgba(46, 125, 50, 0.22),
+    0 6px 18px -8px rgba(15, 23, 42, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+}
+
+.vocab-deck-header {
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+}
+
+.vocab-deck-card[data-deck-active="false"] .vocab-deck-header:hover {
+  background: linear-gradient(180deg, #f4fbf0 0%, #ebf7e4 100%);
+}
+
+.vocab-deck-card[data-deck-active="true"] .vocab-deck-header {
+  background: linear-gradient(180deg, #fffde7 0%, #f7fbf4 100%);
+}
+
+.vocab-deck-stt {
+  color: #64748b;
+}
+
+.vocab-deck-card[data-deck-active="true"] .vocab-deck-stt {
+  color: #2e7d32;
+}
+
+.vocab-deck-body {
+  background: linear-gradient(180deg, #f7fbf4 0%, #ffffff 100%);
+  border-top-color: rgba(140, 198, 63, 0.45);
+}
+
+.vocab-deck-cue {
+  background-color: rgba(243, 250, 240, 0.92);
+  border-color: rgba(140, 198, 63, 0.65);
+  color: #334155;
+  box-shadow: 0 4px 12px -4px rgba(46, 125, 50, 0.16);
+}
+
+.vocab-deck-cue:hover {
+  background-color: #e8f5e9;
+  border-color: #559e2d;
+}
+
+/* Dark Mode Stacked Accordion Deck Calibration */
+.dark .vocab-deck-legend {
+  background-color: #162a3a !important;
+  border-color: rgba(125, 211, 252, 0.25) !important;
+  color: #cbd5e1 !important;
+}
+
+.dark .vocab-deck-card {
+  background-color: #1e293b !important;
+  border-color: rgba(148, 163, 184, 0.26) !important;
+  box-shadow:
+    0 -4px 12px -4px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.dark .vocab-deck-card[data-deck-active="true"] {
+  border-color: rgba(134, 239, 172, 0.5) !important;
+  box-shadow:
+    0 -6px 20px -6px rgba(0, 0, 0, 0.65),
+    0 6px 20px -8px rgba(16, 185, 129, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.dark .vocab-deck-header {
+  background: linear-gradient(180deg, #212e40 0%, #1b2636 100%) !important;
+}
+
+.dark .vocab-deck-card[data-deck-active="false"] .vocab-deck-header:hover {
+  background: linear-gradient(180deg, #243647 0%, #1d2c3c 100%) !important;
+}
+
+.dark .vocab-deck-card[data-deck-active="true"] .vocab-deck-header {
+  background: linear-gradient(180deg, #21362e 0%, #1b2c27 100%) !important;
+}
+
+.dark .vocab-deck-stt {
+  color: #94a3b8 !important;
+}
+
+.dark .vocab-deck-card[data-deck-active="true"] .vocab-deck-stt {
+  color: #86efac !important;
+}
+
+.dark .vocab-deck-card[data-deck-active="true"] .vocab-deck-hanzi {
+  color: #f87171 !important;
+}
+
+.dark .vocab-deck-body {
+  background: linear-gradient(180deg, #192431 0%, #16202b 100%) !important;
+  border-top-color: rgba(134, 239, 172, 0.28) !important;
+}
+
+.dark .vocab-deck-cue {
+  background-color: rgba(29, 49, 40, 0.9) !important;
+  border-color: rgba(134, 239, 172, 0.36) !important;
+  color: #e2e8f0 !important;
+}
+
+.dark .vocab-deck-cue:hover {
+  background-color: rgba(34, 59, 48, 0.96) !important;
+  border-color: rgba(134, 239, 172, 0.55) !important;
+}
+
+.vocab-deck-progress {
+  background-color: #f1f8e9;
+  border-color: rgba(85, 158, 45, 0.45);
+  color: #2e7d32;
+}
+
+.dark .vocab-deck-progress {
+  background-color: rgba(26, 49, 39, 0.92) !important;
+  border-color: rgba(134, 239, 172, 0.38) !important;
+  color: #86efac !important;
+}
+
+.vocab-deck-edge-pill {
+  background: linear-gradient(180deg, rgba(244, 251, 240, 0.92) 0%, rgba(235, 246, 229, 0.92) 100%);
+  border-color: rgba(140, 198, 63, 0.42);
+  color: #475569;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.vocab-deck-edge-pill:hover {
+  background: linear-gradient(180deg, #ebf7e4 0%, #e1f2d7 100%);
+  border-color: rgba(85, 158, 45, 0.65);
+  color: #1e293b;
+}
+
+.dark .vocab-deck-edge-pill {
+  background: linear-gradient(180deg, rgba(24, 37, 49, 0.92) 0%, rgba(19, 30, 41, 0.92) 100%) !important;
+  border-color: rgba(134, 239, 172, 0.22) !important;
+  color: #cbd5e1 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.dark .vocab-deck-edge-pill:hover {
+  background: linear-gradient(180deg, rgba(29, 48, 59, 0.96) 0%, rgba(23, 39, 49, 0.96) 100%) !important;
+  border-color: rgba(134, 239, 172, 0.45) !important;
+  color: #f8fafc !important;
+}
+
+/* 10c. LessonSidebar (Mục lục 18 bài) — 3D Proximity Wave Surface & Zero-Glare Dark Mode */
+.lesson-wave-list {
+  perspective: 900px;
+  perspective-origin: 50% 50%;
+}
+
+.lesson-wave-item {
+  transform-origin: 20% 50%;
+  transform-style: preserve-3d;
+  will-change: transform;
+  background-color: rgba(255, 255, 255, 0.9);
+  border-color: rgba(203, 213, 225, 0.65);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 200ms ease;
+}
+
+.lesson-wave-item .lesson-wave-num {
+  color: #2e7d32;
+}
+
+.lesson-wave-item .lesson-wave-title-cn {
+  color: #0f172a;
+}
+
+.lesson-wave-item .lesson-wave-title-vn {
+  color: #334155;
+}
+
+.lesson-wave-item .lesson-wave-topic {
+  color: #64748b;
+}
+
+.lesson-wave-item .lesson-wave-badge {
+  color: #2e7d32;
+}
+
+.lesson-wave-item[data-current="true"] {
+  background: linear-gradient(135deg, #ecf8e7 0%, #e1f3da 100%);
+  border-color: rgba(85, 158, 45, 0.58);
+  box-shadow:
+    0 4px 12px -6px rgba(46, 125, 50, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+.lesson-wave-item[data-hovered="true"] {
+  background: linear-gradient(135deg, #f3fbf0 0%, #e7f6e2 100%);
+  border-color: rgba(85, 158, 45, 0.72);
+  box-shadow:
+    0 12px 24px -10px rgba(46, 125, 50, 0.24),
+    0 4px 10px -4px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+}
+
+/* Dark Mode LessonSidebar: Deep obsidian resting cards & luminous dark-glass wave elevation (ZERO white flash) */
+.dark .lesson-sidebar-panel {
+  background-color: #0f1722 !important;
+  color: #f8fafc !important;
+}
+
+.dark .lesson-sidebar-cta {
+  background-color: #131d2a !important;
+  border-bottom-color: rgba(148, 163, 184, 0.16) !important;
+}
+
+.dark .lesson-wave-item {
+  background: rgba(20, 31, 45, 0.78) !important;
+  border-color: rgba(148, 163, 184, 0.14) !important;
+  box-shadow: 0 2px 6px -3px rgba(0, 0, 0, 0.42);
+}
+
+.dark .lesson-wave-item .lesson-wave-num {
+  color: #6ee7b7 !important;
+}
+
+.dark .lesson-wave-item .lesson-wave-title-cn {
+  color: #e2e8f0 !important;
+}
+
+.dark .lesson-wave-item .lesson-wave-title-vn {
+  color: #cbd5e1 !important;
+}
+
+.dark .lesson-wave-item .lesson-wave-topic {
+  color: #94a3b8 !important;
+}
+
+.dark .lesson-wave-item .lesson-wave-badge {
+  color: #6ee7b7 !important;
+}
+
+.dark .lesson-wave-item[data-current="true"] {
+  background: linear-gradient(135deg, rgba(21, 52, 42, 0.94) 0%, rgba(17, 40, 37, 0.92) 100%) !important;
+  border-color: rgba(110, 231, 183, 0.4) !important;
+  box-shadow:
+    0 6px 16px -6px rgba(0, 0, 0, 0.56),
+    inset 0 1px 0 rgba(167, 243, 208, 0.14);
+}
+
+.dark .lesson-wave-item[data-hovered="true"] {
+  background: linear-gradient(135deg, rgba(24, 49, 68, 0.97) 0%, rgba(18, 39, 54, 0.96) 100%) !important;
+  border-color: rgba(134, 239, 172, 0.55) !important;
+  box-shadow:
+    0 16px 30px -10px rgba(0, 0, 0, 0.78),
+    0 6px 16px -6px rgba(16, 185, 129, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.dark .lesson-wave-item[data-hovered="true"] .lesson-wave-num {
+  color: #86efac !important;
+}
+
+.dark .lesson-wave-item[data-hovered="true"] .lesson-wave-title-cn {
+  color: #ffffff !important;
+}
+
+.dark .lesson-wave-item[data-hovered="true"] .lesson-wave-title-vn {
+  color: #f1f5f9 !important;
+}
+
+.dark .lesson-wave-item[data-hovered="true"] .lesson-wave-topic {
+  color: #cbd5e1 !important;
+}
+
+/* 11. Crystal-Clear Water-Drop Pill Magnifier Cursor (78x36px, blur: 0px, 60fps GPU-composited) */
+.prism-cursor-lens,
+.prism-cursor-dot {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 99999;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  html.prism-cursor-active,
+  html.prism-cursor-active body,
+  html.prism-cursor-active button,
+  html.prism-cursor-active a,
+  html.prism-cursor-active [role="button"],
+  html.prism-cursor-active [role="switch"],
+  html.prism-cursor-active select,
+  html.prism-cursor-active label {
+    cursor: none !important;
+  }
+
+  /* Restore native I-beam text cursor cleanly on text inputs & editors */
+  html.prism-cursor-active input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
+  html.prism-cursor-active textarea,
+  html.prism-cursor-active [contenteditable="true"] {
+    cursor: text !important;
+  }
+
+  .prism-cursor-lens {
+    display: block;
+    width: 78px;
+    height: 36px;
+    border-radius: 9999px;
+    /* 100% crystal-clear transparent interior — zero milky fill, zero blur */
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.52);
+    -webkit-backdrop-filter: contrast(1.08) saturate(1.24) brightness(1.01);
+    backdrop-filter: contrast(1.08) saturate(1.24) brightness(1.01);
+    box-shadow:
+      inset 0 1.5px 1.5px rgba(255, 255, 255, 0.72),
+      inset 0 -1.5px 2.5px rgba(120, 220, 255, 0.28),
+      0 0 0 0.75px rgba(15, 23, 42, 0.16),
+      0 5px 16px -6px rgba(15, 23, 42, 0.2);
+    transition:
+      opacity 180ms ease,
+      border-color 200ms ease,
+      box-shadow 220ms ease;
+  }
+
+  /* Chromium optical SVG convex water-drop pill magnifier (~1.15x zoom, strictly zero blur) */
+  @supports (backdrop-filter: url(#water-pill-magnifier)) {
+    .prism-cursor-lens {
+      backdrop-filter: url(#water-pill-magnifier) contrast(1.08) saturate(1.24) brightness(1.01);
+    }
+  }
+
+  /* Ultra-thin specular glossy highlight hugging the very top inner rim (zero overlap with center Hanzi) */
+  .prism-cursor-lens::after {
+    content: "";
+    position: absolute;
+    top: 1.5px;
+    left: 16px;
+    right: 16px;
+    height: 2.5px;
+    border-radius: 9999px;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.65) 26%,
+      rgba(255, 255, 255, 0.88) 50%,
+      rgba(255, 255, 255, 0.62) 74%,
+      transparent 100%
+    );
+    opacity: 0.58;
+    pointer-events: none;
+  }
+
+  /* Interactive Hover State: crisper crystal rim + luminous aqua meniscus caustic */
+  .prism-cursor-lens[data-cursor-context="interactive"] {
+    border-color: rgba(255, 255, 255, 0.72);
+    box-shadow:
+      inset 0 1.5px 2.5px rgba(255, 255, 255, 0.85),
+      inset 0 -1.5px 4px rgba(120, 220, 255, 0.42),
+      0 0 0 0.75px rgba(14, 116, 144, 0.24),
+      0 8px 22px -6px rgba(15, 23, 42, 0.22),
+      0 0 14px -3px rgba(120, 220, 255, 0.38);
+  }
+
+  /* Dark Mode Calibration: razor-sharp crystal rim & delicate aqua underside caustic */
+  .dark .prism-cursor-lens {
+    background: transparent;
+    border-color: rgba(255, 255, 255, 0.45);
+    box-shadow:
+      inset 0 1.5px 2px rgba(255, 255, 255, 0.7),
+      inset 0 -1.5px 3px rgba(120, 220, 255, 0.34),
+      0 6px 20px -5px rgba(0, 0, 0, 0.5),
+      0 0 12px -4px rgba(120, 220, 255, 0.28);
+  }
+
+  .dark .prism-cursor-lens[data-cursor-context="interactive"] {
+    border-color: rgba(186, 236, 255, 0.72);
+    box-shadow:
+      inset 0 1.5px 2.5px rgba(255, 255, 255, 0.84),
+      inset 0 -1.5px 4px rgba(120, 220, 255, 0.48),
+      0 8px 24px -5px rgba(0, 0, 0, 0.58),
+      0 0 18px -2px rgba(120, 220, 255, 0.42);
+  }
+
+  /* Whisper-thin 3px center micro-dot (low opacity so Hanzi strokes stay 100% clear) */
+  .prism-cursor-dot {
+    display: block;
+    width: 3px;
+    height: 3px;
+    border-radius: 9999px;
+    background-color: rgba(15, 23, 42, 0.7);
+    box-shadow: 0 0 0 0.75px rgba(255, 255, 255, 0.65);
+    transition: opacity 140ms ease;
+  }
+
+  .dark .prism-cursor-dot {
+    background-color: rgba(255, 255, 255, 0.75);
+    box-shadow: 0 0 0 0.75px rgba(15, 23, 42, 0.5);
+  }
+}
+
+/* 12. Accessibility: Respect OS Reduced Motion Preference */
+@media (prefers-reduced-motion: reduce) {
+  .vocab-deck-cue-icon {
+    animation: none !important;
+  }
+
+  .prism-cursor-lens,
+  .prism-cursor-dot {
+    display: none !important;
+  }
+
+  html.prism-cursor-active,
+  html.prism-cursor-active * {
+    cursor: auto !important;
+  }
+
+  [data-slide-font-size] p,
+  [data-slide-font-size] h1,
+  [data-slide-font-size] h2,
+  [data-slide-font-size] h3,
+  [data-slide-font-size] h4,
+  [data-slide-font-size] td,
+  [data-slide-font-size] th,
+  [data-slide-font-size] li,
+  [data-slide-font-size] span {
+    transition-duration: 1ms !important;
+  }
+
+  .liquid-ambient-glow,
+  .liquid-ripple-host,
+  .oppo-drop-wave-layer,
+  [data-luminous-hover="true"]::before,
+  [data-luminous-hover="true"]::after {
+    display: none !important;
+  }
+
+  .ios-slide-in-next,
+  .ios-slide-in-prev,
+  .ios-pop-in,
+  .ios-sheet-up,
+  .ios-drawer-left,
+  .ios-backdrop-fade,
+  .ios-view-enter,
+  .liquid-layer-push,
+  .liquid-layer-pop {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transform: none !important;
+    filter: none !important;
+  }
+
+  .liquid-depth-stage,
+  .liquid-depth-recede,
+  .ios-progress-fill,
+  .ios-segment-pill,
+  .ios-switch,
+  .ios-switch-thumb,
+  button,
+  .ios-card-press {
+    transition-duration: 1ms !important;
+    filter: none !important;
+  }
+
+  .liquid-depth-recede {
+    transform: none !important;
+    opacity: 1 !important;
+  }
+
+  button:active,
+  button[data-liquid-pressed],
+  .ios-card-press:active,
+  .ios-card-press[data-liquid-pressed] {
+    transform: none !important;
+    filter: none !important;
+  }
+}

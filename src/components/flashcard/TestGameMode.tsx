@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -21,6 +22,11 @@ import {
   shuffleArray,
 } from '../../utils/flashcardEngine';
 import { playGameSfx } from '../../utils/gameAudio';
+import {
+  computeStaggerDelayMs,
+  scheduleWaterDropAction,
+  SPRING_PRESETS,
+} from '../../utils/liquidPhysics';
 import { DesertRunGame } from './games/DesertRunGame';
 import { GateSmashGame } from './games/GateSmashGame';
 
@@ -97,105 +103,161 @@ export function TestGameSelectorModal({
   onConfirm,
   onClose,
 }: TestGameSelectorModalProps) {
-  if (!open) return null;
-
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="test-game-selector-title"
-      className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden">
-        {/* Modal Header */}
-        <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-          <div>
-            <h2
-              id="test-game-selector-title"
-              className="text-lg font-extrabold text-slate-900 dark:text-slate-50"
-            >
-              Chọn hình thức
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Chọn chế độ kiểm tra kiến thức hoặc mini-game phản xạ từ vựng
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Đóng cửa sổ chọn hình thức"
-            className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="test-game-selector-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="test-game-selector-title"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1, transition: { duration: 0.2 } }}
+          exit={{ opacity: 0, transition: { duration: 0.15 } }}
+          className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 16 }}
+            animate={{
+              opacity: 1,
+              scale: 1,
+              y: 0,
+              transition: {
+                type: 'spring',
+                stiffness: SPRING_PRESETS.panelOpen.stiffness,
+                damping: SPRING_PRESETS.panelOpen.damping,
+                mass: SPRING_PRESETS.panelOpen.mass,
+              },
+            }}
+            exit={{
+              opacity: 0,
+              scale: 0.96,
+              y: 10,
+              transition: {
+                type: 'spring',
+                stiffness: SPRING_PRESETS.panelClose.stiffness,
+                damping: SPRING_PRESETS.panelClose.damping,
+                mass: SPRING_PRESETS.panelClose.mass,
+              },
+            }}
+            style={{ willChange: 'transform, opacity' }}
+            className="ios-glass w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden"
           >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* 4 Option Cards */}
-        <div className="p-5 space-y-2.5">
-          {FORMAT_OPTIONS.map((opt) => {
-            const Icon = opt.icon;
-            const isActive = selectedMode === opt.id;
-            return (
+            {/* Modal Header */}
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div>
+                <h2
+                  id="test-game-selector-title"
+                  className="text-lg font-extrabold text-slate-900 dark:text-slate-50"
+                >
+                  Chọn hình thức
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Chọn chế độ kiểm tra kiến thức hoặc mini-game phản xạ từ vựng
+                </p>
+              </div>
               <button
-                key={opt.id}
                 type="button"
-                onClick={() => onSelectMode(opt.id)}
-                aria-pressed={isActive}
-                className={`w-full text-left rounded-xl border-2 p-3.5 flex items-center gap-3.5 transition-colors duration-100 cursor-pointer ${
-                  isActive
-                    ? 'bg-[#F1F8E9] dark:bg-emerald-950/45 border-[#559E2D] shadow-2xs'
-                    : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 hover:border-[#8CC63F]'
-                }`}
+                onClick={onClose}
+                aria-label="Đóng cửa sổ chọn hình thức"
+                className="oppo-water-btn w-8 h-8 rounded-lg border text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 flex items-center justify-center cursor-pointer"
               >
-                <span
-                  className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${opt.iconClass}`}
-                >
-                  <Icon className="w-5 h-5" />
-                </span>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-extrabold text-slate-900 dark:text-slate-50">
-                      {opt.title}
-                    </span>
-                    {opt.isGame && (
-                      <span className="text-[10px] font-black tracking-wider px-1.5 py-0.5 rounded bg-orange-100 dark:bg-orange-950/70 text-orange-700 dark:text-orange-300">
-                        GAME
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
-                    {opt.desc}
-                  </p>
-                </div>
-                <span
-                  className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                    isActive
-                      ? 'border-[#559E2D] bg-[#559E2D]'
-                      : 'border-slate-300 dark:border-slate-600'
-                  }`}
-                >
-                  {isActive && <span className="w-2 h-2 rounded-full bg-white" />}
-                </span>
+                <X className="w-4 h-4" />
               </button>
-            );
-          })}
-        </div>
+            </div>
 
-        {/* Footer with Prominent White Continue Button */}
-        <div className="px-5 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40">
-          <button
-            type="button"
-            onClick={onConfirm}
-            className="w-full min-h-[48px] rounded-xl bg-white dark:bg-slate-100 text-slate-900 border-2 border-slate-900/15 dark:border-white hover:bg-[#559E2D] hover:text-white hover:border-[#559E2D] dark:hover:bg-[#559E2D] dark:hover:text-white dark:hover:border-[#559E2D] text-sm font-extrabold shadow-sm transition-colors cursor-pointer"
-          >
-            Tiếp tục
-          </button>
-        </div>
-      </div>
-    </div>
+            {/* 4 Option Cards (Staggered Spring Cascade) */}
+            <div className="p-5 space-y-2.5">
+              {FORMAT_OPTIONS.map((opt, idx) => {
+                const Icon = opt.icon;
+                const isActive = selectedMode === opt.id;
+                const delaySec =
+                  computeStaggerDelayMs(idx, 32, 160, FORMAT_OPTIONS.length) / 1000;
+                return (
+                  <motion.button
+                    key={opt.id}
+                    type="button"
+                    initial={{ opacity: 0, y: 14, scale: 0.98 }}
+                    animate={{
+                      opacity: 1,
+                      y: 0,
+                      scale: 1,
+                      transition: {
+                        type: 'spring',
+                        stiffness: SPRING_PRESETS.panelItemOpen.stiffness,
+                        damping: SPRING_PRESETS.panelItemOpen.damping,
+                        mass: SPRING_PRESETS.panelItemOpen.mass,
+                        delay: delaySec,
+                      },
+                    }}
+                    exit={{
+                      opacity: 0,
+                      y: 8,
+                      transition: {
+                        type: 'spring',
+                        stiffness: SPRING_PRESETS.panelItemClose.stiffness,
+                        damping: SPRING_PRESETS.panelItemClose.damping,
+                      },
+                    }}
+                    onClick={() => onSelectMode(opt.id)}
+                    aria-pressed={isActive}
+                    className={`ios-card-press w-full text-left rounded-xl border-2 p-3.5 flex items-center gap-3.5 cursor-pointer ${
+                      isActive
+                        ? 'bg-[#F1F8E9] dark:bg-emerald-950/45 border-[#559E2D] shadow-2xs'
+                        : 'oppo-water-card hover:border-[#8CC63F]'
+                    }`}
+                  >
+                    <span
+                      className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${opt.iconClass}`}
+                    >
+                      <Icon className="w-5 h-5" />
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-extrabold text-slate-900 dark:text-slate-50">
+                          {opt.title}
+                        </span>
+                        {opt.isGame && (
+                          <span className="text-[10px] font-black tracking-wider px-1.5 py-0.5 rounded bg-orange-100 dark:bg-orange-950/70 text-orange-700 dark:text-orange-300">
+                            GAME
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                        {opt.desc}
+                      </p>
+                    </div>
+                    <span
+                      className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                        isActive
+                          ? 'border-[#559E2D] bg-[#559E2D]'
+                          : 'border-slate-300 dark:border-slate-600'
+                      }`}
+                    >
+                      {isActive && <span className="w-2 h-2 rounded-full bg-white" />}
+                    </span>
+                  </motion.button>
+                );
+              })}
+            </div>
+
+            {/* Footer with Prominent Continue Water-Drop Button */}
+            <div className="px-5 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40">
+              <button
+                type="button"
+                onClick={() => scheduleWaterDropAction(onConfirm)}
+                className="oppo-water-btn-green w-full min-h-[48px] rounded-xl border text-white text-sm font-extrabold transition-colors cursor-pointer"
+              >
+                Tiếp tục
+              </button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 

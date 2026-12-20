@@ -107,7 +107,7 @@ export function EndingSlide({
   }
 
   return (
-    <div className="relative w-full h-full flex flex-col items-center justify-center px-6 py-6 overflow-hidden bg-white">
+    <div className="relative w-full h-full flex flex-col items-center px-6 py-6 overflow-y-auto slide-scroll bg-white">
       <img
         src={DIVIDER_INK_IMAGE}
         alt="Nền thủy mặc trang kết thúc"
@@ -115,7 +115,7 @@ export function EndingSlide({
         className="absolute inset-0 w-full h-full object-cover opacity-65 pointer-events-none select-none"
       />
 
-      <div className="relative z-10 flex flex-col items-center text-center max-w-xl">
+      <div className="relative z-10 flex flex-col items-center text-center max-w-xl my-auto">
         {/* HSK 3 (3.0) Golden-Green Emblem */}
         <div className="inline-flex items-center gap-2 px-4 py-1 rounded-full bg-[#559E2D] text-white text-xs sm:text-sm font-extrabold tracking-wide shadow-xs mb-3">
           <Award className="w-4 h-4 text-[#FFC107]" />

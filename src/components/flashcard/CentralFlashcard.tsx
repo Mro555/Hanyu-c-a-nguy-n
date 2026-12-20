@@ -404,7 +404,7 @@ export function CentralFlashcard({
 
             {/* Customize Popover Menu */}
             {showCustomize && (
-              <div className="absolute left-0 top-10 z-20 w-56 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg p-2 space-y-1">
+              <div className="ios-pop-in ios-glass absolute left-0 top-10 z-20 w-56 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-2 space-y-1 origin-top-left">
                 <button
                   type="button"
                   onClick={handleShuffle}

@@ -1,12 +1,5 @@
 import { LessonData, SlideDescriptor, SlideSectionKey } from '../types/lesson';
 
-const TEXT_GROUP_LABELS: Record<number, string> = {
-  1: '生词 · 课文一',
-  2: '生词 · 课文二',
-  3: '生词 · 课文三',
-  4: '生词 · 课文四',
-};
-
 /**
  * Expand a LessonData record into the ordered sequence of 16:9 Nhất Tâm slides.
  */
@@ -29,7 +22,7 @@ export function buildLessonSlides(lesson: LessonData): SlideDescriptor[] {
     label: '一、热身 · Khởi động',
   });
 
-  // 3. Section Divider 02: 生词 (Từ mới)
+  // 3. Section Divider 02: 生词 (Từ mới) + Single Consolidated Vocab Slide (100% of lesson vocabulary)
   if (lesson.vocabulary.length > 0) {
     slides.push({
       id: `l${lesson.id}-div-vocab`,
@@ -41,36 +34,17 @@ export function buildLessonSlides(lesson: LessonData): SlideDescriptor[] {
       dividerSubtitleVn: `Từ mới trọng tâm (${lesson.vocabulary.length} từ)`,
     });
 
-    // Group vocabulary by textGroup (1..4) and chunk into comfortable 4-5 row slides
-    const groups = new Map<number, typeof lesson.vocabulary>();
-    for (const item of lesson.vocabulary) {
-      const g = item.textGroup || 1;
-      if (!groups.has(g)) groups.set(g, []);
-      groups.get(g)!.push(item);
-    }
+    const allVocab = [...lesson.vocabulary];
+    const groupLabel = `生词 · 全课 (${allVocab.length} từ)`;
 
-    const sortedGroupIds = Array.from(groups.keys()).sort((a, b) => a - b);
-    for (const groupId of sortedGroupIds) {
-      const items = groups.get(groupId)!;
-      const chunkSize = 4;
-      const totalParts = Math.ceil(items.length / chunkSize);
-
-      for (let i = 0; i < items.length; i += chunkSize) {
-        const chunk = items.slice(i, i + chunkSize);
-        const partNum = Math.floor(i / chunkSize) + 1;
-        const baseLabel = TEXT_GROUP_LABELS[groupId] ?? `生词 · Phần ${groupId}`;
-        const groupLabel = totalParts > 1 ? `${baseLabel} (${partNum}/${totalParts})` : baseLabel;
-
-        slides.push({
-          id: `l${lesson.id}-vocab-g${groupId}-p${partNum}`,
-          type: 'vocab',
-          section: 'vocab',
-          label: `${groupLabel} (#${chunk[0].stt}–${chunk[chunk.length - 1].stt})`,
-          vocabItems: chunk,
-          vocabGroupLabel: groupLabel,
-        });
-      }
-    }
+    slides.push({
+      id: `l${lesson.id}-vocab-all`,
+      type: 'vocab',
+      section: 'vocab',
+      label: `生词 · Từ mới (${allVocab.length} từ)`,
+      vocabItems: allVocab,
+      vocabGroupLabel: groupLabel,
+    });
   }
 
   // 4. Section Divider 03: 语法 (Ngữ pháp)
@@ -209,6 +183,13 @@ export function getSectionStartIndices(
 
   const keys: SlideSectionKey[] = ['cover', 'warmup', 'vocab', 'grammar', 'text', 'practice'];
   for (const key of keys) {
+    if (key === 'vocab') {
+      const directVocabIdx = slides.findIndex((s) => s.type === 'vocab');
+      if (directVocabIdx !== -1) {
+        result.vocab = directVocabIdx;
+        continue;
+      }
+    }
     const idx = slides.findIndex((s) => s.section === key);
     if (idx !== -1) result[key] = idx;
   }

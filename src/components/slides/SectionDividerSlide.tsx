@@ -14,7 +14,7 @@ export function SectionDividerSlide({
   isMobileMode = false,
 }: SectionDividerSlideProps) {
   return (
-    <div className="relative w-full h-full flex flex-col items-center justify-center overflow-hidden bg-white px-5 text-center">
+    <div className="relative w-full h-full flex flex-col items-center px-5 py-4 overflow-y-auto slide-scroll bg-white text-center">
       {/* Traditional Ink-Wash Mountain & Bamboo Background */}
       <img
         src={DIVIDER_INK_IMAGE}
@@ -24,7 +24,7 @@ export function SectionDividerSlide({
       />
 
       {/* Centered Golden Octagon Badge + Green Oval with Vertical Red Hanzi */}
-      <div className="relative z-10 flex flex-col items-center">
+      <div className="relative z-10 flex flex-col items-center my-auto">
         {/* Yellow Octagonal Number Badge */}
         <div
           className={`${
@@ -41,10 +41,10 @@ export function SectionDividerSlide({
         {/* Green-bordered Oval Frame with Vertical Red Hanzi */}
         <div
           className={`${
-            isMobileMode ? 'w-40 h-60' : 'w-36 sm:w-44 h-56 sm:h-68'
+            isMobileMode ? 'w-40 min-h-60 py-5' : 'w-36 sm:w-44 min-h-56 sm:min-h-68 py-5'
           } rounded-[999px] bg-white/95 border-[3px] border-[#559E2D] shadow-md flex items-center justify-center relative`}
         >
-          <div className="w-[88%] h-[90%] rounded-[999px] border border-dashed border-[#8CC63F] flex items-center justify-center">
+          <div className="w-[88%] min-h-[90%] rounded-[999px] border border-dashed border-[#8CC63F] flex items-center justify-center py-4">
             <h2 className="writing-vertical font-kaiti text-5xl sm:text-6xl font-extrabold text-[#D32F2F] tracking-[0.28em] select-none">
               {titleCn}
             </h2>

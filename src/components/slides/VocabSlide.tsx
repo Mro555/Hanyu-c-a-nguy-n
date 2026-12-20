@@ -1,5 +1,13 @@
-import { useEffect, useState } from 'react';
-import { Bookmark, BookmarkCheck, Volume2 } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  Bookmark,
+  BookmarkCheck,
+  ChevronDown,
+  ChevronsDown,
+  ChevronUp,
+  Volume2,
+} from 'lucide-react';
 import {
   DictionaryEntry,
   PinyinDisplayMode,
@@ -9,6 +17,18 @@ import { InteractiveChineseText } from '../shared/InteractiveChineseText';
 import { TonePinyin } from '../shared/TonePinyin';
 import { HanziStrokeBox } from '../shared/HanziStrokeBox';
 import { formatPartOfSpeech } from '../../utils/chinese';
+import {
+  computeVocabDeckWindow,
+  createInitialDeckWheelState,
+  DECK_ACCORDION_SPRING,
+  DeckWheelState,
+  formatVocabStt,
+  isDeckBodyAtBottom,
+  isDeckBodyAtTop,
+  stepDeckTouchSwipe,
+  stepDeckWheelAccumulator,
+  toggleDeckCard,
+} from '../../utils/vocabAccordionDeck';
 import { speakChinese } from '../../utils/speech';
 
 interface VocabSlideProps {
@@ -29,6 +49,9 @@ interface VocabSlideProps {
   ) => void;
 }
 
+const DESKTOP_GRID_COLS =
+  'grid-cols-[2.75rem_minmax(5.5rem,1.08fr)_minmax(6.25rem,1.2fr)_minmax(5.75rem,1fr)_minmax(9rem,2.35fr)_5.75rem]';
+
 export function VocabSlide({
   items,
   groupLabel,
@@ -42,96 +65,325 @@ export function VocabSlide({
   onToggleBookmark,
   onWordClick,
 }: VocabSlideProps) {
-  const [selectedIdx, setSelectedIdx] = useState(0);
+  // -1 = initial stacked overview (all cards neatly stacked); 0..N-1 = card i expanded
+  const [activeIdx, setActiveIdx] = useState<number>(-1);
+
+  const bodyScrollRefsRef = useRef<Record<number, HTMLDivElement | null>>({});
+  const wheelStateRef = useRef<DeckWheelState>(createInitialDeckWheelState());
+  const touchStartRef = useRef<{
+    x: number;
+    y: number;
+    startScrollTop: number;
+    wasAtTopAtStart: boolean;
+    wasAtBottomAtStart: boolean;
+    bodyReadyAtStart: boolean;
+  } | null>(null);
+
+  const getActiveBodyEl = useCallback(
+    (idx: number): HTMLDivElement | null => {
+      if (idx < 0) return null;
+      return bodyScrollRefsRef.current[idx] ?? null;
+    },
+    []
+  );
 
   useEffect(() => {
-    setSelectedIdx(0);
+    setActiveIdx(-1);
+    bodyScrollRefsRef.current = {};
+    wheelStateRef.current = createInitialDeckWheelState();
   }, [items]);
 
-  const activeVocab = items[selectedIdx] ?? items[0];
-  if (!activeVocab) return null;
+  // Reset inner body scroll to top whenever switching active card
+  useEffect(() => {
+    const bodyEl = getActiveBodyEl(activeIdx);
+    if (bodyEl) {
+      bodyEl.scrollTop = 0;
+    }
+  }, [activeIdx, getActiveBodyEl]);
+
+  const handleBodyScroll = useCallback(() => {
+    wheelStateRef.current.lastInnerScrollAtMs = performance.now();
+    wheelStateRef.current.innerScrollLock = true;
+  }, []);
+
+  const handleToggleCard = useCallback(
+    (clickedIdx: number) => {
+      wheelStateRef.current = {
+        ...wheelStateRef.current,
+        accumulatedDeltaY: 0,
+        lastStepAtMs: performance.now(),
+        lastInnerScrollAtMs: -1000,
+        innerScrollLock: false,
+      };
+      setActiveIdx((prev) => toggleDeckCard(prev, clickedIdx, items.length));
+    },
+    [items.length]
+  );
+
+  const handleWheel = useCallback(
+    (e: React.WheelEvent<HTMLDivElement>) => {
+      const bodyEl = getActiveBodyEl(activeIdx);
+      const bodyReady = activeIdx < 0 || Boolean(bodyEl);
+      const bodyAtTop = bodyEl ? isDeckBodyAtTop(bodyEl.scrollTop) : false;
+      const bodyAtBottom = bodyEl
+        ? isDeckBodyAtBottom(
+            bodyEl.scrollTop,
+            bodyEl.clientHeight,
+            bodyEl.scrollHeight
+          )
+        : false;
+
+      const result = stepDeckWheelAccumulator({
+        activeIdx,
+        itemCount: items.length,
+        deltaY: e.deltaY,
+        nowMs: performance.now(),
+        bodyAtTop,
+        bodyAtBottom,
+        bodyReady,
+        state: wheelStateRef.current,
+      });
+
+      wheelStateRef.current = result.nextState;
+      if (result.didChange) {
+        setActiveIdx(result.nextActiveIdx);
+      }
+    },
+    [activeIdx, getActiveBodyEl, items.length]
+  );
+
+  const handleTouchStart = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      if (e.touches.length !== 1) return;
+      const bodyEl = getActiveBodyEl(activeIdx);
+      const bodyReadyAtStart = activeIdx < 0 || Boolean(bodyEl);
+      const startScrollTop = bodyEl ? bodyEl.scrollTop : 0;
+      const wasAtTopAtStart = bodyEl ? isDeckBodyAtTop(startScrollTop) : false;
+      const wasAtBottomAtStart = bodyEl
+        ? isDeckBodyAtBottom(
+            startScrollTop,
+            bodyEl.clientHeight,
+            bodyEl.scrollHeight
+          )
+        : false;
+
+      touchStartRef.current = {
+        x: e.touches[0].clientX,
+        y: e.touches[0].clientY,
+        startScrollTop,
+        wasAtTopAtStart,
+        wasAtBottomAtStart,
+        bodyReadyAtStart,
+      };
+    },
+    [activeIdx, getActiveBodyEl]
+  );
+
+  const handleTouchEnd = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      const start = touchStartRef.current;
+      touchStartRef.current = null;
+      if (!start || e.changedTouches.length === 0) return;
+
+      const end = e.changedTouches[0];
+      const bodyEl = getActiveBodyEl(activeIdx);
+      const bodyReady =
+        activeIdx < 0 || (start.bodyReadyAtStart && Boolean(bodyEl));
+      const endScrollTop = bodyEl ? bodyEl.scrollTop : 0;
+      const scrollDeltaPx = Math.abs(endScrollTop - start.startScrollTop);
+      const bodyAtTop = bodyEl ? isDeckBodyAtTop(endScrollTop) : false;
+      const bodyAtBottom = bodyEl
+        ? isDeckBodyAtBottom(
+            endScrollTop,
+            bodyEl.clientHeight,
+            bodyEl.scrollHeight
+          )
+        : false;
+
+      const result = stepDeckTouchSwipe({
+        activeIdx,
+        itemCount: items.length,
+        deltaX: end.clientX - start.x,
+        deltaY: end.clientY - start.y,
+        nowMs: performance.now(),
+        lastStepAtMs: wheelStateRef.current.lastStepAtMs,
+        bodyAtTop,
+        bodyAtBottom,
+        wasAtTopAtStart: start.wasAtTopAtStart,
+        wasAtBottomAtStart: start.wasAtBottomAtStart,
+        scrollDeltaPx,
+        bodyReady,
+      });
+
+      wheelStateRef.current.lastStepAtMs = result.nextLastStepAtMs;
+      if (result.didChange) {
+        wheelStateRef.current.lastInnerScrollAtMs = -1000;
+        wheelStateRef.current.innerScrollLock = false;
+        setActiveIdx(result.nextActiveIdx);
+      }
+    },
+    [activeIdx, getActiveBodyEl, items.length]
+  );
+
+  const handleJumpCard = useCallback(
+    (targetIdx: number) => {
+      if (targetIdx < -1 || targetIdx >= items.length) return;
+      wheelStateRef.current = {
+        ...wheelStateRef.current,
+        accumulatedDeltaY: 0,
+        lastStepAtMs: performance.now(),
+        lastInnerScrollAtMs: -1000,
+        innerScrollLock: false,
+      };
+      setActiveIdx(targetIdx);
+    },
+    [items.length]
+  );
+
+  if (items.length === 0) return null;
+
+  const firstItem = items[0];
+  const deckWindow = computeVocabDeckWindow(activeIdx, items.length, isMobileMode);
+  const visibleEntries = items
+    .slice(deckWindow.startIdx, deckWindow.endIdx + 1)
+    .map((item, offset) => ({ item, idx: deckWindow.startIdx + offset, offset }));
+
+  const handleHanziLookup = (
+    e: React.MouseEvent<HTMLButtonElement>,
+    item: VocabItem
+  ) => {
+    e.stopPropagation();
+    const rect = e.currentTarget.getBoundingClientRect();
+    onWordClick(
+      item.hanzi,
+      dict[item.hanzi] ?? {
+        hanzi: item.hanzi,
+        pinyin: item.pinyin,
+        meaning: item.meaning,
+        hanViet: item.hanViet,
+        pos: item.pos,
+        hskLevel: item.hskLevel ?? 'HSK 3',
+      },
+      {
+        top: rect.top,
+        left: rect.left,
+        width: rect.width,
+        height: rect.height,
+      }
+    );
+  };
 
   if (isMobileMode) {
     return (
-      <div className="w-full h-full flex flex-col px-4 pt-3 pb-5 overflow-y-auto slide-scroll gap-3.5">
-        {/* Top Section Tag */}
-        <div className="flex items-center justify-between pr-12 shrink-0">
-          <span className="inline-flex items-center px-3.5 py-1 rounded-full bg-[#559E2D] text-white font-cn font-bold text-sm">
+      <div
+        data-testid="vocab-slide-root"
+        data-active-card={String(activeIdx)}
+        onWheel={handleWheel}
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+        className="w-full h-full flex flex-col px-3.5 pt-2.5 pb-1.5 overflow-hidden"
+      >
+        {/* Top Section Tag + Progress Badge */}
+        <div className="flex items-center justify-between gap-2 pr-12 shrink-0 mb-1.5">
+          <span className="inline-flex items-center px-3 py-0.5 rounded-full bg-[#559E2D] text-white font-cn font-bold text-xs sm:text-sm truncate">
             {groupLabel}
+          </span>
+          <span
+            data-testid="vocab-progress-badge"
+            className="vocab-deck-progress shrink-0 inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums border"
+          >
+            {activeIdx >= 0 ? `Từ ${activeIdx + 1} / ${items.length}` : `${items.length} từ mới`}
           </span>
         </div>
 
-        {/* Vertical Vocabulary Cards (replaces 5-column horizontal table in 9:16) */}
-        <div className="space-y-2">
-          {items.map((item, idx) => {
-            const isSelected = idx === selectedIdx;
+        {/* Stacked Accordion Deck (Mobile 9:16 — Sliding Window) */}
+        <div
+          data-testid="vocab-accordion-deck"
+          className="flex-1 min-h-0 flex flex-col overflow-hidden"
+        >
+          {deckWindow.hiddenBeforeCount > 0 && (
+            <button
+              type="button"
+              data-testid="vocab-hidden-before"
+              onClick={() => handleJumpCard(0)}
+              className="vocab-deck-edge-pill shrink-0 mb-1 flex items-center justify-between px-3 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors"
+            >
+              <span className="inline-flex items-center gap-1">
+                <ChevronUp className="w-3 h-3 text-[#2E7D32]" />
+                <span>Đã qua {deckWindow.hiddenBeforeCount} từ phía trên</span>
+              </span>
+              <span className="text-[10px] font-bold text-[#2E7D32]">Về từ 01</span>
+            </button>
+          )}
+
+          {visibleEntries.map(({ item, idx, offset }) => {
+            const isActive = idx === activeIdx;
             const isSaved = bookmarkedSet.has(item.hanzi);
+            const isCompressedSpine = activeIdx >= 0 && !isActive;
+
             return (
-              <div
-                key={item.stt}
-                onClick={() => setSelectedIdx(idx)}
-                className={`rounded-xl border p-3 transition-all cursor-pointer ${
-                  isSelected
-                    ? 'bg-[#FFFDE7] border-[#FFC107] shadow-xs ring-1 ring-[#FFC107]/60'
-                    : 'bg-white border-slate-200 hover:border-[#8CC63F]'
+              <motion.article
+                key={`${item.stt}-${idx}`}
+                data-testid={`vocab-deck-card-${idx}`}
+                data-deck-active={isActive ? 'true' : 'false'}
+                animate={{ flexGrow: isActive ? 1 : 0 }}
+                transition={DECK_ACCORDION_SPRING}
+                style={{
+                  flexBasis: 'auto',
+                  flexShrink: isActive ? 1 : 0,
+                  zIndex: offset + 1,
+                }}
+                className={`vocab-deck-card relative flex flex-col min-h-0 overflow-hidden rounded-t-xl rounded-b-lg border ${
+                  offset > 0 ? '-mt-1' : ''
                 }`}
               >
-                <div className="flex items-start justify-between gap-2">
+                {/* Card Header Spine */}
+                <div
+                  onClick={() => handleToggleCard(idx)}
+                  className={`vocab-deck-header shrink-0 flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                    isCompressedSpine ? 'px-2.5 py-1' : 'px-3 py-2'
+                  }`}
+                >
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline gap-2 flex-wrap">
-                      <span className="text-xs font-bold text-slate-400 tabular-nums">
-                        #{item.stt}
+                    <div
+                      className={`flex items-baseline gap-1.5 ${
+                        isCompressedSpine ? 'flex-nowrap overflow-hidden' : 'flex-wrap'
+                      }`}
+                    >
+                      <span className="vocab-deck-stt text-[11px] font-extrabold tabular-nums shrink-0">
+                        {formatVocabStt(item.stt)}
                       </span>
                       <button
                         type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedIdx(idx);
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          onWordClick(
-                            item.hanzi,
-                            dict[item.hanzi] ?? {
-                              hanzi: item.hanzi,
-                              pinyin: item.pinyin,
-                              meaning: item.meaning,
-                              hanViet: item.hanViet,
-                              pos: item.pos,
-                              hskLevel: item.hskLevel ?? 'HSK 3',
-                            },
-                            {
-                              top: rect.top,
-                              left: rect.left,
-                              width: rect.width,
-                              height: rect.height,
-                            }
-                          );
-                        }}
-                        className={`font-cn text-2xl font-extrabold leading-none hover:underline cursor-pointer ${
-                          isSelected ? 'text-[#D32F2F]' : 'text-slate-900'
-                        }`}
+                        onClick={(e) => handleHanziLookup(e, item)}
+                        className={`vocab-deck-hanzi font-cn font-extrabold leading-tight hover:underline cursor-pointer shrink-0 ${
+                          isCompressedSpine ? 'text-lg' : 'text-xl'
+                        } ${isActive ? 'text-[#D32F2F]' : 'text-slate-900'}`}
                       >
                         {item.hanzi}
                       </button>
-                      <span className="text-sm font-bold">
+                      <span className="text-xs font-bold shrink-0">
                         <TonePinyin pinyin={item.pinyin} colored={true} />
                       </span>
-                      <span className="text-xs font-bold text-[#2E7D32] bg-[#E8F5E9] px-2 py-0.5 rounded">
+                      <span className="text-[10px] font-bold text-[#2E7D32] bg-[#E8F5E9] px-1.5 py-0.5 rounded truncate">
                         {formatPartOfSpeech(item.pos)}
                       </span>
                     </div>
 
-                    <p className="mt-1.5 text-sm font-semibold text-slate-800 leading-snug">
-                      {item.meaning}
-                      {item.hanViet && (
-                        <span className="ml-1.5 text-xs text-slate-500 font-normal">
-                          ({item.hanViet})
-                        </span>
-                      )}
-                    </p>
+                    {!isCompressedSpine && (
+                      <p className="mt-0.5 text-xs font-semibold text-slate-700 truncate">
+                        {item.meaning}
+                        {item.hanViet && (
+                          <span className="ml-1 text-[11px] text-slate-500 font-normal">
+                            ({item.hanViet})
+                          </span>
+                        )}
+                      </p>
+                    )}
                   </div>
 
-                  {/* Thumb-Friendly Audio & Bookmark */}
-                  <div className="flex items-center gap-1 shrink-0">
+                  {/* Action Buttons (Stop propagation so clicks never collapse/jump card) */}
+                  <div className="flex items-center gap-0.5 shrink-0">
                     <button
                       type="button"
                       onClick={(e) => {
@@ -139,9 +391,9 @@ export function VocabSlide({
                         speakChinese(item.hanzi, speechRate);
                       }}
                       aria-label={`Phát âm ${item.hanzi}`}
-                      className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-[#FF8F00] bg-amber-50/70 hover:bg-amber-100 cursor-pointer"
+                      className="w-8 h-8 flex items-center justify-center rounded-lg text-[#FF8F00] hover:bg-amber-50 cursor-pointer"
                     >
-                      <Volume2 className="w-4 h-4" />
+                      <Volume2 className="w-3.5 h-3.5" />
                     </button>
                     <button
                       type="button"
@@ -150,313 +402,508 @@ export function VocabSlide({
                         onToggleBookmark(item);
                       }}
                       aria-label={isSaved ? `Bỏ lưu ${item.hanzi}` : `Lưu ${item.hanzi} vào sổ từ`}
-                      className={`min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg cursor-pointer ${
+                      className={`w-8 h-8 flex items-center justify-center rounded-lg cursor-pointer ${
                         isSaved
                           ? 'text-[#2E7D32] bg-[#E8F5E9]'
-                          : 'text-slate-400 bg-slate-50 hover:text-[#2E7D32]'
+                          : 'text-slate-400 hover:text-[#2E7D32]'
                       }`}
                     >
                       {isSaved ? (
-                        <BookmarkCheck className="w-4 h-4" />
+                        <BookmarkCheck className="w-3.5 h-3.5" />
                       ) : (
-                        <Bookmark className="w-4 h-4" />
+                        <Bookmark className="w-3.5 h-3.5" />
                       )}
                     </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Examples Block (Placed ON TOP above 米字格) */}
-        <div className="rounded-xl border border-slate-200 bg-[#FAFDF9] p-3.5 space-y-2.5">
-          <div className="flex items-baseline gap-2 flex-wrap border-b border-slate-200/70 pb-2">
-            <span className="font-cn text-xl font-extrabold text-[#D32F2F]">
-              {activeVocab.hanzi}
-            </span>
-            <span className="text-sm font-bold">
-              <TonePinyin pinyin={activeVocab.pinyin} colored={true} />
-            </span>
-            <span className="text-xs text-slate-500">· Câu ví dụ minh họa</span>
-          </div>
-
-          <ol className="space-y-3">
-            {activeVocab.examples.map((ex, idx) => (
-              <li key={idx} className="flex items-start gap-2">
-                <span className="mt-1 shrink-0 w-5 h-5 rounded-full bg-[#559E2D] text-white text-xs font-bold flex items-center justify-center tabular-nums">
-                  {idx + 1}
-                </span>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-start gap-1.5">
-                    <div className="flex-1 min-w-0">
-                      <InteractiveChineseText
-                        text={ex.cn}
-                        dict={dict}
-                        vocabSet={vocabSet}
-                        pinyinMode={pinyinMode}
-                        highlight={ex.highlight ?? activeVocab.hanzi}
-                        textSizeClass="text-[18px] leading-relaxed"
-                        onWordClick={onWordClick}
-                      />
-                    </div>
                     <button
                       type="button"
-                      onClick={() => speakChinese(ex.cn, speechRate)}
-                      aria-label={`Nghe câu ví dụ ${idx + 1}`}
-                      className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full text-[#FF8F00] hover:bg-amber-50 cursor-pointer shrink-0"
+                      aria-expanded={isActive}
+                      aria-label={isActive ? `Thu gọn thẻ ${item.hanzi}` : `Mở thẻ ${item.hanzi}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleToggleCard(idx);
+                      }}
+                      className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-500 cursor-pointer"
                     >
-                      <Volume2 className="w-4 h-4" />
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                          isActive ? 'rotate-180 text-[#2E7D32]' : ''
+                        }`}
+                      />
                     </button>
                   </div>
-                  {showTranslation && (
-                    <p className="text-xs text-slate-600 leading-relaxed mt-1">
-                      {ex.vn}
-                    </p>
-                  )}
                 </div>
-              </li>
-            ))}
-          </ol>
 
-          {activeVocab.xiaoyuNote && (
-            <div className="rounded-lg bg-[#FFF8E1] border border-[#FFC107] px-3 py-2.5 text-xs">
-              <p className="font-bold text-[#B45309] mb-1">
-                {activeVocab.xiaoyuNote.title}
-              </p>
-              <p className="text-slate-700 leading-relaxed">
-                {activeVocab.xiaoyuNote.content}
-              </p>
-              {activeVocab.xiaoyuNote.formula && (
-                <p className="mt-1 font-cn font-semibold text-[#D32F2F]">
-                  {activeVocab.xiaoyuNote.formula}
-                </p>
-              )}
-            </div>
+                {/* Attached Expandable Body (Directly beneath this card's header) */}
+                <div
+                  className="flex-1 min-h-0 overflow-hidden flex flex-col"
+                  style={{ flexBasis: 0 }}
+                >
+                  <AnimatePresence initial={false}>
+                    {isActive && (
+                      <motion.div
+                        key={`body-${item.stt}`}
+                        ref={(el) => {
+                          if (el) {
+                            bodyScrollRefsRef.current[idx] = el;
+                          } else {
+                            delete bodyScrollRefsRef.current[idx];
+                          }
+                        }}
+                        onScroll={handleBodyScroll}
+                        data-testid="vocab-deck-body"
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -6, transition: { duration: 0.16, ease: 'easeOut' } }}
+                        transition={DECK_ACCORDION_SPRING}
+                        className="vocab-deck-body flex-1 min-h-0 overflow-y-auto overscroll-y-contain slide-scroll border-t px-3 pt-2.5 pb-8 space-y-3"
+                      >
+                        {/* Examples + Optional Structure/Usage Note */}
+                        <div className="space-y-2">
+                          <div className="text-[11px] font-bold text-[#2E7D32] uppercase tracking-wide">
+                            Câu ví dụ minh họa
+                          </div>
+                          <ol className="space-y-2.5">
+                            {item.examples.map((ex, exIdx) => (
+                              <li key={exIdx} className="flex items-start gap-2">
+                                <span className="mt-0.5 shrink-0 w-5 h-5 rounded-full bg-[#559E2D] text-white text-xs font-bold flex items-center justify-center tabular-nums">
+                                  {exIdx + 1}
+                                </span>
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-start gap-1.5">
+                                    <div className="flex-1 min-w-0">
+                                      <InteractiveChineseText
+                                        text={ex.cn}
+                                        dict={dict}
+                                        vocabSet={vocabSet}
+                                        pinyinMode={pinyinMode}
+                                        highlight={ex.highlight ?? item.hanzi}
+                                        textSizeClass="text-[17px] leading-relaxed"
+                                        onWordClick={onWordClick}
+                                      />
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => speakChinese(ex.cn, speechRate)}
+                                      aria-label={`Nghe câu ví dụ ${exIdx + 1}`}
+                                      className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-full text-[#FF8F00] hover:bg-amber-50 cursor-pointer shrink-0"
+                                    >
+                                      <Volume2 className="w-4 h-4" />
+                                    </button>
+                                  </div>
+                                  {showTranslation && (
+                                    <p className="text-xs text-slate-600 leading-relaxed mt-0.5">
+                                      {ex.vn}
+                                    </p>
+                                  )}
+                                </div>
+                              </li>
+                            ))}
+                          </ol>
+
+                          {item.xiaoyuNote && (
+                            <div className="rounded-lg bg-[#FFF8E1] border border-[#FFC107] px-3 py-2 text-xs">
+                              <p className="font-bold text-[#B45309] mb-0.5">
+                                {item.xiaoyuNote.title}
+                              </p>
+                              <p className="text-slate-700 leading-snug">
+                                {item.xiaoyuNote.content}
+                              </p>
+                              {item.xiaoyuNote.formula && (
+                                <p className="mt-1 font-cn font-semibold text-[#D32F2F]">
+                                  {item.xiaoyuNote.formula}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Interactive 米字格 Stroke Order */}
+                        <div className="rounded-xl border border-slate-200/90 bg-white p-2.5 flex flex-col items-center">
+                          <p className="text-xs font-bold text-[#2E7D32] mb-1.5 tracking-wide">
+                            Luyện viết chữ Hán (米字格) · {item.hanzi}
+                          </p>
+                          <HanziStrokeBox word={item.hanzi} size={146} />
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              </motion.article>
+            );
+          })}
+
+          {deckWindow.hiddenAfterCount > 0 && (
+            <button
+              type="button"
+              data-testid="vocab-hidden-after"
+              onClick={() => handleJumpCard(Math.min(items.length - 1, deckWindow.endIdx + 1))}
+              className="vocab-deck-edge-pill shrink-0 mt-1 flex items-center justify-between px-3 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors"
+            >
+              <span className="inline-flex items-center gap-1">
+                <ChevronsDown className="w-3 h-3 text-[#2E7D32]" />
+                <span>Còn {deckWindow.hiddenAfterCount} từ tiếp theo</span>
+              </span>
+              <span className="text-[10px] font-bold text-[#2E7D32]">Cuộn tiếp</span>
+            </button>
           )}
-        </div>
 
-        {/* Interactive 米字格 Stroke Order Box (Directly BELOW examples) */}
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5 flex flex-col items-center">
-          <p className="text-xs font-bold text-[#2E7D32] mb-2 tracking-wide">
-            Luyện viết chữ Hán (米字格) · {activeVocab.hanzi}
-          </p>
-          <HanziStrokeBox word={activeVocab.hanzi} size={164} />
+          {/* Bottom Elastic Spacer & Scroll Prompt (absorbs free space when activeIdx === -1) */}
+          <motion.div
+            animate={{ flexGrow: activeIdx === -1 ? 1 : 0 }}
+            transition={DECK_ACCORDION_SPRING}
+            style={{ flexBasis: 0 }}
+            className="min-h-0 overflow-hidden flex flex-col justify-end"
+          >
+            {activeIdx === -1 && (
+              <div className="pt-2 flex justify-center">
+                <button
+                  type="button"
+                  data-testid="vocab-deck-scroll-cue"
+                  onClick={() => handleToggleCard(0)}
+                  className="vocab-deck-cue inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-semibold cursor-pointer"
+                >
+                  <ChevronsDown className="w-3.5 h-3.5 vocab-deck-cue-icon text-[#2E7D32]" />
+                  <span>
+                    Vuốt lên hoặc bấm thẻ để mở ·{' '}
+                    <strong className="font-cn text-[#D32F2F]">{firstItem.hanzi}</strong>
+                  </span>
+                </button>
+              </div>
+            )}
+          </motion.div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="w-full h-full flex flex-col px-5 sm:px-7 pt-2.5 pb-2 overflow-y-auto slide-scroll">
-      {/* Top Section Tag (with right clearance for Nhất Tâm badge) */}
-      <div className="flex items-center justify-between pr-14 min-h-[38px] mb-1.5 shrink-0">
-        <div className="flex items-center gap-2.5">
-          <span className="inline-flex items-center px-3.5 py-0.5 rounded-full bg-[#559E2D] text-white font-cn font-bold text-sm">
+    <div
+      data-testid="vocab-slide-root"
+      data-active-card={String(activeIdx)}
+      onWheel={handleWheel}
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      className="w-full h-full flex flex-col px-5 sm:px-7 pt-2 pb-1.5 overflow-hidden"
+    >
+      {/* Top Section Tag + Progress Badge (with right clearance for Nhất Tâm badge) */}
+      <div className="flex items-center justify-between gap-3 pr-14 min-h-[34px] mb-1 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="inline-flex items-center px-3.5 py-0.5 rounded-full bg-[#559E2D] text-white font-cn font-bold text-sm shrink-0">
             {groupLabel}
           </span>
-          <span className="text-xs text-slate-500 hidden sm:inline">
-            Nhấn vào từng dòng để xem ví dụ và luyện viết chữ Hán (米字格)
+          <span className="text-xs text-slate-500 hidden sm:inline truncate">
+            {activeIdx >= 0
+              ? 'Cuộn liên tục để đi qua từng từ trong bài hoặc bấm vào gáy thẻ'
+              : 'Lăn chuột xuống hoặc bấm trực tiếp vào thẻ từ vựng để mở ví dụ & 米字格'}
           </span>
         </div>
+
+        <span
+          data-testid="vocab-progress-badge"
+          className="vocab-deck-progress shrink-0 inline-flex items-center px-3 py-0.5 rounded-full text-xs font-extrabold tabular-nums border"
+        >
+          {activeIdx >= 0 ? `Từ ${activeIdx + 1} / ${items.length}` : `${items.length} từ mới`}
+        </span>
       </div>
 
-      {/* Top Half: Standard 5-Column Vocabulary Table (#B3E5FC Header) */}
-      <div className="rounded-md border border-[#81D4FA] overflow-hidden shrink-0">
-        <table className="w-full border-collapse text-left">
-          <thead>
-            <tr className="bg-[#B3E5FC] text-slate-900 text-[11px] sm:text-xs font-bold">
-              <th className="py-1.5 px-2.5 w-11 text-center border-r border-[#81D4FA]">STT</th>
-              <th className="py-1.5 px-3 w-[16%] border-r border-[#81D4FA]">TỪ VỰNG</th>
-              <th className="py-1.5 px-3 w-[18%] border-r border-[#81D4FA]">PINYIN</th>
-              <th className="py-1.5 px-2.5 w-[16%] text-center border-r border-[#81D4FA]">TỪ LOẠI</th>
-              <th className="py-1.5 px-3">DỊCH NGHĨA</th>
-              <th className="py-1.5 px-2 w-22 text-center whitespace-nowrap">THAO TÁC</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-200 text-xs sm:text-[13px]">
-            {items.map((item, idx) => {
-              const isSelected = idx === selectedIdx;
-              const isSaved = bookmarkedSet.has(item.hanzi);
-              return (
-                <tr
-                  key={item.stt}
-                  onClick={() => setSelectedIdx(idx)}
-                  className={`transition-colors cursor-pointer ${
-                    isSelected
-                      ? 'bg-[#FFFDE7]'
-                      : 'bg-white hover:bg-[#F1F8E9]/70'
-                  }`}
-                >
-                  <td className="py-1.5 px-2 text-center font-bold text-slate-600 tabular-nums border-r border-slate-200">
-                    {item.stt}
-                  </td>
-                  <td className="py-1.5 px-3 border-r border-slate-200">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedIdx(idx);
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        onWordClick(
-                          item.hanzi,
-                          dict[item.hanzi] ?? {
-                            hanzi: item.hanzi,
-                            pinyin: item.pinyin,
-                            meaning: item.meaning,
-                            hanViet: item.hanViet,
-                            pos: item.pos,
-                            hskLevel: item.hskLevel ?? 'HSK 3',
-                          },
-                          {
-                            top: rect.top,
-                            left: rect.left,
-                            width: rect.width,
-                            height: rect.height,
-                          }
-                        );
-                      }}
-                      className={`font-cn text-base sm:text-lg font-extrabold hover:underline cursor-pointer ${
-                        isSelected ? 'text-[#D32F2F]' : 'text-slate-900'
-                      }`}
-                    >
-                      {item.hanzi}
-                    </button>
-                  </td>
-                  <td className="py-1.5 px-3 font-medium border-r border-slate-200">
-                    <TonePinyin pinyin={item.pinyin} colored={true} />
-                  </td>
-                  <td className="py-1.5 px-2.5 text-center text-xs font-bold text-[#2E7D32] border-r border-slate-200 leading-snug">
-                    {formatPartOfSpeech(item.pos)}
-                  </td>
-                  <td className="py-1.5 px-3 text-slate-800 font-medium">
-                    {item.meaning}
-                    {item.hanViet && (
-                      <span className="ml-1.5 text-[11px] text-slate-500 font-normal">
-                        ({item.hanViet})
-                      </span>
-                    )}
-                  </td>
-                  <td className="py-1 px-2 text-center">
-                    <div className="inline-flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          speakChinese(item.hanzi, speechRate);
-                        }}
-                        aria-label={`Phát âm ${item.hanzi}`}
-                        className="p-1 rounded text-[#FF8F00] hover:bg-amber-50 cursor-pointer"
-                      >
-                        <Volume2 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onToggleBookmark(item);
-                        }}
-                        aria-label={isSaved ? `Bỏ lưu ${item.hanzi}` : `Lưu ${item.hanzi} vào sổ từ`}
-                        className={`p-1 rounded cursor-pointer ${
-                          isSaved
-                            ? 'text-[#2E7D32] bg-[#E8F5E9]'
-                            : 'text-slate-400 hover:text-[#2E7D32]'
-                        }`}
-                      >
-                        {isSaved ? (
-                          <BookmarkCheck className="w-3.5 h-3.5" />
-                        ) : (
-                          <Bookmark className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      {/* Subtle Aligned 6-Column Header Legend */}
+      <div
+        aria-hidden="true"
+        className={`vocab-deck-legend shrink-0 grid ${DESKTOP_GRID_COLS} items-center px-3 py-1 mb-1 rounded-md text-[10px] sm:text-[11px] font-bold uppercase tracking-wider`}
+      >
+        <span className="text-center">STT</span>
+        <span>Từ vựng</span>
+        <span>Pinyin</span>
+        <span className="text-center">Phân loại</span>
+        <span>Định nghĩa</span>
+        <span className="text-center">Thao tác</span>
       </div>
 
-      {/* Bottom Half: Left Examples + 小语助力 | Right 米字格 Stroke Order */}
-      <div className="mt-2 grid grid-cols-1 md:grid-cols-12 gap-3 flex-1 min-h-0 items-stretch">
-        {/* Bottom Left: Examples & XiaoYu Note */}
-        <div className="md:col-span-8 flex flex-col justify-between gap-1.5 rounded-lg border border-slate-200 bg-[#FAFDF9] p-2.5">
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-1.5">
-              <div className="flex items-center gap-2">
-                <span className="font-cn text-lg font-extrabold text-[#D32F2F]">
-                  {activeVocab.hanzi}
-                </span>
-                <span className="text-xs font-semibold">
-                  <TonePinyin pinyin={activeVocab.pinyin} colored={true} />
-                </span>
-                <span className="text-xs text-slate-500">· Câu ví dụ minh họa</span>
-              </div>
-            </div>
+      {/* Scroll-Driven Stacked Accordion Deck (16:9 Desktop — Sliding Window) */}
+      <div
+        data-testid="vocab-accordion-deck"
+        className="flex-1 min-h-0 flex flex-col overflow-hidden"
+      >
+        {deckWindow.hiddenBeforeCount > 0 && (
+          <button
+            type="button"
+            data-testid="vocab-hidden-before"
+            onClick={() => handleJumpCard(0)}
+            className="vocab-deck-edge-pill shrink-0 mb-1 flex items-center justify-between px-3 py-0.5 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <ChevronUp className="w-3.5 h-3.5 text-[#2E7D32]" />
+              <span>Đã thu gọn {deckWindow.hiddenBeforeCount} từ phía trên</span>
+            </span>
+            <span className="text-[11px] font-bold text-[#2E7D32]">Quay về từ 01</span>
+          </button>
+        )}
 
-            <ol className="space-y-2">
-              {activeVocab.examples.map((ex, idx) => (
-                <li key={idx} className="flex items-start gap-2">
-                  <span className="mt-0.5 shrink-0 w-5 h-5 rounded-full bg-[#559E2D] text-white text-[11px] font-bold flex items-center justify-center tabular-nums">
-                    {idx + 1}
+        {visibleEntries.map(({ item, idx, offset }) => {
+          const isActive = idx === activeIdx;
+          const isSaved = bookmarkedSet.has(item.hanzi);
+
+          return (
+            <motion.article
+              key={`${item.stt}-${idx}`}
+              data-testid={`vocab-deck-card-${idx}`}
+              data-deck-active={isActive ? 'true' : 'false'}
+              animate={{ flexGrow: isActive ? 1 : 0 }}
+              transition={DECK_ACCORDION_SPRING}
+              style={{
+                flexBasis: 'auto',
+                flexShrink: isActive ? 1 : 0,
+                zIndex: offset + 1,
+              }}
+              className={`vocab-deck-card relative flex flex-col min-h-0 overflow-hidden rounded-t-xl rounded-b-lg border ${
+                offset > 0 ? '-mt-1' : ''
+              }`}
+            >
+              {/* A. Stacked Folder Spine Header Bar (Single aligned 6-column row) */}
+              <div
+                onClick={() => handleToggleCard(idx)}
+                className={`vocab-deck-header shrink-0 grid ${DESKTOP_GRID_COLS} items-center px-3 transition-colors cursor-pointer ${
+                  isActive ? 'py-2' : 'py-1.5'
+                }`}
+              >
+                {/* 1. STT */}
+                <div className="text-center">
+                  <span className="vocab-deck-stt text-xs font-extrabold tabular-nums">
+                    {formatVocabStt(item.stt)}
                   </span>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <InteractiveChineseText
-                        text={ex.cn}
-                        dict={dict}
-                        vocabSet={vocabSet}
-                        pinyinMode={pinyinMode}
-                        highlight={ex.highlight ?? activeVocab.hanzi}
-                        textSizeClass="text-sm sm:text-[15px]"
-                        onWordClick={onWordClick}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => speakChinese(ex.cn, speechRate)}
-                        aria-label={`Nghe câu ví dụ ${idx + 1}`}
-                        className="p-0.5 rounded text-[#FF8F00] hover:bg-amber-50 cursor-pointer"
-                      >
-                        <Volume2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    {showTranslation && (
-                      <p className="text-xs text-slate-600 leading-snug mt-0.5">
-                        {ex.vn}
-                      </p>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </div>
+                </div>
 
-          {/* Optional Yellow 小语助力 Note Box */}
-          {activeVocab.xiaoyuNote && (
-            <div className="rounded-md bg-[#FFF8E1] border border-[#FFC107] px-3 py-2 text-xs">
-              <p className="font-bold text-[#B45309] mb-0.5">
-                {activeVocab.xiaoyuNote.title}
-              </p>
-              <p className="text-slate-700 leading-snug">
-                {activeVocab.xiaoyuNote.content}
-              </p>
-              {activeVocab.xiaoyuNote.formula && (
-                <p className="mt-1 font-cn font-semibold text-[#D32F2F]">
-                  {activeVocab.xiaoyuNote.formula}
-                </p>
-              )}
+                {/* 2. Từ vựng (Hanzi lookup button) */}
+                <div className="min-w-0 pr-1">
+                  <button
+                    type="button"
+                    onClick={(e) => handleHanziLookup(e, item)}
+                    className={`vocab-deck-hanzi font-cn text-base sm:text-lg font-extrabold hover:underline cursor-pointer truncate max-w-full block text-left ${
+                      isActive ? 'text-[#D32F2F]' : 'text-slate-900'
+                    }`}
+                  >
+                    {item.hanzi}
+                  </button>
+                </div>
+
+                {/* 3. Pinyin */}
+                <div className="min-w-0 pr-1 text-xs sm:text-[13px] font-semibold truncate">
+                  <TonePinyin pinyin={item.pinyin} colored={true} />
+                </div>
+
+                {/* 4. Phân loại (Full Vietnamese POS) */}
+                <div className="text-center px-1">
+                  <span className="inline-block text-[11px] sm:text-xs font-bold text-[#2E7D32] leading-tight">
+                    {formatPartOfSpeech(item.pos)}
+                  </span>
+                </div>
+
+                {/* 5. Định nghĩa (+ Hán-Việt) */}
+                <div className="min-w-0 pr-2 text-xs sm:text-[13px] text-slate-800 font-medium truncate">
+                  <span>{item.meaning}</span>
+                  {item.hanViet && (
+                    <span className="ml-1.5 text-[11px] text-slate-500 font-normal">
+                      ({item.hanViet})
+                    </span>
+                  )}
+                </div>
+
+                {/* 6. Thao tác (Audio + Bookmark + Expand Chevron — stopPropagation prevents unwanted card jumps) */}
+                <div className="flex items-center justify-center gap-0.5">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      speakChinese(item.hanzi, speechRate);
+                    }}
+                    aria-label={`Phát âm ${item.hanzi}`}
+                    className="p-1 rounded-md text-[#FF8F00] hover:bg-amber-50 cursor-pointer"
+                  >
+                    <Volume2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleBookmark(item);
+                    }}
+                    aria-label={isSaved ? `Bỏ lưu ${item.hanzi}` : `Lưu ${item.hanzi} vào sổ từ`}
+                    className={`p-1 rounded-md cursor-pointer ${
+                      isSaved
+                        ? 'text-[#2E7D32] bg-[#E8F5E9]'
+                        : 'text-slate-400 hover:text-[#2E7D32]'
+                    }`}
+                  >
+                    {isSaved ? (
+                      <BookmarkCheck className="w-3.5 h-3.5" />
+                    ) : (
+                      <Bookmark className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    aria-expanded={isActive}
+                    aria-label={isActive ? `Thu gọn thẻ ${item.hanzi}` : `Mở thẻ ${item.hanzi}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleToggleCard(idx);
+                    }}
+                    className="p-1 rounded-md text-slate-400 hover:text-[#2E7D32] cursor-pointer"
+                  >
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                        isActive ? 'rotate-180 text-[#2E7D32]' : ''
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
+
+              {/* B. Expandable Detail Body (Attached directly underneath this word's header) */}
+              <div
+                className="flex-1 min-h-0 overflow-hidden flex flex-col"
+                style={{ flexBasis: 0 }}
+              >
+                <AnimatePresence initial={false}>
+                  {isActive && (
+                    <motion.div
+                      key={`body-${item.stt}`}
+                      ref={(el) => {
+                        if (el) {
+                          bodyScrollRefsRef.current[idx] = el;
+                        } else {
+                          delete bodyScrollRefsRef.current[idx];
+                        }
+                      }}
+                      onScroll={handleBodyScroll}
+                      data-testid="vocab-deck-body"
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6, transition: { duration: 0.16, ease: 'easeOut' } }}
+                      transition={DECK_ACCORDION_SPRING}
+                      className="vocab-deck-body flex-1 min-h-0 overflow-y-auto overscroll-y-contain slide-scroll border-t px-3 pt-3 pb-5"
+                    >
+                      <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch min-h-full">
+                        {/* Left Column: Example Sentences + Optional Structure / Usage Note */}
+                        <div className="md:col-span-8 flex flex-col justify-between gap-2 rounded-lg border border-slate-200/80 bg-white/85 p-2.5">
+                          <div>
+                            <div className="flex items-center justify-between gap-2 mb-1.5">
+                              <span className="text-[11px] font-bold text-[#2E7D32] uppercase tracking-wide">
+                                Câu ví dụ minh họa
+                              </span>
+                            </div>
+
+                            <ol className="space-y-2">
+                              {item.examples.map((ex, exIdx) => (
+                                <li key={exIdx} className="flex items-start gap-2">
+                                  <span className="mt-0.5 shrink-0 min-w-[1.65em] h-[1.65em] px-1 rounded-full bg-[#559E2D] text-white text-[11px] font-bold flex items-center justify-center tabular-nums">
+                                    {exIdx + 1}
+                                  </span>
+                                  <div className="flex-1 min-w-0">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <InteractiveChineseText
+                                        text={ex.cn}
+                                        dict={dict}
+                                        vocabSet={vocabSet}
+                                        pinyinMode={pinyinMode}
+                                        highlight={ex.highlight ?? item.hanzi}
+                                        textSizeClass="text-sm sm:text-[15px]"
+                                        onWordClick={onWordClick}
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() => speakChinese(ex.cn, speechRate)}
+                                        aria-label={`Nghe câu ví dụ ${exIdx + 1}`}
+                                        className="p-0.5 rounded text-[#FF8F00] hover:bg-amber-50 cursor-pointer"
+                                      >
+                                        <Volume2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                    {showTranslation && (
+                                      <p className="text-xs text-slate-600 leading-snug mt-0.5">
+                                        {ex.vn}
+                                      </p>
+                                    )}
+                                  </div>
+                                </li>
+                              ))}
+                            </ol>
+                          </div>
+
+                          {/* Optional Structure / Usage Note (shown only if this word has one) */}
+                          {item.xiaoyuNote && (
+                            <div className="rounded-md bg-[#FFF8E1] border border-[#FFC107] px-3 py-2 text-xs">
+                              <p className="font-bold text-[#B45309] mb-0.5">
+                                {item.xiaoyuNote.title}
+                              </p>
+                              <p className="text-slate-700 leading-snug">
+                                {item.xiaoyuNote.content}
+                              </p>
+                              {item.xiaoyuNote.formula && (
+                                <p className="mt-1 font-cn font-semibold text-[#D32F2F]">
+                                  {item.xiaoyuNote.formula}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Right Column: Interactive 米字格 Stroke Order */}
+                        <div className="md:col-span-4 rounded-lg border border-slate-200/80 bg-white p-2.5 flex flex-col items-center justify-center">
+                          <p className="text-[11px] font-bold text-[#2E7D32] mb-1.5 tracking-wide">
+                            Luyện viết chữ Hán (米字格)
+                          </p>
+                          <HanziStrokeBox word={item.hanzi} size={116} />
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            </motion.article>
+          );
+        })}
+
+        {deckWindow.hiddenAfterCount > 0 && (
+          <button
+            type="button"
+            data-testid="vocab-hidden-after"
+            onClick={() => handleJumpCard(Math.min(items.length - 1, deckWindow.endIdx + 1))}
+            className="vocab-deck-edge-pill shrink-0 mt-1 flex items-center justify-between px-3 py-0.5 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <ChevronsDown className="w-3.5 h-3.5 text-[#2E7D32]" />
+              <span>Còn {deckWindow.hiddenAfterCount} từ kế tiếp trong bài</span>
+            </span>
+            <span className="text-[11px] font-bold text-[#2E7D32]">Cuộn tiếp ↓</span>
+          </button>
+        )}
+
+        {/* Bottom Elastic Spacer & Scroll Prompt (keeps stacked cards airy when all collapsed, shrinks to 0 when any card opens) */}
+        <motion.div
+          animate={{ flexGrow: activeIdx === -1 ? 1 : 0 }}
+          transition={DECK_ACCORDION_SPRING}
+          style={{ flexBasis: 0 }}
+          className="min-h-0 overflow-hidden flex flex-col justify-end"
+        >
+          {activeIdx === -1 && (
+            <div className="pt-2 pb-0.5 flex justify-center">
+              <button
+                type="button"
+                data-testid="vocab-deck-scroll-cue"
+                onClick={() => handleToggleCard(0)}
+                className="vocab-deck-cue inline-flex items-center gap-2 px-4 py-1.5 rounded-full border text-xs font-semibold cursor-pointer"
+              >
+                <ChevronsDown className="w-3.5 h-3.5 vocab-deck-cue-icon text-[#2E7D32]" />
+                <span>
+                  Cuộn xuống hoặc bấm vào thẻ để mở chi tiết ·{' '}
+                  <strong className="font-cn text-[#D32F2F]">{firstItem.hanzi}</strong>{' '}
+                  (<TonePinyin pinyin={firstItem.pinyin} colored={true} />)
+                </span>
+              </button>
             </div>
           )}
-        </div>
-
-        {/* Bottom Right: Interactive 米字格 Stroke Order */}
-        <div className="md:col-span-4 rounded-lg border border-slate-200 bg-white p-2.5 flex flex-col items-center justify-center">
-          <p className="text-[11px] font-bold text-[#2E7D32] mb-1.5 tracking-wide">
-            Luyện viết chữ Hán (米字格)
-          </p>
-          <HanziStrokeBox word={activeVocab.hanzi} size={118} />
-        </div>
+        </motion.div>
       </div>
     </div>
   );

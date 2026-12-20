@@ -28,6 +28,7 @@ import {
 import { speakChinese, stopSpeaking } from '../../utils/speech';
 import { InteractiveChineseText } from '../shared/InteractiveChineseText';
 import { TonePinyin } from '../shared/TonePinyin';
+import { MorphingTabIndicator } from '../shared/MorphingTabIndicator';
 
 interface ReadingCompModeProps {
   lesson: LessonData;
@@ -95,6 +96,7 @@ export function ReadingCompMode({
   const [isPlayingFull, setIsPlayingFull] = useState(false);
   const [playingLineIdx, setPlayingLineIdx] = useState<number>(-1);
   const playSessionRef = useRef(0);
+  const speedGroupRef = useRef<HTMLDivElement | null>(null);
 
   const totalTexts = lesson.texts.length;
   const safeTextIdx = totalTexts > 0 ? textIdx % totalTexts : 0;
@@ -527,28 +529,35 @@ export function ReadingCompMode({
                 : `${passage.lines.length} câu`}
             </span>
           </div>
-          <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+          <div className="liquid-progress-track w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
             <div
-              className="h-full bg-[#FF8F00] transition-all duration-300"
+              className="h-full bg-[#FF8F00] ios-progress-fill rounded-full"
               style={{ width: `${audioProgressPct}%` }}
             />
           </div>
         </div>
 
-        {/* Speed Selector: 0.75x / 1x / 1.25x */}
+        {/* Speed Selector: 0.75x / 1x / 1.25x — Morphing Segmented Control */}
         <div
+          ref={speedGroupRef}
           role="group"
           aria-label="Tốc độ đọc bài khóa"
-          className="inline-flex items-center rounded-xl bg-slate-100 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 p-0.5 shrink-0"
+          className="relative inline-flex items-center rounded-xl bg-slate-100 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 p-1 shrink-0"
         >
+          <MorphingTabIndicator
+            containerRef={speedGroupRef}
+            activeKey={localRate}
+            className="bg-[#FF8F00]"
+          />
           {([0.75, 1, 1.25] as const).map((rate) => (
             <button
               key={rate}
               type="button"
+              data-tab-active={localRate === rate ? 'true' : 'false'}
               onClick={() => setLocalRate(rate)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold tabular-nums transition-colors cursor-pointer ${
+              className={`ios-no-press relative z-10 px-2.5 py-1 rounded-lg text-[11px] font-extrabold tabular-nums transition-colors duration-200 cursor-pointer ${
                 localRate === rate
-                  ? 'bg-[#FF8F00] text-white'
+                  ? 'text-white'
                   : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >

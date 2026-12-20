@@ -32,17 +32,21 @@ export function CoverSlide({
 
   if (isMobileMode) {
     return (
-      <div className="relative w-full h-full flex flex-col items-center justify-center px-5 pt-12 pb-5 overflow-y-auto slide-scroll bg-gradient-to-b from-white via-[#F9FCF7] to-[#EFF7EB] text-center">
-        <span className="font-kaiti text-2xl font-extrabold text-[#00796B] tracking-[0.2em]">
+      <div
+        data-testid="cover-slide-root"
+        className="relative w-full h-full flex flex-col px-5 pt-9 pb-5 overflow-y-auto slide-scroll bg-gradient-to-b from-white via-[#F9FCF7] to-[#EFF7EB] dark:bg-none dark:bg-[#181f26] text-center"
+      >
+        <div className="my-auto w-full flex flex-col items-center">
+        <span className="font-kaiti text-2xl font-extrabold text-[#00796B] dark:text-[#5eead4] tracking-[0.2em]">
           {lesson.lessonNumberCn}
         </span>
 
-        <p className="mt-1 text-xs font-semibold text-[#559E2D] tracking-wide">
+        <p className="mt-1 text-xs font-semibold text-[#559E2D] dark:text-[#86efac] tracking-wide">
           Giáo trình New HSK 3 (HSK 3.0) · 新HSK教程3
         </p>
 
         <div className="mt-3 flex flex-col items-center gap-2">
-          <h1 className="font-cn text-3xl font-extrabold text-slate-900 leading-snug tracking-tight">
+          <h1 className="font-cn text-3xl font-extrabold text-slate-900 dark:text-slate-50 leading-snug tracking-tight">
             <InteractiveChineseText
               text={lesson.titleCn}
               dict={dict}
@@ -64,15 +68,15 @@ export function CoverSlide({
           </button>
         </div>
 
-        <p className="mt-3 text-base font-semibold text-[#00897B] leading-snug">
+        <p className="mt-3 text-base font-semibold text-[#00897B] dark:text-[#5eead4] leading-snug">
           {lesson.titlePinyin}
         </p>
 
-        <p className="mt-1.5 text-base font-extrabold text-slate-900 leading-snug">
+        <p className="mt-1.5 text-base font-extrabold text-slate-900 dark:text-slate-100 leading-snug">
           {lesson.titleVn}
         </p>
 
-        <div className="mt-3 pt-2.5 border-t border-slate-200/80 flex items-center justify-center gap-2.5 text-xs font-medium text-slate-600">
+        <div className="mt-3 pt-2.5 border-t border-slate-200/80 dark:border-slate-700/80 flex items-center justify-center gap-2.5 text-xs font-medium text-slate-600 dark:text-slate-300">
           <span>{lesson.vocabulary.length} từ mới</span>
           <span aria-hidden="true">·</span>
           <span>{lesson.grammar.length} ngữ pháp</span>
@@ -83,7 +87,7 @@ export function CoverSlide({
         {/* Illustration or Core Vocab Preview */}
         <div className="mt-4 w-full">
           {hasCustomImage ? (
-            <div className="w-full aspect-[16/10] rounded-xl overflow-hidden border-2 border-[#8CC63F]/60 shadow-sm bg-[#F1F8E9]">
+            <div className="w-full aspect-[16/10] rounded-xl overflow-hidden border-2 border-[#8CC63F]/60 dark:border-[#86efac]/35 shadow-sm bg-[#F1F8E9] dark:bg-[#1a2d23]">
               <img
                 src={coverImg}
                 alt={`Minh họa chủ đề ${lesson.titleVn}`}
@@ -92,12 +96,12 @@ export function CoverSlide({
               />
             </div>
           ) : (
-            <div className="w-full rounded-xl border border-[#8CC63F]/70 bg-white/95 p-3 shadow-xs text-left">
-              <div className="flex items-center justify-between pb-1.5 mb-2 border-b border-[#8CC63F]/30">
-                <span className="font-kaiti text-sm font-extrabold text-[#2E7D32]">
+            <div className="w-full rounded-xl border border-[#8CC63F]/70 dark:border-[#86efac]/30 bg-white/95 dark:bg-[#1e293b]/95 p-3 shadow-xs text-left">
+              <div className="flex items-center justify-between pb-1.5 mb-2 border-b border-[#8CC63F]/30 dark:border-slate-700/80">
+                <span className="font-kaiti text-sm font-extrabold text-[#2E7D32] dark:text-[#86efac]">
                   {lesson.lessonNumberCn} · 核心词汇
                 </span>
-                <span className="text-[11px] font-bold text-[#B45309]">
+                <span className="text-[11px] font-bold text-[#B45309] dark:text-[#fcd34d]">
                   Từ vựng trọng tâm
                 </span>
               </div>
@@ -105,15 +109,15 @@ export function CoverSlide({
                 {featuredWords.map((v) => (
                   <div
                     key={v.stt}
-                    className="rounded-lg bg-[#FAFDF9] border border-[#8CC63F]/40 px-2.5 py-1.5"
+                    className="rounded-lg bg-[#FAFDF9] dark:bg-[#1a2d23] border border-[#8CC63F]/40 dark:border-[#86efac]/20 px-2.5 py-1.5"
                   >
-                    <div className="font-cn text-base font-extrabold text-[#D32F2F] leading-tight">
+                    <div className="font-cn text-base font-extrabold text-[#D32F2F] dark:text-[#f87171] leading-tight">
                       {v.hanzi}
                     </div>
-                    <div className="text-[11px] font-semibold text-[#00897B] truncate">
+                    <div className="text-[11px] font-semibold text-[#00897B] dark:text-[#5eead4] truncate">
                       {v.pinyin}
                     </div>
-                    <div className="text-[11px] text-slate-600 truncate">
+                    <div className="text-[11px] text-slate-600 dark:text-slate-300 truncate">
                       {v.meaning}
                     </div>
                   </div>
@@ -122,12 +126,13 @@ export function CoverSlide({
             </div>
           )}
         </div>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="relative w-full h-full flex items-center px-6 sm:px-10 py-6 bg-gradient-to-br from-white via-[#F9FCF7] to-[#EFF7EB]">
+    <div className="relative w-full h-full flex items-center px-6 sm:px-10 py-6 overflow-y-auto slide-scroll bg-gradient-to-br from-white via-[#F9FCF7] to-[#EFF7EB]">
       {/* Left vertical teal lesson number (第一课) */}
       <div className="flex flex-col items-center justify-center pr-5 sm:pr-8 border-r-2 border-[#00897B]/25 self-stretch my-8">
         <span className="writing-vertical font-kaiti text-3xl sm:text-5xl font-bold tracking-[0.22em] text-[#00796B] select-none">

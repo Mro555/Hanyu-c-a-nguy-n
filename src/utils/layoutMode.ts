@@ -1,6 +1,7 @@
 import {
   PinyinDisplayMode,
   ReadingSettings,
+  SlideFontSize,
   SlideViewMode,
   ThemeMode,
 } from '../types/lesson';
@@ -8,7 +9,15 @@ import {
 export const STORAGE_VIEW_MODE_KEY = 'hsk3_slide_view_mode_v1';
 export const STORAGE_THEME_KEY = 'hsk3_theme_mode_v1';
 export const STORAGE_READING_SETTINGS_KEY = 'hsk3_reading_settings_v1';
+export const STORAGE_SLIDE_FONT_SIZE_KEY = 'slideFontSize';
+export const STORAGE_PRISM_CURSOR_KEY = 'prismCursorEnabled';
 export const MOBILE_AUTO_BREAKPOINT = 768;
+
+export const SLIDE_FONT_SCALE_MAP: Record<SlideFontSize, number> = {
+  small: 1.15,
+  medium: 1.4,
+  large: 1.65,
+};
 
 export const DEFAULT_READING_SETTINGS: ReadingSettings = {
   pinyinMode: 'all',
@@ -40,6 +49,25 @@ export function resolveInitialViewMode(
  */
 export function resolveInitialTheme(saved: string | null): ThemeMode {
   return saved === 'dark' ? 'dark' : 'light';
+}
+
+/**
+ * Resolve initial slide font size from localStorage ('slideFontSize'),
+ * defaulting to 'medium' (Vừa · 1.40x) so slide content fills whitespace comfortably.
+ */
+export function resolveInitialSlideFontSize(saved: string | null): SlideFontSize {
+  if (saved === 'small' || saved === 'medium' || saved === 'large') {
+    return saved;
+  }
+  return 'medium';
+}
+
+/**
+ * Resolve initial Liquid Glass Prism Cursor toggle from localStorage (defaults to true).
+ */
+export function resolveInitialPrismCursor(saved: string | null): boolean {
+  if (saved === 'false') return false;
+  return true;
 }
 
 /**

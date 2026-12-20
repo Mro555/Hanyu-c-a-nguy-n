@@ -4,6 +4,8 @@ export type SlideViewMode = 'desktop' | 'mobile';
 
 export type ThemeMode = 'light' | 'dark';
 
+export type SlideFontSize = 'small' | 'medium' | 'large';
+
 export type SlideSectionKey =
   | 'cover'
   | 'warmup'

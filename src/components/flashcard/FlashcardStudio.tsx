@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   ArrowLeft,
   BookOpen,
@@ -22,6 +23,11 @@ import {
   FlashcardScope,
   FlashcardStudyMode,
 } from '../../utils/flashcardEngine';
+import {
+  computeStaggerDelayMs,
+  scheduleWaterDropAction,
+  SPRING_PRESETS,
+} from '../../utils/liquidPhysics';
 import { stopSpeaking } from '../../utils/speech';
 import { CentralFlashcard } from './CentralFlashcard';
 import { CombinedMode } from './CombinedMode';
@@ -36,6 +42,7 @@ import {
   TestGameSubMode,
 } from './TestGameMode';
 import { DictationMode } from './DictationMode';
+import { MorphingTabIndicator } from '../shared/MorphingTabIndicator';
 
 interface FlashcardStudioProps {
   currentLesson: LessonData;
@@ -147,11 +154,13 @@ export function FlashcardStudio({
 }: FlashcardStudioProps) {
   const [scope, setScope] = useState<FlashcardScope>('current');
   const [activeMode, setActiveMode] = useState<FlashcardStudyMode>('flashcard');
+  const [hubPopped, setHubPopped] = useState(false);
   const [testGameModalOpen, setTestGameModalOpen] = useState(false);
   const [pendingTestGameMode, setPendingTestGameMode] =
     useState<TestGameSubMode>('test');
   const [activeTestGameMode, setActiveTestGameMode] =
     useState<TestGameSubMode>('test');
+  const scopeTabRef = useRef<HTMLDivElement | null>(null);
 
   const effectiveBookmarks = scope === 'bookmarks' ? bookmarks : undefined;
 
@@ -173,12 +182,14 @@ export function FlashcardStudio({
 
   const handleSelectMode = (modeId: Exclude<FlashcardStudyMode, 'flashcard'>) => {
     stopSpeaking();
-    if (modeId === 'test_game') {
-      setPendingTestGameMode(activeTestGameMode);
-      setTestGameModalOpen(true);
-      return;
-    }
-    setActiveMode((prev) => (prev === modeId ? 'flashcard' : modeId));
+    scheduleWaterDropAction(() => {
+      if (modeId === 'test_game') {
+        setPendingTestGameMode(activeTestGameMode);
+        setTestGameModalOpen(true);
+        return;
+      }
+      setActiveMode((prev) => (prev === modeId ? 'flashcard' : modeId));
+    });
   };
 
   const handleConfirmTestGame = () => {
@@ -191,6 +202,7 @@ export function FlashcardStudio({
 
   const handleExitToHub = () => {
     stopSpeaking();
+    setHubPopped(true);
     setActiveMode('flashcard');
   };
 
@@ -201,18 +213,23 @@ export function FlashcardStudio({
         isMobileMode ? 'max-w-[440px] mx-auto px-3 py-2.5' : 'px-4 sm:px-6 py-3 sm:py-3.5'
       }`}
     >
-      <div className="max-w-5xl mx-auto space-y-3.5 pb-6">
+      <div
+        data-depth-receded={testGameModalOpen ? 'true' : 'false'}
+        className={`liquid-depth-stage max-w-5xl mx-auto space-y-3.5 pb-6 ${
+          testGameModalOpen ? 'liquid-depth-recede' : ''
+        }`}
+      >
         {!isFocusedSubView && (
-          <>
+          <div className={hubPopped ? 'space-y-3.5 liquid-layer-pop' : 'space-y-3.5'}>
             {/* Top Row: Back to Slide + Active Mode Switcher */}
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <button
                 type="button"
                 onClick={() => {
                   stopSpeaking();
-                  onBackToSlides();
+                  scheduleWaterDropAction(onBackToSlides);
                 }}
-                className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#559E2D] hover:text-[#2E7D32] dark:hover:text-emerald-300 transition-colors cursor-pointer"
+                className="oppo-water-btn min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#559E2D] hover:text-[#2E7D32] dark:hover:text-emerald-300 transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4 shrink-0" />
                 <span>Quay lại Slide</span>
@@ -239,12 +256,18 @@ export function FlashcardStudio({
                 </p>
               </div>
 
-              {/* Scope Segmented Control */}
+              {/* Scope Morphing Segmented Control */}
               <div
+                ref={scopeTabRef}
                 role="tablist"
                 aria-label="Phạm vi từ vựng ôn tập"
-                className="inline-flex rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-1 self-start sm:self-auto shrink-0 flex-wrap gap-0.5"
+                className="relative inline-flex rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-1 self-start sm:self-auto shrink-0 overflow-x-auto no-scrollbar max-w-full gap-0.5"
               >
+                <MorphingTabIndicator
+                  containerRef={scopeTabRef}
+                  activeKey={scope}
+                  className="bg-[#559E2D]"
+                />
                 {(
                   [
                     { id: 'current', label: `Bài hiện tại (${currentLesson.vocabulary.length})` },
@@ -257,10 +280,11 @@ export function FlashcardStudio({
                     type="button"
                     role="tab"
                     aria-selected={scope === opt.id}
+                    data-tab-active={scope === opt.id ? 'true' : 'false'}
                     onClick={() => setScope(opt.id)}
-                    className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                    className={`ios-no-press relative z-10 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors duration-200 cursor-pointer ${
                       scope === opt.id
-                        ? 'bg-[#559E2D] text-white'
+                        ? 'text-white'
                         : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
@@ -270,21 +294,36 @@ export function FlashcardStudio({
               </div>
             </div>
 
-            {/* OpenQuiz-Style 8 Study Mode Grid (3 cols desktop / 2 cols mobile) */}
+            {/* OpenQuiz-Style 8 Study Mode Grid (OPPO Translucent Water-Drop Cards + Staggered Spring) */}
             <div
               aria-label="8 chế độ học tập Flashcard"
               className={`grid gap-2.5 ${
                 isMobileMode ? 'grid-cols-2' : 'grid-cols-2 md:grid-cols-3'
               }`}
             >
-              {STUDY_MODES.map((mode) => {
+              {STUDY_MODES.map((mode, idx) => {
                 const Icon = mode.icon;
+                const delaySec =
+                  computeStaggerDelayMs(idx, 28, 220, STUDY_MODES.length) / 1000;
                 return (
-                  <button
+                  <motion.button
                     key={mode.id}
                     type="button"
+                    initial={{ opacity: 0, y: 14, scale: 0.96 }}
+                    animate={{
+                      opacity: 1,
+                      y: 0,
+                      scale: 1,
+                      transition: {
+                        type: 'spring',
+                        stiffness: SPRING_PRESETS.slideLight.stiffness,
+                        damping: SPRING_PRESETS.slideLight.damping,
+                        mass: SPRING_PRESETS.slideLight.mass,
+                        delay: delaySec,
+                      },
+                    }}
                     onClick={() => handleSelectMode(mode.id)}
-                    className="relative group text-left rounded-xl border px-3.5 py-3 transition-all flex items-center gap-3 cursor-pointer bg-white dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 hover:border-[#8CC63F] dark:hover:border-emerald-500/70 hover:shadow-xs"
+                    className="oppo-water-card ios-card-press relative group text-left rounded-xl border px-3.5 py-3 flex items-center gap-3 cursor-pointer hover:border-[#8CC63F] dark:hover:border-emerald-500/70"
                   >
                     {mode.recommended && (
                       <span className="absolute top-1.5 right-2 text-[10px] font-extrabold text-[#2E7D32] dark:text-emerald-300 bg-[#E8F5E9] dark:bg-emerald-900/70 px-1.5 py-0.5 rounded-md">
@@ -304,15 +343,24 @@ export function FlashcardStudio({
                         {mode.subLabel}
                       </p>
                     </div>
-                  </button>
+                  </motion.button>
                 );
               })}
             </div>
-          </>
+          </div>
         )}
 
-        {/* Active Learning Stage: Default Central Flashcard OR Selected Study Mode */}
-        <div className="pt-1">
+        {/* Active Learning Stage: Default Central Flashcard OR Elevated Sub-Mode Layer */}
+        <div
+          key={activeMode}
+          className={`pt-1 ${
+            isFocusedSubView
+              ? 'liquid-layer-push rounded-2xl'
+              : hubPopped
+                ? 'liquid-layer-pop'
+                : ''
+          }`}
+        >
           {activeMode === 'flashcard' && (
             <CentralFlashcard
               deck={deck}

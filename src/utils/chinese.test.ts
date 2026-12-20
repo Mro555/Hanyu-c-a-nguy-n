@@ -51,8 +51,11 @@ import {
   detectSwipeDirection,
   MOBILE_AUTO_BREAKPOINT,
   parsePersistedReadingSettings,
+  resolveInitialSlideFontSize,
   resolveInitialTheme,
   resolveInitialViewMode,
+  SLIDE_FONT_SCALE_MAP,
+  STORAGE_SLIDE_FONT_SIZE_KEY,
 } from './layoutMode';
 import { BASE_DICTIONARY } from '../data/dictionary';
 import { LESSON_1 } from '../data/lessonsData';
@@ -162,6 +165,7 @@ test('buildLessonSlides generates complete Lesson 1 slide deck covering all 27 v
   assert.equal(slides[slides.length - 1].type, 'ending');
 
   const vocabSlides = slides.filter((s) => s.type === 'vocab');
+  assert.equal(vocabSlides.length, 1);
   const totalVocab = vocabSlides.reduce((sum, s) => sum + (s.vocabItems?.length ?? 0), 0);
   assert.equal(totalVocab, 27);
 
@@ -178,9 +182,22 @@ test('buildLessonSlides generates complete Lesson 1 slide deck covering all 27 v
   assert.equal(indices.cover, 0);
   assert.equal(indices.warmup, 1);
   assert.ok(indices.vocab > indices.warmup);
+  assert.equal(slides[indices.vocab].type, 'vocab');
+  assert.equal(slides[indices.vocab].vocabItems?.length, 27);
   assert.ok(indices.grammar > indices.vocab);
   assert.ok(indices.text > indices.grammar);
   assert.ok(indices.practice > indices.text);
+
+  // Every single one of all 18 lessons must consolidate 100% of its vocab into strictly 1 vocab slide
+  for (let id = 1; id <= 18; id++) {
+    const lesson = INITIAL_LESSONS[id];
+    const deck = buildLessonSlides(lesson);
+    const vSlides = deck.filter((s) => s.type === 'vocab');
+    assert.equal(vSlides.length, 1, `Lesson ${id} must have strictly 1 consolidated vocab slide`);
+    assert.equal(vSlides[0].vocabItems?.length, lesson.vocabulary.length);
+    const secIdx = getSectionStartIndices(deck);
+    assert.equal(deck[secIdx.vocab].type, 'vocab', `Lesson ${id} header quick-jump must land directly on vocab slide`);
+  }
 });
 
 test('Lesson 2 and Lesson 3 are registered and build complete slide decks including Study Summary', () => {
@@ -579,6 +596,21 @@ test('resolveInitialTheme defaults to light and honors saved dark mode', () => {
   assert.equal(resolveInitialTheme('light'), 'light');
   assert.equal(resolveInitialTheme(null), 'light');
   assert.equal(resolveInitialTheme('unknown'), 'light');
+});
+
+test('resolveInitialSlideFontSize defaults to medium (1.40x), honors saved values, and maps exact scale ratios', () => {
+  assert.equal(STORAGE_SLIDE_FONT_SIZE_KEY, 'slideFontSize');
+  assert.equal(resolveInitialSlideFontSize(null), 'medium');
+  assert.equal(resolveInitialSlideFontSize(''), 'medium');
+  assert.equal(resolveInitialSlideFontSize('invalid'), 'medium');
+  assert.equal(resolveInitialSlideFontSize('small'), 'small');
+  assert.equal(resolveInitialSlideFontSize('medium'), 'medium');
+  assert.equal(resolveInitialSlideFontSize('large'), 'large');
+  assert.deepEqual(SLIDE_FONT_SCALE_MAP, {
+    small: 1.15,
+    medium: 1.4,
+    large: 1.65,
+  });
 });
 
 test('parsePersistedReadingSettings safely restores valid settings and falls back on malformed JSON', () => {
