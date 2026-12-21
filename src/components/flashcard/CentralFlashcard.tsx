@@ -36,6 +36,10 @@ interface CentralFlashcardProps {
   speechRate: number;
   vocabNotes: Record<string, string>;
   onSaveNote: (hanzi: string, note: string) => void;
+  onWordStudied?: (card: FlashcardItem) => void;
+  onWordWrong?: (card: FlashcardItem) => void;
+  onWordCorrect?: (card: FlashcardItem) => void;
+  onWordMastered?: (card: FlashcardItem) => void;
   isMobileMode?: boolean;
 }
 
@@ -44,6 +48,10 @@ export function CentralFlashcard({
   speechRate,
   vocabNotes,
   onSaveNote,
+  onWordStudied,
+  onWordWrong,
+  onWordCorrect,
+  onWordMastered,
   isMobileMode = false,
 }: CentralFlashcardProps) {
   const [shuffledIndices, setShuffledIndices] = useState<number[] | null>(null);
@@ -128,7 +136,10 @@ export function CentralFlashcard({
 
       if (e.code === 'Space') {
         e.preventDefault();
-        setFlipped((f) => !f);
+        setFlipped((f) => {
+          if (!f && activeCard) onWordStudied?.(activeCard);
+          return !f;
+        });
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         if (orderedDeck.length > 0) {
@@ -189,6 +200,12 @@ export function CentralFlashcard({
 
   const handleMarkStatus = (status: 'known' | 'review') => {
     setCardStatus((prev) => ({ ...prev, [activeCard.hanzi]: status }));
+    onWordStudied?.(activeCard);
+    if (status === 'review') {
+      onWordWrong?.(activeCard);
+    } else {
+      onWordCorrect?.(activeCard);
+    }
     if (orderedDeck.length > 1) {
       setTimeout(() => {
         setFlipped(false);
@@ -454,7 +471,21 @@ export function CentralFlashcard({
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap justify-end">
+            {activeCard.lessonId && (
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+                {activeCard.curriculum === 'hsk4'
+                  ? 'HSK 4'
+                  : activeCard.curriculum === 'hsk3'
+                    ? 'HSK 3'
+                    : ''}
+                {activeCard.curriculum ? ' · ' : ''}
+                Bài {activeCard.lessonId}
+                {activeCard.wrongCount && activeCard.wrongCount > 0
+                  ? ` · Sai ${activeCard.wrongCount} lần`
+                  : ''}
+              </span>
+            )}
             {currentMark && (
               <span
                 className={`text-[11px] font-bold ${
@@ -567,11 +598,19 @@ export function CentralFlashcard({
             role="button"
             tabIndex={0}
             aria-label={flipped ? 'Lật lại mặt trước thẻ' : 'Lật xem mặt sau thẻ'}
-            onClick={() => setFlipped((f) => !f)}
+            onClick={() => {
+              setFlipped((f) => {
+                if (!f) onWordStudied?.(activeCard);
+                return !f;
+              });
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
-                setFlipped((f) => !f);
+                setFlipped((f) => {
+                  if (!f) onWordStudied?.(activeCard);
+                  return !f;
+                });
               }
             }}
             className="perspective-1000 w-full min-h-[250px] sm:min-h-[270px] cursor-pointer select-none focus:outline-none"
@@ -679,6 +718,7 @@ export function CentralFlashcard({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
+                onWordStudied?.(activeCard);
                 speakChinese(activeCard.hanzi, speechRate);
               }}
               aria-label={`Phát âm ${activeCard.hanzi}`}
@@ -719,9 +759,10 @@ export function CentralFlashcard({
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
+            data-testid="flashcard-mark-review"
             onClick={() => handleMarkStatus('review')}
             className={`min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
               currentMark === 'review'
@@ -730,11 +771,31 @@ export function CentralFlashcard({
             }`}
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Cần ôn lại</span>
+            <span>Chưa nhớ / Cần ôn</span>
           </button>
+
+          {activeCard.wrongCount && activeCard.wrongCount > 0 && onWordMastered && (
+            <button
+              type="button"
+              data-testid="flashcard-mark-mastered"
+              onClick={() => {
+                onWordStudied?.(activeCard);
+                onWordMastered(activeCard);
+                if (orderedDeck.length > 1) {
+                  setFlipped(false);
+                  setCurrentIndex((prev) => prev % Math.max(1, orderedDeck.length - 1));
+                }
+              }}
+              className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/50 text-[#2E7D32] dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer"
+            >
+              <Check className="w-3.5 h-3.5" />
+              <span>Đã thuộc chắc</span>
+            </button>
+          )}
 
           <button
             type="button"
+            data-testid="flashcard-mark-known"
             onClick={() => handleMarkStatus('known')}
             className={`min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
               currentMark === 'known'

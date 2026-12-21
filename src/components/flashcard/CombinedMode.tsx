@@ -36,6 +36,9 @@ interface CombinedModeProps {
   lesson: LessonData;
   dict: Record<string, DictionaryEntry>;
   speechRate: number;
+  onWordStudied?: (card: FlashcardItem) => void;
+  onWordWrong?: (card: FlashcardItem) => void;
+  onWordCorrect?: (card: FlashcardItem) => void;
   onExit: () => void;
 }
 
@@ -80,6 +83,9 @@ export function CombinedMode({
   lesson,
   dict,
   speechRate,
+  onWordStudied,
+  onWordWrong,
+  onWordCorrect,
   onExit,
 }: CombinedModeProps) {
   const [sessionSeed, setSessionSeed] = useState(0);
@@ -338,6 +344,16 @@ export function CombinedMode({
 
   const handleNext = () => {
     if (!stepFeedback) return;
+    if (current.stage === 'learn' || current.stage === 'dictation') {
+      onWordStudied?.(current.card);
+      if (stepFeedback.ok) {
+        onWordCorrect?.(current.card);
+      } else {
+        onWordWrong?.(current.card);
+      }
+    } else if (current.stage === 'speaking') {
+      onWordStudied?.(current.speakingItem.targetCard);
+    }
     const nextRecords: StepRecord[] = [
       ...records,
       { stepId: current.id, stage: current.stage, correct: stepFeedback.ok },

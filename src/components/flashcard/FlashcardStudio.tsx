@@ -9,6 +9,7 @@ import {
   Headphones,
   MessageSquare,
   Mic,
+  Shuffle,
   Sparkles,
 } from 'lucide-react';
 import {
@@ -22,6 +23,7 @@ import {
   FlashcardItem,
   FlashcardScope,
   FlashcardStudyMode,
+  shuffleArray,
 } from '../../utils/flashcardEngine';
 import {
   computeStaggerDelayMs,
@@ -56,8 +58,17 @@ interface FlashcardStudioProps {
   speechRate: number;
   vocabNotes: Record<string, string>;
   isMobileMode?: boolean;
+  customDeck?: FlashcardItem[];
+  customDeckTitle?: string;
+  customDeckSubtitle?: string;
+  customDeckKind?: 'multi' | 'wrong';
+  backButtonLabel?: string;
   onToggleBookmark: (card: FlashcardItem) => void;
   onSaveNote: (hanzi: string, note: string) => void;
+  onWordStudied?: (card: FlashcardItem) => void;
+  onWordWrong?: (card: FlashcardItem) => void;
+  onWordCorrect?: (card: FlashcardItem) => void;
+  onWordMastered?: (card: FlashcardItem) => void;
   onWordClick: (
     word: string,
     entry: DictionaryEntry,
@@ -147,8 +158,17 @@ export function FlashcardStudio({
   speechRate,
   vocabNotes,
   isMobileMode = false,
+  customDeck,
+  customDeckTitle,
+  customDeckSubtitle,
+  customDeckKind,
+  backButtonLabel = 'Quay lại Slide',
   onToggleBookmark,
   onSaveNote,
+  onWordStudied,
+  onWordWrong,
+  onWordCorrect,
+  onWordMastered,
   onWordClick,
   onBackToSlides,
 }: FlashcardStudioProps) {
@@ -160,20 +180,59 @@ export function FlashcardStudio({
     useState<TestGameSubMode>('test');
   const [activeTestGameMode, setActiveTestGameMode] =
     useState<TestGameSubMode>('test');
+  const [customLessonFilter, setCustomLessonFilter] = useState<string>('all');
+  const [customShuffleSeed, setCustomShuffleSeed] = useState(0);
   const scopeTabRef = useRef<HTMLDivElement | null>(null);
 
+  const isCustomDeckMode = Boolean(customDeck);
   const effectiveBookmarks = scope === 'bookmarks' ? bookmarks : undefined;
 
-  const deck = useMemo(
-    () =>
-      buildFlashcardDeck(
-        scope,
-        currentLesson,
-        effectiveBookmarks ?? [],
-        lessonsMap
-      ),
-    [scope, currentLesson, effectiveBookmarks, lessonsMap]
-  );
+  const customLessonGroups = useMemo(() => {
+    if (!customDeck) return [];
+    const map = new Map<string, { key: string; label: string; count: number }>();
+    for (const card of customDeck) {
+      if (!card.lessonId) continue;
+      const curPrefix = card.curriculum ? `${card.curriculum.toUpperCase()} ` : '';
+      const key = `${card.curriculum ?? 'cur'}_${card.lessonId}`;
+      const existing = map.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(key, {
+          key,
+          label: `${curPrefix}Bài ${card.lessonId}`,
+          count: 1,
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [customDeck]);
+
+  const deck = useMemo(() => {
+    if (customDeck) {
+      const filtered =
+        customLessonFilter === 'all'
+          ? customDeck
+          : customDeck.filter(
+              (c) => `${c.curriculum ?? 'cur'}_${c.lessonId}` === customLessonFilter
+            );
+      return customShuffleSeed > 0 ? shuffleArray(filtered) : filtered;
+    }
+    return buildFlashcardDeck(
+      scope,
+      currentLesson,
+      effectiveBookmarks ?? [],
+      lessonsMap
+    );
+  }, [
+    customDeck,
+    customLessonFilter,
+    customShuffleSeed,
+    scope,
+    currentLesson,
+    effectiveBookmarks,
+    lessonsMap,
+  ]);
 
   const allVocabCount = useMemo(
     () => buildFlashcardDeck('all', currentLesson, [], lessonsMap).length,
@@ -221,10 +280,11 @@ export function FlashcardStudio({
       >
         {!isFocusedSubView && (
           <div className={hubPopped ? 'space-y-3.5 liquid-layer-pop' : 'space-y-3.5'}>
-            {/* Top Row: Back to Slide + Active Mode Switcher */}
+            {/* Top Row: Back to Slide / Home + Active Mode Switcher */}
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <button
                 type="button"
+                data-testid="flashcard-back-btn"
                 onClick={() => {
                   stopSpeaking();
                   scheduleWaterDropAction(onBackToSlides);
@@ -232,66 +292,129 @@ export function FlashcardStudio({
                 className="oppo-water-btn min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#559E2D] hover:text-[#2E7D32] dark:hover:text-emerald-300 transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4 shrink-0" />
-                <span>Quay lại Slide</span>
+                <span>{backButtonLabel}</span>
               </button>
+
+              {isCustomDeckMode && deck.length > 1 && (
+                <button
+                  type="button"
+                  data-testid="flashcard-custom-shuffle-btn"
+                  onClick={() => setCustomShuffleSeed((s) => s + 1)}
+                  className="oppo-water-btn min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#559E2D] hover:text-[#2E7D32] dark:hover:text-emerald-300 transition-colors cursor-pointer"
+                >
+                  <Shuffle className="w-3.5 h-3.5 shrink-0" />
+                  <span>Trộn ngẫu nhiên</span>
+                </button>
+              )}
             </div>
 
-            {/* Lesson Heading + Scope Selector */}
+            {/* Lesson Heading + Scope Selector (or Custom Multi-Lesson / Wrong-Words Header) */}
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
               <div className="min-w-0">
                 <h1
+                  data-testid="flashcard-studio-title"
                   className={`font-extrabold text-slate-900 dark:text-slate-50 leading-tight tracking-tight ${
                     isMobileMode ? 'text-xl' : 'text-2xl sm:text-3xl'
                   }`}
                 >
-                  Bài {currentLesson.id}:{' '}
-                  <span className="font-cn">{currentLesson.titleCn}</span>
+                  {isCustomDeckMode ? (
+                    customDeckTitle ?? 'Luyện Flashcard tùy chọn'
+                  ) : (
+                    <>
+                      Bài {currentLesson.id}:{' '}
+                      <span className="font-cn">{currentLesson.titleCn}</span>
+                    </>
+                  )}
                 </h1>
                 <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-                  {currentLesson.titleVn}
+                  {isCustomDeckMode
+                    ? customDeckSubtitle ?? 'Bộ từ vựng tùy chọn'
+                    : currentLesson.titleVn}
                   <span className="mx-1.5" aria-hidden="true">·</span>
-                  <span className="tabular-nums font-semibold text-[#2E7D32] dark:text-emerald-400">
+                  <span
+                    className={`tabular-nums font-semibold ${
+                      customDeckKind === 'wrong'
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : 'text-[#2E7D32] dark:text-emerald-400'
+                    }`}
+                  >
                     {deck.length} từ đang ôn
                   </span>
                 </p>
               </div>
 
-              {/* Scope Morphing Segmented Control */}
-              <div
-                ref={scopeTabRef}
-                role="tablist"
-                aria-label="Phạm vi từ vựng ôn tập"
-                className="relative inline-flex rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-1 self-start sm:self-auto shrink-0 overflow-x-auto no-scrollbar max-w-full gap-0.5"
-              >
-                <MorphingTabIndicator
-                  containerRef={scopeTabRef}
-                  activeKey={scope}
-                  className="bg-[#559E2D]"
-                />
-                {(
-                  [
-                    { id: 'current', label: `Bài hiện tại (${currentLesson.vocabulary.length})` },
-                    { id: 'bookmarks', label: `Sổ từ đã lưu (${bookmarks.length})` },
-                    { id: 'all', label: `Tất cả bài đã nạp (${allVocabCount})` },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={scope === opt.id}
-                    data-tab-active={scope === opt.id ? 'true' : 'false'}
-                    onClick={() => setScope(opt.id)}
-                    className={`ios-no-press relative z-10 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors duration-200 cursor-pointer ${
-                      scope === opt.id
-                        ? 'text-white'
-                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                    }`}
+              {isCustomDeckMode ? (
+                customLessonGroups.length > 1 && (
+                  <div
+                    role="tablist"
+                    aria-label="Lọc theo bài học"
+                    className="inline-flex items-center gap-1 flex-wrap max-w-full"
                   >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
+                    <button
+                      type="button"
+                      onClick={() => setCustomLessonFilter('all')}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer tabular-nums ${
+                        customLessonFilter === 'all'
+                          ? 'bg-[#559E2D] border-[#2E7D32] text-white'
+                          : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[#559E2D]'
+                      }`}
+                    >
+                      Tất cả ({customDeck?.length ?? 0})
+                    </button>
+                    {customLessonGroups.map((g) => (
+                      <button
+                        key={g.key}
+                        type="button"
+                        onClick={() => setCustomLessonFilter(g.key)}
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer tabular-nums ${
+                          customLessonFilter === g.key
+                            ? 'bg-[#559E2D] border-[#2E7D32] text-white'
+                            : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[#559E2D]'
+                        }`}
+                      >
+                        {g.label} ({g.count})
+                      </button>
+                    ))}
+                  </div>
+                )
+              ) : (
+                /* Scope Morphing Segmented Control */
+                <div
+                  ref={scopeTabRef}
+                  role="tablist"
+                  aria-label="Phạm vi từ vựng ôn tập"
+                  className="relative inline-flex rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-1 self-start sm:self-auto shrink-0 overflow-x-auto no-scrollbar max-w-full gap-0.5"
+                >
+                  <MorphingTabIndicator
+                    containerRef={scopeTabRef}
+                    activeKey={scope}
+                    className="bg-[#559E2D]"
+                  />
+                  {(
+                    [
+                      { id: 'current', label: `Bài hiện tại (${currentLesson.vocabulary.length})` },
+                      { id: 'bookmarks', label: `Sổ từ đã lưu (${bookmarks.length})` },
+                      { id: 'all', label: `Tất cả bài đã nạp (${allVocabCount})` },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={scope === opt.id}
+                      data-tab-active={scope === opt.id ? 'true' : 'false'}
+                      onClick={() => setScope(opt.id)}
+                      className={`ios-no-press relative z-10 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors duration-200 cursor-pointer ${
+                        scope === opt.id
+                          ? 'text-white'
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* OpenQuiz-Style 8 Study Mode Grid (OPPO Translucent Water-Drop Cards + Staggered Spring) */}
@@ -367,6 +490,10 @@ export function FlashcardStudio({
               speechRate={speechRate}
               vocabNotes={vocabNotes}
               onSaveNote={onSaveNote}
+              onWordStudied={onWordStudied}
+              onWordWrong={onWordWrong}
+              onWordCorrect={onWordCorrect}
+              onWordMastered={onWordMastered}
               isMobileMode={isMobileMode}
             />
           )}
@@ -377,6 +504,9 @@ export function FlashcardStudio({
               lesson={currentLesson}
               dict={dict}
               speechRate={speechRate}
+              onWordStudied={onWordStudied}
+              onWordWrong={onWordWrong}
+              onWordCorrect={onWordCorrect}
               onExit={handleExitToHub}
             />
           )}
@@ -446,6 +576,9 @@ export function FlashcardStudio({
               onSaveNote={onSaveNote}
               onWordClick={onWordClick}
               onToggleBookmark={onToggleBookmark}
+              onWordStudied={onWordStudied}
+              onWordWrong={onWordWrong}
+              onWordCorrect={onWordCorrect}
               onExit={handleExitToHub}
             />
           )}
@@ -461,6 +594,9 @@ export function FlashcardStudio({
                 setPendingTestGameMode(activeTestGameMode);
                 setTestGameModalOpen(true);
               }}
+              onWordStudied={onWordStudied}
+              onWordWrong={onWordWrong}
+              onWordCorrect={onWordCorrect}
               onExit={handleExitToHub}
             />
           )}
@@ -469,6 +605,9 @@ export function FlashcardStudio({
             <DictationMode
               deck={deck}
               lesson={currentLesson}
+              onWordStudied={onWordStudied}
+              onWordWrong={onWordWrong}
+              onWordCorrect={onWordCorrect}
               onExit={handleExitToHub}
             />
           )}

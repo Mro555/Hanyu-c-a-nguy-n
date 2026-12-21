@@ -42,6 +42,7 @@ interface VocabSlideProps {
   bookmarkedSet: Set<string>;
   isMobileMode?: boolean;
   onToggleBookmark: (vocab: VocabItem) => void;
+  onWordStudied?: (vocab: VocabItem) => void;
   onWordClick: (
     word: string,
     entry: DictionaryEntry,
@@ -63,6 +64,7 @@ export function VocabSlide({
   bookmarkedSet,
   isMobileMode = false,
   onToggleBookmark,
+  onWordStudied,
   onWordClick,
 }: VocabSlideProps) {
   // -1 = initial stacked overview (all cards neatly stacked); 0..N-1 = card i expanded
@@ -115,9 +117,15 @@ export function VocabSlide({
         lastInnerScrollAtMs: -1000,
         innerScrollLock: false,
       };
-      setActiveIdx((prev) => toggleDeckCard(prev, clickedIdx, items.length));
+      setActiveIdx((prev) => {
+        const nextIdx = toggleDeckCard(prev, clickedIdx, items.length);
+        if (nextIdx >= 0 && items[nextIdx]) {
+          onWordStudied?.(items[nextIdx]);
+        }
+        return nextIdx;
+      });
     },
-    [items.length]
+    [items, onWordStudied]
   );
 
   const handleWheel = useCallback(
@@ -388,6 +396,7 @@ export function VocabSlide({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
+                        onWordStudied?.(item);
                         speakChinese(item.hanzi, speechRate);
                       }}
                       aria-label={`Phát âm ${item.hanzi}`}
@@ -714,6 +723,7 @@ export function VocabSlide({
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
+                      onWordStudied?.(item);
                       speakChinese(item.hanzi, speechRate);
                     }}
                     aria-label={`Phát âm ${item.hanzi}`}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   BookOpenCheck,
@@ -10,6 +10,7 @@ import {
   EyeOff,
   Headphones,
   RotateCcw,
+  Volume2,
   X,
   XCircle,
 } from 'lucide-react';
@@ -31,8 +32,17 @@ import {
   HomeworkResponses,
 } from '../../data/homework';
 import { CURRICULUM_META } from '../../utils/curriculum';
+import {
+  AiListeningController,
+  AiListeningSpeed,
+  AiPlaybackState,
+  INITIAL_AI_PLAYBACK_STATE,
+  isAiSpeechAvailable,
+} from '../../utils/aiListeningPlayer';
 import { InteractiveChineseText } from '../shared/InteractiveChineseText';
+import { AiListeningPlayerBar } from './AiListeningPlayerBar';
 import { HomeworkAudioPlayer, SbtAudioStatus } from './HomeworkAudioPlayer';
+import { Hsk4WorkbookHomeworkView } from './Hsk4WorkbookHomeworkView';
 import SbtMockHomeworkView from './SbtMockHomeworkView';
 
 interface HomeworkSlideProps {
@@ -66,6 +76,18 @@ export function HomeworkSlide(props: HomeworkSlideProps) {
   if (homework.kind === 'sbt_mock') {
     return (
       <SbtMockHomeworkView
+        lesson={props.lesson}
+        homework={homework}
+        isMobileMode={Boolean(props.isMobileMode)}
+        savedProgress={props.savedProgress}
+        onSaveResult={props.onSaveProgress}
+      />
+    );
+  }
+
+  if (homework.kind === 'hsk4_workbook') {
+    return (
+      <Hsk4WorkbookHomeworkView
         lesson={props.lesson}
         homework={homework}
         isMobileMode={Boolean(props.isMobileMode)}
@@ -164,15 +186,58 @@ function GeneratedHomeworkSlideBody({
   const [submitted, setSubmitted] = useState(false);
   const [showScripts, setShowScripts] = useState(false);
   const [audioStatus, setAudioStatus] = useState<SbtAudioStatus>('loading');
+  const [aiSpeed, setAiSpeed] = useState<AiListeningSpeed>(1.0);
+  const [aiPlayback, setAiPlayback] = useState<AiPlaybackState>(
+    INITIAL_AI_PLAYBACK_STATE
+  );
+
+  const isAiMode = homework.audioMode === 'ai';
+  const aiControllerRef = useRef<AiListeningController | null>(null);
+  const aiSpeechSupported = useMemo(() => isAiSpeechAvailable(), []);
+
+  useEffect(() => {
+    if (!isAiMode) return;
+    const controller = new AiListeningController((next) => setAiPlayback(next));
+    aiControllerRef.current = controller;
+    return () => {
+      controller.destroy();
+      aiControllerRef.current = null;
+    };
+  }, [isAiMode]);
+
+  useEffect(() => {
+    aiControllerRef.current?.setRate(aiSpeed);
+  }, [aiSpeed]);
+
+  useEffect(() => {
+    if (activeTab !== 'listening') {
+      aiControllerRef.current?.stop();
+    }
+  }, [activeTab]);
 
   // Reset active session state whenever lesson changes
   useEffect(() => {
+    aiControllerRef.current?.stop();
     setResponses(createEmptyHomeworkResponses());
     setSelectedBlankId(homework.readingWriting.fillBlanks[0]?.id ?? null);
     setSubmitted(false);
     setShowScripts(false);
     setActiveTab('listening');
   }, [lesson.id, homework]);
+
+  const generatedAiQueue = useMemo(() => {
+    const tfItems = homework.listening.trueFalse.map((q) => ({
+      id: q.id,
+      audioScriptCn: q.audioScriptCn || q.statementCn,
+    }));
+    const mcqItems = homework.listening.mcq.map((q) => ({
+      id: q.id,
+      script: q.script,
+      questionAudio: q.questionAudio ?? q.questionCn,
+      audioScriptCn: q.audioScriptCn,
+    }));
+    return [...tfItems, ...mcqItems];
+  }, [homework.listening]);
 
   const progress = useMemo(
     () => countHomeworkProgress(homework, responses),
@@ -401,22 +466,45 @@ function GeneratedHomeworkSlideBody({
       >
         {activeTab === 'listening' ? (
           <>
-            {/* SBT HTML5 Audio Player */}
-            <HomeworkAudioPlayer
-              lessonId={lesson.id}
-              primaryUrl={homework.audioPrimaryUrl}
-              fallbackUrl={homework.audioFallbackUrl}
-              isMobileMode={isMobileMode}
-              onStatusChange={setAudioStatus}
-            />
+            {isAiMode ? (
+              <AiListeningPlayerBar
+                lessonId={lesson.id}
+                totalQuestions={generatedAiQueue.length}
+                playbackState={aiPlayback}
+                speed={aiSpeed}
+                showScripts={showScripts || submitted}
+                isSpeechSupported={aiSpeechSupported}
+                isMobileMode={isMobileMode}
+                onPlayAll={() => {
+                  aiControllerRef.current?.setRate(aiSpeed);
+                  aiControllerRef.current?.playAll(generatedAiQueue);
+                }}
+                onPause={() => aiControllerRef.current?.pause()}
+                onResume={() => aiControllerRef.current?.resume()}
+                onStop={() => aiControllerRef.current?.stop()}
+                onSpeedChange={setAiSpeed}
+                onToggleScripts={() => setShowScripts((prev) => !prev)}
+              />
+            ) : (
+              <>
+                {/* SBT HTML5 Audio Player (HSK 3 MP3 mode) */}
+                <HomeworkAudioPlayer
+                  lessonId={lesson.id}
+                  primaryUrl={homework.audioPrimaryUrl}
+                  fallbackUrl={homework.audioFallbackUrl}
+                  isMobileMode={isMobileMode}
+                  onStatusChange={setAudioStatus}
+                />
 
-            {audioStatus === 'unavailable' && !showScripts && (
-              <p
-                data-no-slide-scale="true"
-                className="text-xs text-slate-500 dark:text-slate-400"
-              >
-                Gợi ý: Bạn có thể bật <strong>Lời thoại tham khảo</strong> ở góc trên để luyện làm câu hỏi Nghe hiểu ngay khi chưa tải file audio SBT.
-              </p>
+                {audioStatus === 'unavailable' && !showScripts && (
+                  <p
+                    data-no-slide-scale="true"
+                    className="text-xs text-slate-500 dark:text-slate-400"
+                  >
+                    Gợi ý: Bạn có thể bật <strong>Lời thoại tham khảo</strong> ở góc trên để luyện làm câu hỏi Nghe hiểu ngay khi chưa tải file audio SBT.
+                  </p>
+                )}
+              </>
             )}
 
             {/* Part 1A: True / False */}
@@ -482,11 +570,33 @@ function GeneratedHomeworkSlideBody({
                           </div>
                         </div>
 
-                        {/* True / False Buttons */}
+                        {/* True / False Buttons (+ AI Speak button in AI mode) */}
                         <div
                           data-no-slide-scale="true"
                           className="flex items-center gap-1.5 shrink-0 self-end sm:self-start"
                         >
+                          {isAiMode && (
+                            <button
+                              type="button"
+                              disabled={!aiSpeechSupported}
+                              aria-label={`Nghe câu ${idx + 1}`}
+                              onClick={() => {
+                                const item = generatedAiQueue[idx];
+                                if (!item) return;
+                                aiControllerRef.current?.setRate(aiSpeed);
+                                aiControllerRef.current?.playSingleQuestion(idx, item);
+                              }}
+                              className={`inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 rounded-lg border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                                aiPlayback.status === 'playing' &&
+                                aiPlayback.activeQuestionId === q.id
+                                  ? 'bg-[#2E7D32] border-[#1B5E20] text-white'
+                                  : 'bg-[#F3FAF0] dark:bg-[#173024] border-[#8CC63F]/70 dark:border-[#4ADE80]/40 text-[#1B5E20] dark:text-[#86EFAC] hover:bg-[#559E2D] hover:text-white'
+                              }`}
+                            >
+                              <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                              <span>Nghe</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             aria-pressed={picked === true}
@@ -612,6 +722,30 @@ function GeneratedHomeworkSlideBody({
                             </p>
                           )}
                         </div>
+                        {isAiMode && (
+                          <button
+                            type="button"
+                            disabled={!aiSpeechSupported}
+                            data-no-slide-scale="true"
+                            aria-label={`Nghe câu ${homework.listening.trueFalse.length + idx + 1}`}
+                            onClick={() => {
+                              const qIdx = homework.listening.trueFalse.length + idx;
+                              const item = generatedAiQueue[qIdx];
+                              if (!item) return;
+                              aiControllerRef.current?.setRate(aiSpeed);
+                              aiControllerRef.current?.playSingleQuestion(qIdx, item);
+                            }}
+                            className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                              aiPlayback.status === 'playing' &&
+                              aiPlayback.activeQuestionId === q.id
+                                ? 'bg-[#2E7D32] border-[#1B5E20] text-white'
+                                : 'bg-[#F3FAF0] dark:bg-[#173024] border-[#8CC63F]/70 dark:border-[#4ADE80]/40 text-[#1B5E20] dark:text-[#86EFAC] hover:bg-[#559E2D] hover:text-white'
+                            }`}
+                          >
+                            <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                            <span>Nghe câu này</span>
+                          </button>
+                        )}
                       </div>
 
                       <div

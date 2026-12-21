@@ -39,6 +39,9 @@ interface TestGameModeProps {
   initialSubMode: TestGameSubMode;
   onChangeSubMode: (mode: TestGameSubMode) => void;
   onOpenSelectorModal: () => void;
+  onWordStudied?: (card: FlashcardItem) => void;
+  onWordWrong?: (card: FlashcardItem) => void;
+  onWordCorrect?: (card: FlashcardItem) => void;
   onExit: () => void;
 }
 
@@ -267,6 +270,9 @@ export function TestGameMode({
   speechRate,
   initialSubMode,
   onOpenSelectorModal,
+  onWordStudied,
+  onWordWrong,
+  onWordCorrect,
   onExit,
 }: TestGameModeProps) {
   const subMode = initialSubMode;
@@ -372,6 +378,8 @@ export function TestGameMode({
       setMatchedPairs(nextMatched);
       setSelectedTile(null);
       playGameSfx('correct');
+      const matchedCard = deck.find((c) => c.hanzi === tile.pairKey);
+      if (matchedCard) onWordStudied?.(matchedCard);
       if (nextMatched.size === totalPairs && startedAt) {
         setElapsedMs(Date.now() - startedAt);
       }
@@ -678,7 +686,17 @@ export function TestGameMode({
             <div className="flex justify-end">
               <button
                 type="button"
-                onClick={() => setSubmitted(true)}
+                onClick={() => {
+                  setSubmitted(true);
+                  for (const q of mcQuestions) {
+                    onWordStudied?.(q.card);
+                    if (mcAnswers[q.id] === q.card.meaning) {
+                      onWordCorrect?.(q.card);
+                    } else {
+                      onWordWrong?.(q.card);
+                    }
+                  }
+                }}
                 className="min-h-[46px] px-6 py-2.5 rounded-xl bg-[#559E2D] text-white text-sm font-extrabold hover:bg-[#2E7D32] cursor-pointer"
               >
                 Nộp bài & Chấm điểm

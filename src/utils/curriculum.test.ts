@@ -82,7 +82,7 @@ test('HSK 4 outlines contain all 20 exact lessons split into Tập Thượng (1-
   }
 });
 
-test('HSK 4 Lessons 1–6 contain complete verbatim datasets while Lessons 7–20 remain placeholders', () => {
+test('HSK 4 Lessons 1–8 contain complete verbatim datasets while Lessons 9–20 remain placeholders', () => {
   const expectedLessons = [
     {
       id: 1,
@@ -119,6 +119,18 @@ test('HSK 4 Lessons 1–6 contain complete verbatim datasets while Lessons 7–2
       vocabCount: 39,
       t1Snippet: '喂，李文，我身体不舒服。',
       t4Snippet: '只要按照医生说的一步一步来',
+    },
+    {
+      id: 7,
+      vocabCount: 39,
+      t1Snippet: '经理，打扰您一下。市场调查计划我昨天发到您邮箱了。',
+      t4Snippet: '只有把这些基础打好，提高工作能力，今后才会有更好的发展机会。',
+    },
+    {
+      id: 8,
+      vocabCount: 40,
+      t1Snippet: '家月，最近学习太紧张了，咱们明天出去放松放松吧。',
+      t4Snippet: '只要能放松，去哪儿都合适。',
     },
   ];
 
@@ -178,8 +190,8 @@ test('HSK 4 Lessons 1–6 contain complete verbatim datasets while Lessons 7–2
     }
   }
 
-  // Lessons 7–20 remain placeholders
-  for (let id = 7; id <= 20; id += 1) {
+  // Lessons 9–20 remain placeholders
+  for (let id = 9; id <= 20; id += 1) {
     assert.equal(HSK4_INITIAL_LESSONS[id].isFullContent, false);
     assert.equal(NEW_HSK4_OUTLINES[id - 1].hasFullContent, false);
   }
@@ -216,12 +228,17 @@ test('Homework resolver isolates HSK 4 from HSK 3 SBT mock datasets', () => {
   const hsk3Hw = getHomeworkForLesson(INITIAL_LESSONS[1], 'hsk3');
   assert.equal(hsk3Hw.kind, 'sbt_mock');
 
-  const hsk4Hw = getHomeworkForLesson(HSK4_INITIAL_LESSONS[1], 'hsk4');
-  assert.equal(hsk4Hw.kind, 'generated');
+  const hsk4Hw1 = getHomeworkForLesson(HSK4_INITIAL_LESSONS[1], 'hsk4');
+  assert.equal(hsk4Hw1.kind, 'hsk4_workbook');
+  assert.equal(hsk4Hw1.audioMode, 'ai');
   assert.equal(
-    hsk4Hw.audioPrimaryUrl,
+    hsk4Hw1.audioPrimaryUrl,
     `/audio/sbt-hsk4/${encodeURIComponent('第1课.mp3')}`
   );
+
+  const hsk4Hw3 = getHomeworkForLesson(HSK4_INITIAL_LESSONS[3], 'hsk4');
+  assert.equal(hsk4Hw3.kind, 'generated');
+  assert.equal(hsk4Hw3.audioMode, 'ai');
 });
 
 test('Pure curriculum & saved-progress resolvers handle invalid values safely', () => {

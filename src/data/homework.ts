@@ -1,5 +1,19 @@
 import { HskCurriculum, LessonData, VocabItem } from '../types/lesson';
 import { getCurriculumStorageKeys } from '../utils/curriculum';
+import {
+  AiListeningScriptLine,
+  HomeworkAudioMode,
+} from '../utils/aiListeningPlayer';
+import {
+  HSK4_WORKBOOK_HOMEWORK_MAP,
+  Hsk4WorkbookHomework,
+} from './hsk4/homeworkData';
+
+export type { Hsk4WorkbookHomework } from './hsk4/homeworkData';
+export type {
+  AiListeningScriptLine,
+  HomeworkAudioMode,
+} from '../utils/aiListeningPlayer';
 
 export type HomeworkChoiceKey = 'A' | 'B' | 'C' | 'D';
 export type SbtThreeChoiceKey = 'A' | 'B' | 'C';
@@ -84,6 +98,7 @@ export interface SbtWritingSentenceQuestion {
 
 export interface SbtMockHomework {
   kind: 'sbt_mock';
+  audioMode?: HomeworkAudioMode;
   lessonId: number;
   titleCn: string;
   titleVn: string;
@@ -134,6 +149,8 @@ export interface HomeworkMcqQuestion {
   questionPinyin?: string;
   questionVn: string;
   audioScriptCn?: string;
+  script?: AiListeningScriptLine[];
+  questionAudio?: string;
   options: HomeworkMcqOption[];
   correctKey: HomeworkChoiceKey;
   explanationVn: string;
@@ -171,6 +188,7 @@ export interface HomeworkGrammarMcqQuestion {
 
 export interface GeneratedLessonHomework {
   kind: 'generated';
+  audioMode?: HomeworkAudioMode;
   lessonId: number;
   titleCn: string;
   titleVn: string;
@@ -188,21 +206,28 @@ export interface GeneratedLessonHomework {
   };
 }
 
-export type LessonHomework = SbtMockHomework | GeneratedLessonHomework;
+export type LessonHomework =
+  | SbtMockHomework
+  | GeneratedLessonHomework
+  | Hsk4WorkbookHomework;
 
 /* ============================================================================
    RESPONSES, PROGRESS, GRADING & PERSISTENCE
    ============================================================================ */
 
 export interface HomeworkResponses {
-  // SBT 30-question 模拟测练 answers
+  // SBT 30-question 模拟测练 answers (HSK 3)
   sbtListening: Record<number, HomeworkChoiceKey>;
   sbtReadingMatch: Record<number, SbtMatchKey>;
   sbtReadingFill: Record<number, SbtMatchKey>;
   sbtReadingMcq: Record<number, SbtThreeChoiceKey>;
   sbtWritingPinyin: Record<number, string>;
   sbtWritingSentence: Record<number, string>;
-  // Fallback generated homework answers (Lessons 4–18)
+  // HSK 4 Workbook (AI Listening + Reading + Writing) answers
+  hsk4Listening: Record<string, HomeworkChoiceKey>;
+  hsk4Reading: Record<string, HomeworkChoiceKey>;
+  hsk4Writing: Record<string, string>;
+  // Fallback generated homework answers
   trueFalse: Record<string, boolean>;
   listeningMcq: Record<string, HomeworkChoiceKey>;
   fillBlank: Record<string, string>;
@@ -270,6 +295,9 @@ export function createEmptyHomeworkResponses(): HomeworkResponses {
     sbtReadingMcq: {},
     sbtWritingPinyin: {},
     sbtWritingSentence: {},
+    hsk4Listening: {},
+    hsk4Reading: {},
+    hsk4Writing: {},
     trueFalse: {},
     listeningMcq: {},
     fillBlank: {},
@@ -347,6 +375,39 @@ export function countHomeworkProgress(
 
     const autoGradedTotal = readingTotal + homework.writing.part1Pinyin.length; // 17 (Câu 11–27)
     const autoGradedAnswered = readingAnswered + writingPinyinAnswered;
+
+    return {
+      listeningAnswered,
+      listeningTotal,
+      readingAnswered,
+      readingTotal,
+      writingAnswered,
+      writingTotal,
+      autoGradedAnswered,
+      autoGradedTotal,
+      totalAnswered: listeningAnswered + readingAnswered + writingAnswered,
+      totalQuestions: listeningTotal + readingTotal + writingTotal,
+    };
+  }
+
+  if (homework.kind === 'hsk4_workbook') {
+    const listeningTotal = homework.listening.length;
+    const listeningAnswered = homework.listening.filter((q) =>
+      Boolean(responses.hsk4Listening[q.id])
+    ).length;
+
+    const readingTotal = homework.reading.length;
+    const readingAnswered = homework.reading.filter((q) =>
+      Boolean(responses.hsk4Reading[q.id])
+    ).length;
+
+    const writingTotal = homework.writing.length;
+    const writingAnswered = homework.writing.filter((q) =>
+      Boolean((responses.hsk4Writing[q.id] ?? '').trim())
+    ).length;
+
+    const autoGradedTotal = listeningTotal + readingTotal;
+    const autoGradedAnswered = listeningAnswered + readingAnswered;
 
     return {
       listeningAnswered,
@@ -476,6 +537,46 @@ export function gradeHomework(
       readingTotal,
       writingCorrect,
       writingTotal,
+      itemResults,
+    };
+  }
+
+  if (homework.kind === 'hsk4_workbook') {
+    let listeningCorrect = 0;
+    let readingCorrect = 0;
+
+    for (const q of homework.listening) {
+      const val = responses.hsk4Listening[q.id];
+      const answered = Boolean(val);
+      const correct = answered && val === q.correctKey;
+      itemResults[q.id] = { answered, correct };
+      if (correct) listeningCorrect += 1;
+    }
+
+    for (const q of homework.reading) {
+      const val = responses.hsk4Reading[q.id];
+      const answered = Boolean(val);
+      const correct = answered && val === q.correctKey;
+      itemResults[q.id] = { answered, correct };
+      if (correct) readingCorrect += 1;
+    }
+
+    const listeningTotal = homework.listening.length;
+    const readingTotal = homework.reading.length;
+    const total = listeningTotal + readingTotal;
+    const correct = listeningCorrect + readingCorrect;
+    const percentage = total > 0 ? Math.round((correct / total) * 100) : 0;
+
+    return {
+      correct,
+      total,
+      percentage,
+      listeningCorrect,
+      listeningTotal,
+      readingCorrect,
+      readingTotal,
+      writingCorrect: 0,
+      writingTotal: homework.writing.length,
       itemResults,
     };
   }
@@ -5428,6 +5529,7 @@ function buildGeneratedHomework(
 
   return {
     kind: 'generated',
+    audioMode: curriculum === 'hsk4' ? 'ai' : 'mp3',
     lessonId: lesson.id,
     titleCn: `${lesson.lessonNumberCn} · 课后作业`,
     titleVn: `Bài ${lesson.id}: ${lesson.titleVn}`,
@@ -5447,9 +5549,11 @@ function buildGeneratedHomework(
 }
 
 /**
- * Custom HSK 4 workbook homework registry (populated in subsequent batches).
+ * Custom HSK 4 workbook homework registry (populated incrementally across batches).
  */
-const HSK4_CUSTOM_HOMEWORK_MAP: Record<number, LessonHomework> = {};
+const HSK4_CUSTOM_HOMEWORK_MAP: Record<number, LessonHomework> = {
+  ...HSK4_WORKBOOK_HOMEWORK_MAP,
+};
 
 /**
  * Retrieve custom homework set if configured for the lesson & curriculum; otherwise generate a

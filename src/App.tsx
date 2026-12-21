@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
 import {
+  Droplet,
+  DropletOff,
+  Home,
   Layers,
   Maximize2,
   Menu,
@@ -53,6 +56,12 @@ import {
   saveVocabNotesToStorage,
   updateVocabNoteMap,
 } from './utils/vocabNotes';
+import {
+  isWaterDropInteractiveTarget,
+  loadWaterDropSoundEnabled,
+  playWaterDropSound,
+  saveWaterDropSoundEnabled,
+} from './utils/waterDropSound';
 
 import { SlideFrame } from './components/shared/SlideFrame';
 import { CurriculumSwitcher } from './components/shared/CurriculumSwitcher';
@@ -84,6 +93,32 @@ import { WordLookupPopover } from './components/features/WordLookupPopover';
 import { FlashcardStudio } from './components/flashcard/FlashcardStudio';
 import { LessonSidebar } from './components/features/LessonSidebar';
 import { AiLessonImporterModal } from './components/features/AiLessonImporterModal';
+import { HomeDashboard } from './components/features/HomeDashboard';
+import { FlashcardItem } from './utils/flashcardEngine';
+import {
+  buildMultiLessonFlashcardDeck,
+  buildWrongWordsFlashcardDeck,
+  DailyGoalOption,
+  DailyStudyLog,
+  getSortedWrongWords,
+  loadCompletedLessons,
+  loadDailyGoal,
+  loadDailyStudyLog,
+  loadWrongWordsMap,
+  makeStudiedWordKey,
+  makeWrongWordKey,
+  markLessonCompleted,
+  markWrongWordMastered,
+  recordCorrectReview,
+  recordStudiedWord,
+  recordWrongWord,
+  saveCompletedLessons,
+  saveDailyGoal,
+  saveDailyStudyLog,
+  saveWrongWordsMap,
+  toggleLessonCompleted,
+  WrongWordsMap,
+} from './utils/studyProgress';
 
 const SECTION_NAV_ITEMS: { key: SlideSectionKey; label: string }[] = [
   { key: 'cover', label: 'Bìa' },
@@ -260,15 +295,137 @@ export default function App() {
     [curriculum]
   );
 
-  // UI overlays state
+  // UI overlays & view state (Home Dashboard is default landing page)
+  const [activeView, setActiveView] = useState<'home' | 'lesson'>('home');
   const [activeLookup, setActiveLookup] = useState<ActiveWordLookup | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [flashcardOpen, setFlashcardOpen] = useState(false);
+  const [customFlashcardSession, setCustomFlashcardSession] = useState<{
+    title: string;
+    subtitle: string;
+    kind: 'multi' | 'wrong';
+    deck: FlashcardItem[];
+  } | null>(null);
   const [slideLayerPopped, setSlideLayerPopped] = useState(false);
   const [importerOpen, setImporterOpen] = useState(false);
   const [importerTargetId, setImporterTargetId] = useState(4);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // Study Progress, Streak, Completed Lessons, & Wrong Words state (localStorage)
+  const [dailyStudyLog, setDailyStudyLog] = useState<DailyStudyLog>(() =>
+    loadDailyStudyLog()
+  );
+  const [dailyGoal, setDailyGoal] = useState<DailyGoalOption>(() =>
+    loadDailyGoal()
+  );
+  const [completedLessons, setCompletedLessons] = useState<number[]>(() =>
+    loadCompletedLessons(curriculum)
+  );
+  const [wrongWordsMap, setWrongWordsMap] = useState<WrongWordsMap>(() =>
+    loadWrongWordsMap()
+  );
+
+  const sortedWrongWords = useMemo(
+    () => getSortedWrongWords(wrongWordsMap),
+    [wrongWordsMap]
+  );
+
+  const handleChangeDailyGoal = useCallback((nextGoal: DailyGoalOption) => {
+    setDailyGoal(nextGoal);
+    saveDailyGoal(nextGoal);
+  }, []);
+
+  const handleTrackWordStudied = useCallback(
+    (wordCurriculum: HskCurriculum, lessonId: number, hanzi: string) => {
+      const key = makeStudiedWordKey(wordCurriculum, lessonId, hanzi);
+      setDailyStudyLog((prev) => {
+        const { nextLog, added } = recordStudiedWord(prev, key);
+        if (!added) return prev;
+        saveDailyStudyLog(nextLog);
+        return nextLog;
+      });
+    },
+    []
+  );
+
+  const handleToggleLessonCompleted = useCallback(
+    (lessonId: number) => {
+      setCompletedLessons((prev) => {
+        const next = toggleLessonCompleted(prev, lessonId);
+        saveCompletedLessons(curriculum, next);
+        return next;
+      });
+    },
+    [curriculum]
+  );
+
+  const handleFlashcardWordStudied = useCallback(
+    (card: FlashcardItem) => {
+      const cardCur = card.curriculum ?? curriculum;
+      const cardLesson = card.lessonId ?? currentLessonId;
+      handleTrackWordStudied(cardCur, cardLesson, card.hanzi);
+    },
+    [curriculum, currentLessonId, handleTrackWordStudied]
+  );
+
+  const handleFlashcardWordWrong = useCallback(
+    (card: FlashcardItem) => {
+      const cardCur = card.curriculum ?? curriculum;
+      const cardLesson = card.lessonId ?? currentLessonId;
+      setWrongWordsMap((prev) => {
+        const next = recordWrongWord(prev, {
+          curriculum: cardCur,
+          lessonId: cardLesson,
+          hanzi: card.hanzi,
+          pinyin: card.pinyin,
+          pos: card.pos,
+          meaning: card.meaning,
+          hanViet: card.hanViet,
+          hskLevel: card.hskLevel,
+          exampleCn: card.exampleCn,
+          examplePinyin: card.examplePinyin,
+          exampleVn: card.exampleVn,
+        });
+        saveWrongWordsMap(next);
+        return next;
+      });
+    },
+    [curriculum, currentLessonId]
+  );
+
+  const handleFlashcardWordCorrect = useCallback(
+    (card: FlashcardItem) => {
+      const cardCur = card.curriculum ?? curriculum;
+      const cardLesson = card.lessonId ?? currentLessonId;
+      const key = makeWrongWordKey(cardCur, cardLesson, card.hanzi);
+      setWrongWordsMap((prev) => {
+        if (!prev[key]) return prev;
+        const next = recordCorrectReview(prev, key);
+        saveWrongWordsMap(next);
+        return next;
+      });
+    },
+    [curriculum, currentLessonId]
+  );
+
+  const handleMarkWrongWordMasteredByKey = useCallback((key: string) => {
+    setWrongWordsMap((prev) => {
+      const next = markWrongWordMastered(prev, key);
+      saveWrongWordsMap(next);
+      return next;
+    });
+  }, []);
+
+  const handleFlashcardWordMastered = useCallback(
+    (card: FlashcardItem) => {
+      const cardCur = card.curriculum ?? curriculum;
+      const cardLesson = card.lessonId ?? currentLessonId;
+      const key = makeWrongWordKey(cardCur, cardLesson, card.hanzi);
+      handleMarkWrongWordMasteredByKey(key);
+    },
+    [curriculum, currentLessonId, handleMarkWrongWordMasteredByKey]
+  );
 
   const [viewMode, setViewMode] = useState<SlideViewMode>(() => {
     let saved: string | null = null;
@@ -310,6 +467,36 @@ export default function App() {
     }
     return resolveInitialPrismCursor(saved);
   });
+
+  const [waterDropSoundEnabled, setWaterDropSoundEnabled] = useState<boolean>(
+    () => loadWaterDropSoundEnabled()
+  );
+
+  useEffect(() => {
+    saveWaterDropSoundEnabled(waterDropSoundEnabled);
+  }, [waterDropSoundEnabled]);
+
+  // Global water-drop click sound across all interactive controls
+  useEffect(() => {
+    if (!waterDropSoundEnabled) return;
+
+    const handleGlobalPointerDown = (e: PointerEvent) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      if (isWaterDropInteractiveTarget(e.target)) {
+        playWaterDropSound();
+      }
+    };
+
+    document.addEventListener('pointerdown', handleGlobalPointerDown, {
+      capture: true,
+      passive: true,
+    });
+    return () => {
+      document.removeEventListener('pointerdown', handleGlobalPointerDown, {
+        capture: true,
+      });
+    };
+  }, [waterDropSoundEnabled]);
 
   const isMobileMode = viewMode === 'mobile';
   const isDark = themeMode === 'dark';
@@ -407,16 +594,24 @@ export default function App() {
     [bookmarks]
   );
 
-  // Track visited slides
+  // Track visited slides + auto-mark lesson completed upon reaching Ending slide
   useEffect(() => {
-    if (!currentSlide) return;
+    if (!currentSlide || activeView !== 'lesson' || flashcardOpen) return;
     setVisitedSlides((prev) => {
       if (prev.has(currentSlide.id)) return prev;
       const next = new Set(prev);
       next.add(currentSlide.id);
       return next;
     });
-  }, [currentSlide]);
+    if (currentSlide.type === 'ending') {
+      setCompletedLessons((prev) => {
+        if (prev.includes(currentLessonId)) return prev;
+        const next = markLessonCompleted(prev, currentLessonId);
+        saveCompletedLessons(curriculum, next);
+        return next;
+      });
+    }
+  }, [currentSlide, activeView, flashcardOpen, currentLessonId, curriculum]);
 
   // Persist active curriculum, last opened lesson, and per-lesson slide progress
   useEffect(() => {
@@ -481,7 +676,7 @@ export default function App() {
         }
       }
 
-      if (sidebarOpen || flashcardOpen || importerOpen || settingsOpen) return;
+      if (activeView === 'home' || sidebarOpen || flashcardOpen || importerOpen || settingsOpen) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
@@ -498,6 +693,7 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    activeView,
     slideIndex,
     goToSlide,
     activeLookup,
@@ -611,6 +807,7 @@ export default function App() {
     setSlideDirection('forward');
     setSlideIndex(0);
     setActiveLookup(null);
+    setActiveView('lesson');
   };
 
   const handleSelectLesson = (id: number) => {
@@ -619,7 +816,51 @@ export default function App() {
     setSlideDirection('forward');
     setSlideIndex(0);
     setActiveLookup(null);
+    setFlashcardOpen(false);
+    setCustomFlashcardSession(null);
+    setActiveView('lesson');
     setReadingSettings((prev) => ({ ...prev, maskedSpeaker: null }));
+  };
+
+  const handleGoHome = () => {
+    stopSpeaking();
+    setActiveLookup(null);
+    setFlashcardOpen(false);
+    setCustomFlashcardSession(null);
+    setSidebarOpen(false);
+    setActiveView('home');
+  };
+
+  const handleStartCustomFlashcards = (lessonIds: number[]) => {
+    const deck = buildMultiLessonFlashcardDeck(curriculum, lessonIds, lessonsMap);
+    if (deck.length === 0) return;
+    stopSpeaking();
+    setActiveLookup(null);
+    const labelList = lessonIds.map((id) => `Bài ${id}`).join(', ');
+    setCustomFlashcardSession({
+      title:
+        lessonIds.length === 1
+          ? `Luyện Flashcard · ${activeMeta.shortLabel} Bài ${lessonIds[0]}`
+          : `Luyện Flashcard gộp (${lessonIds.length} bài ${activeMeta.shortLabel})`,
+      subtitle: `Phạm vi: ${labelList}`,
+      kind: 'multi',
+      deck,
+    });
+    setFlashcardOpen(true);
+  };
+
+  const handleStartWrongWordsFlashcards = () => {
+    const deck = buildWrongWordsFlashcardDeck(sortedWrongWords);
+    if (deck.length === 0) return;
+    stopSpeaking();
+    setActiveLookup(null);
+    setCustomFlashcardSession({
+      title: 'Ôn tập Từ vựng hay sai',
+      subtitle: 'Đúng liên tiếp 2 lần hoặc bấm “Đã thuộc chắc” để hoàn thành ôn lại',
+      kind: 'wrong',
+      deck,
+    });
+    setFlashcardOpen(true);
   };
 
   const handleChangeCurriculum = useCallback(
@@ -628,6 +869,7 @@ export default function App() {
       stopSpeaking();
       setActiveLookup(null);
       setFlashcardOpen(false);
+      setCustomFlashcardSession(null);
 
       // Persist outgoing curriculum position before switching
       persistLastLessonId(curriculum, currentLessonId);
@@ -654,6 +896,7 @@ export default function App() {
       setBookmarks(loadFromStorage<BookmarkedWord[]>(nextKeys.bookmarks, []));
       setVocabNotes(loadVocabNotes(nextCurriculum));
       setHomeworkProgressMap(loadHomeworkProgressMap(nextCurriculum));
+      setCompletedLessons(loadCompletedLessons(nextCurriculum));
       setExerciseScores({});
       setVisitedSlides(new Set());
       setReadingSettings((prev) => ({ ...prev, maskedSpeaker: null }));
@@ -733,6 +976,9 @@ export default function App() {
             speechRate={readingSettings.speechRate}
             bookmarkedSet={bookmarkedSet}
             onToggleBookmark={handleToggleVocabBookmark}
+            onWordStudied={(v) =>
+              handleTrackWordStudied(curriculum, currentLesson.id, v.hanzi)
+            }
             onWordClick={handleWordClick}
             isMobileMode={isMobileMode}
           />
@@ -930,8 +1176,28 @@ export default function App() {
               : 'bg-white border-slate-200/90 text-slate-900'
         }`}
       >
-        {/* Left: Lesson Drawer Button + HSK 3/4 Switcher + Clean Section Navigation */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 lg:gap-3.5 min-w-0 flex-1">
+        {/* Left: Home Button + Lesson Drawer Button + HSK 3/4 Switcher + Clean Section Navigation */}
+        <div className="flex items-center gap-1.5 sm:gap-2.5 lg:gap-3 min-w-0 flex-1">
+          <button
+            type="button"
+            data-testid="nav-home-btn"
+            onClick={() => scheduleWaterDropAction(handleGoHome)}
+            aria-label="Quay về Sảnh chờ"
+            aria-current={activeView === 'home' && !flashcardOpen ? 'page' : undefined}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              activeView === 'home' && !flashcardOpen
+                ? 'oppo-water-btn-green text-white'
+                : isDark
+                  ? 'oppo-water-btn-soft-green text-[#86EFAC]'
+                  : isFullscreen
+                    ? 'oppo-water-btn text-white'
+                    : 'oppo-water-btn-soft-green text-[#2E7D32]'
+            }`}
+          >
+            <Home className="w-4 h-4 shrink-0" />
+            <span>Sảnh chờ</span>
+          </button>
+
           <button
             type="button"
             data-testid="lesson-drawer-btn"
@@ -946,7 +1212,7 @@ export default function App() {
             }`}
           >
             <Menu className="w-4 h-4 shrink-0" />
-            <span className="hidden sm:inline">{activeMeta.rangeLabel}</span>
+            <span className="hidden md:inline">{activeMeta.rangeLabel}</span>
           </button>
 
           <CurriculumSwitcher
@@ -957,77 +1223,82 @@ export default function App() {
             isFullscreen={isFullscreen}
           />
 
-          {/* Compact Dropdown on Narrow Mobile (< 640px) to guarantee 1 single top row */}
-          <div className="sm:hidden flex items-center gap-1 min-w-0 flex-1">
-            <select
-              aria-label="Chọn mục bài học"
-              value={currentSlide.section}
-              onChange={(e) =>
-                goToSlide(sectionStarts[e.target.value as SlideSectionKey])
-              }
-              className={`min-w-0 w-full max-w-[116px] truncate rounded-lg border px-1.5 py-1 text-xs font-bold cursor-pointer focus:outline-none ${
-                isDark
-                  ? 'bg-[#0F172A] border-[#334155] text-slate-100'
-                  : 'bg-slate-50 border-slate-200 text-slate-800'
-              }`}
-            >
-              {SECTION_NAV_ITEMS.map((item) => (
-                <option key={item.key} value={item.key}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Smooth Horizontal Section Tabs with Morphing Underline Indicator on >= 640px */}
-          <nav
-            ref={sectionNavRef}
-            aria-label="Nhảy nhanh theo mục bài học"
-            className="relative hidden sm:flex items-center gap-1 md:gap-2 overflow-x-auto no-scrollbar min-w-0"
-          >
-            <MorphingTabIndicator
-              containerRef={sectionNavRef}
-              activeKey={flashcardOpen ? null : currentSlide.section}
-              variant="underline"
-              className={
-                isDark
-                  ? 'bg-[#86EFAC]'
-                  : isFullscreen
-                    ? 'bg-[#FFC107]'
-                    : 'bg-[#559E2D]'
-              }
-            />
-            {SECTION_NAV_ITEMS.map((item) => {
-              const isActive = !flashcardOpen && currentSlide.section === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  data-tab-active={isActive ? 'true' : 'false'}
-                  data-testid={`nav-section-${item.key}`}
-                  onClick={() => {
-                    if (flashcardOpen) setSlideLayerPopped(true);
-                    goToSlide(sectionStarts[item.key]);
-                  }}
-                  className={`px-1.5 md:px-2 py-1.5 text-xs md:text-[13px] font-semibold border-b-2 border-transparent transition-colors cursor-pointer whitespace-nowrap shrink-0 rounded-md ${
-                    isActive
-                      ? isDark
-                        ? 'text-[#86EFAC]'
-                        : isFullscreen
-                          ? 'text-[#FFC107]'
-                          : 'text-[#2E7D32]'
-                      : isDark
-                        ? 'text-slate-300 hover:text-white'
-                        : isFullscreen
-                          ? 'text-white/75 hover:text-white'
-                          : 'text-slate-600 hover:text-slate-900'
+          {/* In-Lesson Section Navigation (shown when inside a lesson) */}
+          {activeView === 'lesson' && (
+            <>
+              {/* Compact Dropdown on Narrow Mobile (< 640px) to guarantee 1 single top row */}
+              <div className="sm:hidden flex items-center gap-1 min-w-0 flex-1">
+                <select
+                  aria-label="Chọn mục bài học"
+                  value={currentSlide.section}
+                  onChange={(e) =>
+                    goToSlide(sectionStarts[e.target.value as SlideSectionKey])
+                  }
+                  className={`min-w-0 w-full max-w-[116px] truncate rounded-lg border px-1.5 py-1 text-xs font-bold cursor-pointer focus:outline-none ${
+                    isDark
+                      ? 'bg-[#0F172A] border-[#334155] text-slate-100'
+                      : 'bg-slate-50 border-slate-200 text-slate-800'
                   }`}
                 >
-                  {item.label}
-                </button>
-              );
-            })}
-          </nav>
+                  {SECTION_NAV_ITEMS.map((item) => (
+                    <option key={item.key} value={item.key}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Smooth Horizontal Section Tabs with Morphing Underline Indicator on >= 640px */}
+              <nav
+                ref={sectionNavRef}
+                aria-label="Nhảy nhanh theo mục bài học"
+                className="relative hidden sm:flex items-center gap-1 md:gap-2 overflow-x-auto no-scrollbar min-w-0"
+              >
+                <MorphingTabIndicator
+                  containerRef={sectionNavRef}
+                  activeKey={flashcardOpen ? null : currentSlide.section}
+                  variant="underline"
+                  className={
+                    isDark
+                      ? 'bg-[#86EFAC]'
+                      : isFullscreen
+                        ? 'bg-[#FFC107]'
+                        : 'bg-[#559E2D]'
+                  }
+                />
+                {SECTION_NAV_ITEMS.map((item) => {
+                  const isActive = !flashcardOpen && currentSlide.section === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      data-tab-active={isActive ? 'true' : 'false'}
+                      data-testid={`nav-section-${item.key}`}
+                      onClick={() => {
+                        if (flashcardOpen) setSlideLayerPopped(true);
+                        goToSlide(sectionStarts[item.key]);
+                      }}
+                      className={`px-1.5 md:px-2 py-1.5 text-xs md:text-[13px] font-semibold border-b-2 border-transparent transition-colors cursor-pointer whitespace-nowrap shrink-0 rounded-md ${
+                        isActive
+                          ? isDark
+                            ? 'text-[#86EFAC]'
+                            : isFullscreen
+                              ? 'text-[#FFC107]'
+                              : 'text-[#2E7D32]'
+                          : isDark
+                            ? 'text-slate-300 hover:text-white'
+                            : isFullscreen
+                              ? 'text-white/75 hover:text-white'
+                              : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </nav>
+            </>
+          )}
         </div>
 
         {/* Right: Flashcard, AI Creator, Fullscreen Icon, and Settings Popover Trigger (OPPO Water-Drop Buttons) */}
@@ -1038,13 +1309,14 @@ export default function App() {
               stopSpeaking();
               setActiveLookup(null);
               scheduleWaterDropAction(() => {
+                setCustomFlashcardSession(null);
                 setFlashcardOpen((prev) => {
                   if (prev) setSlideLayerPopped(true);
                   return !prev;
                 });
               });
             }}
-            aria-label={flashcardOpen ? 'Quay lại bài giảng Slide' : 'Mở thẻ Flashcard'}
+            aria-label={flashcardOpen ? 'Đóng Flashcard' : 'Mở thẻ Flashcard'}
             aria-pressed={flashcardOpen}
             className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
               flashcardOpen
@@ -1077,6 +1349,46 @@ export default function App() {
           >
             <Sparkles className="w-3.5 h-3.5 text-[#FFC107] shrink-0" />
             <span>Tạo bài AI</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="water-drop-sound-toggle"
+            onClick={() => {
+              setWaterDropSoundEnabled((prev) => {
+                const next = !prev;
+                if (next) {
+                  playWaterDropSound({ force: true });
+                }
+                return next;
+              });
+            }}
+            aria-pressed={waterDropSoundEnabled}
+            aria-label={
+              waterDropSoundEnabled
+                ? 'Âm thanh giọt nước: Bật (bấm để tắt)'
+                : 'Âm thanh giọt nước: Tắt (bấm để bật)'
+            }
+            title={`Âm thanh giọt nước: ${waterDropSoundEnabled ? 'Bật' : 'Tắt'}`}
+            className={`oppo-water-btn inline-flex items-center justify-center w-8 h-8 rounded-xl border transition-colors cursor-pointer shrink-0 ${
+              waterDropSoundEnabled
+                ? isDark
+                  ? 'text-sky-300'
+                  : isFullscreen
+                    ? 'text-sky-200'
+                    : 'text-sky-600'
+                : isDark
+                  ? 'text-slate-500'
+                  : isFullscreen
+                    ? 'text-white/50'
+                    : 'text-slate-400'
+            }`}
+          >
+            {waterDropSoundEnabled ? (
+              <Droplet className="w-4 h-4 fill-current/25" />
+            ) : (
+              <DropletOff className="w-4 h-4" />
+            )}
           </button>
 
           <button
@@ -1149,7 +1461,7 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Presentation Stage — Slide Canvas OR Focused Flashcard Studio with Layered Parallax Depth */}
+      {/* Main Stage — Home Dashboard OR Slide Canvas OR Focused Flashcard Studio */}
       <main
         data-testid="main-stage"
         data-depth-receded={
@@ -1162,7 +1474,7 @@ export default function App() {
             ? 'liquid-depth-recede'
             : ''
         } ${
-          flashcardOpen
+          flashcardOpen || activeView === 'home'
             ? ''
             : isMobileMode
               ? 'items-center justify-center px-2 sm:px-4 py-2 sm:py-3'
@@ -1175,7 +1487,7 @@ export default function App() {
             className="w-full h-full min-h-0 flex flex-col liquid-layer-push"
           >
             <FlashcardStudio
-              key={curriculum}
+              key={`${curriculum}-${customFlashcardSession?.kind ?? 'standard'}-${customFlashcardSession?.title ?? currentLesson.id}`}
               currentLesson={currentLesson}
               lessonsMap={lessonsMap}
               bookmarks={bookmarks}
@@ -1187,6 +1499,17 @@ export default function App() {
               speechRate={readingSettings.speechRate}
               vocabNotes={vocabNotes}
               isMobileMode={isMobileMode}
+              customDeck={
+                customFlashcardSession?.kind === 'wrong'
+                  ? buildWrongWordsFlashcardDeck(sortedWrongWords)
+                  : customFlashcardSession?.deck
+              }
+              customDeckTitle={customFlashcardSession?.title}
+              customDeckSubtitle={customFlashcardSession?.subtitle}
+              customDeckKind={customFlashcardSession?.kind}
+              backButtonLabel={
+                activeView === 'home' ? 'Quay lại Sảnh chờ' : 'Quay lại Slide'
+              }
               onToggleBookmark={(card) =>
                 toggleBookmarkEntry(
                   {
@@ -1207,13 +1530,43 @@ export default function App() {
                 )
               }
               onSaveNote={handleSaveVocabNote}
+              onWordStudied={handleFlashcardWordStudied}
+              onWordWrong={handleFlashcardWordWrong}
+              onWordCorrect={handleFlashcardWordCorrect}
+              onWordMastered={handleFlashcardWordMastered}
               onWordClick={handleWordClick}
               onBackToSlides={() => {
                 stopSpeaking();
                 setActiveLookup(null);
                 setSlideLayerPopped(true);
+                setCustomFlashcardSession(null);
                 setFlashcardOpen(false);
               }}
+            />
+          </div>
+        ) : activeView === 'home' ? (
+          <div
+            key="home-dashboard-view"
+            className="w-full h-full min-h-0 flex flex-col"
+          >
+            <HomeDashboard
+              curriculum={curriculum}
+              onChangeCurriculum={handleChangeCurriculum}
+              lessonsMap={lessonsMap}
+              currentLessonId={currentLessonId}
+              dailyStudyLog={dailyStudyLog}
+              dailyGoal={dailyGoal}
+              onChangeDailyGoal={handleChangeDailyGoal}
+              completedLessons={completedLessons}
+              onToggleLessonCompleted={handleToggleLessonCompleted}
+              wrongWords={sortedWrongWords}
+              onMarkWrongWordMastered={handleMarkWrongWordMasteredByKey}
+              onOpenLesson={handleSelectLesson}
+              onStartCustomFlashcards={handleStartCustomFlashcards}
+              onStartWrongWordsFlashcards={handleStartWrongWordsFlashcards}
+              speechRate={readingSettings.speechRate}
+              isDark={isDark}
+              isMobileMode={isMobileMode}
             />
           </div>
         ) : (

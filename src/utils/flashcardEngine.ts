@@ -1,6 +1,7 @@
 import {
   BookmarkedWord,
   DictionaryEntry,
+  HskCurriculum,
   LessonData,
 } from '../types/lesson';
 
@@ -28,6 +29,8 @@ export interface FlashcardItem {
   examplePinyin?: string;
   exampleVn?: string;
   lessonId?: number;
+  curriculum?: HskCurriculum;
+  wrongCount?: number;
 }
 
 export interface SpokenCharDiff {

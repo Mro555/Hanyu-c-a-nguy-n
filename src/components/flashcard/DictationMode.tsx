@@ -29,6 +29,9 @@ import { TonePinyin } from '../shared/TonePinyin';
 interface DictationModeProps {
   deck: FlashcardItem[];
   lesson: LessonData;
+  onWordStudied?: (card: FlashcardItem) => void;
+  onWordWrong?: (card: FlashcardItem) => void;
+  onWordCorrect?: (card: FlashcardItem) => void;
   onExit: () => void;
 }
 
@@ -44,7 +47,14 @@ interface DictationEntry {
 
 const SPEED_CYCLE = [0.75, 0.9, 1, 1.25] as const;
 
-export function DictationMode({ deck, lesson, onExit }: DictationModeProps) {
+export function DictationMode({
+  deck,
+  lesson,
+  onWordStudied,
+  onWordWrong,
+  onWordCorrect,
+  onExit,
+}: DictationModeProps) {
   const [acceptPinyin, setAcceptPinyin] = useState(true);
   const [dictateExample, setDictateExample] = useState(false);
   const [speedIdx, setSpeedIdx] = useState<number>(1); // default 0.9x
@@ -251,6 +261,15 @@ export function DictationMode({ deck, lesson, onExit }: DictationModeProps) {
   const handleContinue = () => {
     if (!feedback) return;
     const ok = feedback === 'correct';
+    const matchedCard = deck.find((c) => c.hanzi === activeEntry.hanzi);
+    if (matchedCard) {
+      onWordStudied?.(matchedCard);
+      if (ok) {
+        onWordCorrect?.(matchedCard);
+      } else {
+        onWordWrong?.(matchedCard);
+      }
+    }
     setQueue((prev) => {
       const [head, ...rest] = prev;
       if (!head) return [];

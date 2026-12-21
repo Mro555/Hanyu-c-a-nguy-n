@@ -50,6 +50,9 @@ interface LearnModeProps {
     rect: { top: number; left: number; width: number; height: number }
   ) => void;
   onToggleBookmark: (card: FlashcardItem) => void;
+  onWordStudied?: (card: FlashcardItem) => void;
+  onWordWrong?: (card: FlashcardItem) => void;
+  onWordCorrect?: (card: FlashcardItem) => void;
   onExit: () => void;
 }
 
@@ -164,6 +167,9 @@ export function LearnMode({
   onSaveNote,
   onWordClick,
   onToggleBookmark,
+  onWordStudied,
+  onWordWrong,
+  onWordCorrect,
   onExit,
 }: LearnModeProps) {
   const cardMap = useMemo(() => {
@@ -234,6 +240,14 @@ export function LearnMode({
   const handleContinue = useCallback(() => {
     if (!feedback) return;
     stopSpeaking();
+    if (activeCard) {
+      onWordStudied?.(activeCard);
+      if (feedback.effectiveCorrect) {
+        onWordCorrect?.(activeCard);
+      } else {
+        onWordWrong?.(activeCard);
+      }
+    }
     setLearnState((prev) =>
       advanceLearnSessionState(prev, feedback.effectiveCorrect)
     );
@@ -241,7 +255,7 @@ export function LearnMode({
     setFeedback(null);
     setShowExampleVn(false);
     setIsEditingNote(false);
-  }, [feedback]);
+  }, [feedback, activeCard, onWordStudied, onWordCorrect, onWordWrong]);
 
   const handleToggleOverride = useCallback(() => {
     setFeedback((prev) => {
