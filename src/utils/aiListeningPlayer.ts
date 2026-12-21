@@ -6,6 +6,10 @@
  * deterministically unit-tested in Node.
  */
 
+import { acquireBgmDuck, releaseBgmDuck } from './bgmPlayer';
+
+const AI_LISTENING_DUCK_SOURCE = 'ai-listening';
+
 export type HomeworkAudioMode = 'mp3' | 'ai';
 
 export type AiListeningSpeaker = 'A' | 'B' | 'Narrator';
@@ -337,6 +341,7 @@ export class AiListeningController {
     this.runToken += 1;
     this.clearPendingTimer();
     this.cancelBrowserSpeech();
+    releaseBgmDuck(AI_LISTENING_DUCK_SOURCE);
     this.queue = [];
     this.cursor = 0;
     this.emit({ ...INITIAL_AI_PLAYBACK_STATE });
@@ -349,6 +354,7 @@ export class AiListeningController {
     this.runToken += 1;
     this.clearPendingTimer();
     this.cancelBrowserSpeech();
+    releaseBgmDuck(AI_LISTENING_DUCK_SOURCE);
     this.emit({ status: 'paused' });
   }
 
@@ -359,6 +365,7 @@ export class AiListeningController {
       return;
     }
     const token = ++this.runToken;
+    acquireBgmDuck(AI_LISTENING_DUCK_SOURCE);
     this.emit({ status: 'playing' });
     this.speakCurrentSegment(token);
   }
@@ -409,6 +416,7 @@ export class AiListeningController {
 
     this.queue = segments;
     this.cursor = 0;
+    acquireBgmDuck(AI_LISTENING_DUCK_SOURCE);
 
     const first = segments[0];
     this.emit({

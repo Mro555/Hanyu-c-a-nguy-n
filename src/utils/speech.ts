@@ -2,11 +2,16 @@
  * Web Speech API wrapper for Mandarin Chinese (zh-CN) pronunciation & dialogue playback.
  */
 
+import { acquireBgmDuck, releaseBgmDuck } from './bgmPlayer';
+
+const TTS_DUCK_SOURCE = 'tts-speech';
+
 export function isSpeechSupported(): boolean {
   return typeof window !== 'undefined' && 'speechSynthesis' in window;
 }
 
 export function stopSpeaking(): void {
+  releaseBgmDuck(TTS_DUCK_SOURCE);
   if (!isSpeechSupported()) return;
   window.speechSynthesis.cancel();
 }
@@ -28,11 +33,13 @@ export function speakChinese(
   onError?: () => void
 ): void {
   if (!isSpeechSupported() || !text.trim()) {
+    releaseBgmDuck(TTS_DUCK_SOURCE);
     onEnd?.();
     return;
   }
 
   window.speechSynthesis.cancel();
+  acquireBgmDuck(TTS_DUCK_SOURCE);
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = 'zh-CN';
   utterance.rate = Math.max(0.5, Math.min(1.5, rate));
@@ -42,8 +49,12 @@ export function speakChinese(
     utterance.voice = voice;
   }
 
-  utterance.onend = () => onEnd?.();
+  utterance.onend = () => {
+    releaseBgmDuck(TTS_DUCK_SOURCE);
+    onEnd?.();
+  };
   utterance.onerror = () => {
+    releaseBgmDuck(TTS_DUCK_SOURCE);
     onError?.();
     onEnd?.();
   };

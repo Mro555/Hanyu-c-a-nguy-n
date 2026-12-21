@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
 import {
-  Droplet,
-  DropletOff,
   Home,
   Layers,
   Maximize2,
   Menu,
   Minimize2,
+  Music,
   Settings,
   Sparkles,
 } from 'lucide-react';
@@ -57,11 +56,13 @@ import {
   updateVocabNoteMap,
 } from './utils/vocabNotes';
 import {
-  isWaterDropInteractiveTarget,
-  loadWaterDropSoundEnabled,
-  playWaterDropSound,
-  saveWaterDropSoundEnabled,
-} from './utils/waterDropSound';
+  ClickSoundType,
+  isInteractiveClickTarget,
+  loadClickSoundType,
+  playClickSound,
+  saveClickSoundType,
+} from './utils/clickSounds';
+import { bgmPlayer, BgmPlayerSnapshot } from './utils/bgmPlayer';
 
 import { SlideFrame } from './components/shared/SlideFrame';
 import { CurriculumSwitcher } from './components/shared/CurriculumSwitcher';
@@ -89,6 +90,7 @@ import {
 } from './data/homework';
 
 import { SettingsPopover } from './components/features/SettingsPopover';
+import { SoundCenterPopover } from './components/features/SoundCenterPopover';
 import { WordLookupPopover } from './components/features/WordLookupPopover';
 import { FlashcardStudio } from './components/flashcard/FlashcardStudio';
 import { LessonSidebar } from './components/features/LessonSidebar';
@@ -468,22 +470,30 @@ export default function App() {
     return resolveInitialPrismCursor(saved);
   });
 
-  const [waterDropSoundEnabled, setWaterDropSoundEnabled] = useState<boolean>(
-    () => loadWaterDropSoundEnabled()
+  const [clickSoundType, setClickSoundType] = useState<ClickSoundType>(() =>
+    loadClickSoundType()
+  );
+  const [soundCenterOpen, setSoundCenterOpen] = useState<boolean>(false);
+  const [bgmState, setBgmState] = useState<BgmPlayerSnapshot>(() =>
+    bgmPlayer.getSnapshot()
   );
 
   useEffect(() => {
-    saveWaterDropSoundEnabled(waterDropSoundEnabled);
-  }, [waterDropSoundEnabled]);
+    return bgmPlayer.subscribe((next) => setBgmState(next));
+  }, []);
 
-  // Global water-drop click sound across all interactive controls
   useEffect(() => {
-    if (!waterDropSoundEnabled) return;
+    saveClickSoundType(clickSoundType);
+  }, [clickSoundType]);
+
+  // Global click sound across all interactive controls (6 acoustic styles or off)
+  useEffect(() => {
+    if (clickSoundType === 'off') return;
 
     const handleGlobalPointerDown = (e: PointerEvent) => {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
-      if (isWaterDropInteractiveTarget(e.target)) {
-        playWaterDropSound();
+      if (isInteractiveClickTarget(e.target)) {
+        playClickSound(clickSoundType);
       }
     };
 
@@ -496,7 +506,7 @@ export default function App() {
         capture: true,
       });
     };
-  }, [waterDropSoundEnabled]);
+  }, [clickSoundType]);
 
   const isMobileMode = viewMode === 'mobile';
   const isDark = themeMode === 'dark';
@@ -572,6 +582,7 @@ export default function App() {
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const settingsBtnRef = useRef<HTMLButtonElement | null>(null);
+  const soundBtnRef = useRef<HTMLButtonElement | null>(null);
   const sectionNavRef = useRef<HTMLElement | null>(null);
 
   const activeMeta = CURRICULUM_META[curriculum];
@@ -1351,45 +1362,98 @@ export default function App() {
             <span>Tạo bài AI</span>
           </button>
 
-          <button
-            type="button"
-            data-testid="water-drop-sound-toggle"
-            onClick={() => {
-              setWaterDropSoundEnabled((prev) => {
-                const next = !prev;
-                if (next) {
-                  playWaterDropSound({ force: true });
+          {/* Sound Center Popover Anchor & Trigger */}
+          <div className="relative">
+            <button
+              ref={soundBtnRef}
+              type="button"
+              data-testid="sound-center-button"
+              data-bgm-playing={bgmState.isPlaying ? 'true' : 'false'}
+              aria-expanded={soundCenterOpen}
+              aria-haspopup="dialog"
+              aria-label={
+                bgmState.isPlaying
+                  ? 'Trung tâm Âm thanh (Nhạc nền đang phát)'
+                  : 'Trung tâm Âm thanh'
+              }
+              title={
+                bgmState.isPlaying
+                  ? 'Trung tâm Âm thanh · Nhạc nền đang phát'
+                  : 'Trung tâm Âm thanh'
+              }
+              onClick={() => {
+                if (soundCenterOpen) {
+                  setSoundCenterOpen(false);
+                } else {
+                  setSettingsOpen(false);
+                  scheduleWaterDropAction(() => setSoundCenterOpen(true));
                 }
-                return next;
-              });
-            }}
-            aria-pressed={waterDropSoundEnabled}
-            aria-label={
-              waterDropSoundEnabled
-                ? 'Âm thanh giọt nước: Bật (bấm để tắt)'
-                : 'Âm thanh giọt nước: Tắt (bấm để bật)'
-            }
-            title={`Âm thanh giọt nước: ${waterDropSoundEnabled ? 'Bật' : 'Tắt'}`}
-            className={`oppo-water-btn inline-flex items-center justify-center w-8 h-8 rounded-xl border transition-colors cursor-pointer shrink-0 ${
-              waterDropSoundEnabled
-                ? isDark
-                  ? 'text-sky-300'
-                  : isFullscreen
-                    ? 'text-sky-200'
-                    : 'text-sky-600'
-                : isDark
-                  ? 'text-slate-500'
-                  : isFullscreen
-                    ? 'text-white/50'
-                    : 'text-slate-400'
-            }`}
-          >
-            {waterDropSoundEnabled ? (
-              <Droplet className="w-4 h-4 fill-current/25" />
-            ) : (
-              <DropletOff className="w-4 h-4" />
-            )}
-          </button>
+              }}
+              className={`relative inline-flex items-center justify-center w-8 h-8 rounded-xl border transition-colors cursor-pointer shrink-0 ${
+                soundCenterOpen
+                  ? 'oppo-water-btn-green text-white'
+                  : bgmState.isPlaying
+                    ? isDark
+                      ? 'oppo-water-btn-soft-green text-[#86EFAC]'
+                      : isFullscreen
+                        ? 'oppo-water-btn text-[#FFC107]'
+                        : 'oppo-water-btn-soft-green text-[#2E7D32]'
+                    : clickSoundType !== 'off'
+                      ? isDark
+                        ? 'oppo-water-btn text-sky-300'
+                        : isFullscreen
+                          ? 'oppo-water-btn text-sky-200'
+                          : 'oppo-water-btn text-sky-600'
+                      : isDark
+                        ? 'oppo-water-btn text-slate-400'
+                        : isFullscreen
+                          ? 'oppo-water-btn text-white/60'
+                          : 'oppo-water-btn text-slate-500'
+              }`}
+            >
+              <Music className="w-4 h-4 shrink-0" />
+              {bgmState.isPlaying && (
+                <span
+                  data-testid="bgm-playing-wave"
+                  aria-hidden="true"
+                  className="absolute -top-0.5 -right-0.5 inline-flex items-end gap-[1.5px] px-1 py-0.5 rounded-full bg-[#559E2D] shadow-sm"
+                >
+                  <span className="w-[2px] h-1.5 rounded-full bg-white animate-pulse" />
+                  <span className="w-[2px] h-2.5 rounded-full bg-white animate-pulse" />
+                  <span className="w-[2px] h-1 rounded-full bg-white animate-pulse" />
+                </span>
+              )}
+            </button>
+
+            <SoundCenterPopover
+              open={soundCenterOpen}
+              themeMode={themeMode}
+              clickSoundType={clickSoundType}
+              bgmState={bgmState}
+              anchorRef={soundBtnRef}
+              onSelectClickSound={setClickSoundType}
+              onSetBgmSourceMode={(mode) => bgmPlayer.setSourceMode(mode)}
+              onToggleBgmPlay={() => bgmPlayer.togglePlay()}
+              onPrevBgmTrack={() => bgmPlayer.stepTrack(-1)}
+              onNextBgmTrack={() => bgmPlayer.stepTrack(1)}
+              onSelectBgmTrack={(trackId) => bgmPlayer.selectTrack(trackId, true)}
+              onPlayYoutubeUrl={(url, title) =>
+                bgmPlayer.playYoutubeFromInput(url, title)
+              }
+              onSaveYoutubeUrl={(url, title) =>
+                bgmPlayer.saveYoutubeFromInput(url, title)
+              }
+              onSelectYoutubeTrack={(trackId) =>
+                bgmPlayer.selectYoutubeTrack(trackId, true)
+              }
+              onRemoveYoutubeTrack={(trackId) =>
+                bgmPlayer.removeYoutubeTrack(trackId)
+              }
+              onSetBgmLoopMode={(mode) => bgmPlayer.setLoopMode(mode)}
+              onSetBgmVolume={(vol) => bgmPlayer.setVolume(vol)}
+              onClose={() => setSoundCenterOpen(false)}
+            />
+          </div>
 
           <button
             type="button"
@@ -1423,6 +1487,7 @@ export default function App() {
                 if (settingsOpen) {
                   setSettingsOpen(false);
                 } else {
+                  setSoundCenterOpen(false);
                   scheduleWaterDropAction(() => setSettingsOpen(true));
                 }
               }}
