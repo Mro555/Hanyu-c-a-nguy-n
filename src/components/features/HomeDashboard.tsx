@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Snowflake,
   Sparkles,
+  User,
   Volume2,
 } from 'lucide-react';
 import { HskCurriculum, LessonData, LessonOutline } from '../../types/lesson';
@@ -50,6 +51,8 @@ interface HomeDashboardProps {
   speechRate: number;
   isDark: boolean;
   isMobileMode?: boolean;
+  activeProfileName?: string | null;
+  onOpenProfileModal?: () => void;
 }
 
 const HEATMAP_DAY_LABELS: Record<number, string> = {
@@ -103,6 +106,8 @@ export function HomeDashboard({
   speechRate,
   isDark,
   isMobileMode = false,
+  activeProfileName = null,
+  onOpenProfileModal,
 }: HomeDashboardProps) {
   const [selectedLessonIds, setSelectedLessonIds] = useState<number[]>([]);
   const [hoveredCell, setHoveredCell] = useState<HeatmapCell | null>(null);
@@ -385,7 +390,7 @@ export function HomeDashboard({
               data-testid="home-date-label"
               className="text-xs font-bold uppercase tracking-wider text-[#2E7D32] dark:text-emerald-400 tabular-nums"
             >
-              {formattedToday} · {greeting}, Nguyên
+              {formattedToday} · {greeting}, {activeProfileName || 'Nguyên'}
             </p>
             <h1 className="text-2xl sm:text-[28px] font-black tracking-tight text-slate-900 dark:text-slate-50 leading-tight">
               Sảnh chờ học tập{' '}
@@ -395,19 +400,48 @@ export function HomeDashboard({
             </h1>
           </div>
 
-          {currentLessonData && (
-            <button
-              type="button"
-              data-testid="home-resume-lesson-btn"
-              onClick={() => onOpenLesson(currentLessonId)}
-              className="oppo-water-btn-green inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border text-white text-xs sm:text-sm font-extrabold cursor-pointer self-start sm:self-auto shrink-0 whitespace-nowrap"
-            >
-              <Play className="w-3.5 h-3.5 fill-current shrink-0" />
-              <span>
-                Tiếp tục {activeMeta.shortLabel} · Bài {currentLessonId}
-              </span>
-            </button>
-          )}
+          <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto shrink-0">
+            {onOpenProfileModal && (
+              <button
+                type="button"
+                data-testid="home-profile-btn"
+                onClick={onOpenProfileModal}
+                aria-label={
+                  activeProfileName
+                    ? `Quản lý tài khoản ${activeProfileName}`
+                    : 'Nhập tên để lưu dữ liệu riêng'
+                }
+                className={`oppo-water-btn inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-extrabold cursor-pointer whitespace-nowrap max-w-[200px] ${
+                  activeProfileName
+                    ? isDark
+                      ? 'text-[#86EFAC]'
+                      : 'text-[#2E7D32]'
+                    : isDark
+                      ? 'text-slate-100'
+                      : 'text-slate-800'
+                }`}
+              >
+                <User className="w-4 h-4 shrink-0" />
+                <span className="truncate">
+                  {activeProfileName || 'Nhập tên'}
+                </span>
+              </button>
+            )}
+
+            {currentLessonData && (
+              <button
+                type="button"
+                data-testid="home-resume-lesson-btn"
+                onClick={() => onOpenLesson(currentLessonId)}
+                className="oppo-water-btn-green inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border text-white text-xs sm:text-sm font-extrabold cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                <span>
+                  Tiếp tục {activeMeta.shortLabel} · Bài {currentLessonId}
+                </span>
+              </button>
+            )}
+          </div>
         </section>
 
         {/* ============================================================

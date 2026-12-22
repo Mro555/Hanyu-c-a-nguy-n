@@ -16,6 +16,12 @@ import {
   SidebarWaveSpringState,
   stepSidebarWaveSpring,
 } from '../../utils/sidebarWavePhysics';
+import {
+  createInitialLiquidScrollInertia,
+  injectLiquidScrollVelocity,
+  LiquidScrollInertiaState,
+  stepLiquidScrollInertia,
+} from '../../utils/lessonProgress';
 
 interface LessonSidebarProps {
   open: boolean;
@@ -24,6 +30,7 @@ interface LessonSidebarProps {
   outlines: LessonOutline[];
   loadedLessons: Record<number, LessonData>;
   currentLessonId: number;
+  lessonProgressPercents: Record<number, number>;
   onSelectLesson: (lessonId: number) => void;
   onOpenAiImporter: (targetLessonId: number) => void;
   onClose: () => void;
@@ -36,16 +43,29 @@ export function LessonSidebar({
   outlines,
   loadedLessons,
   currentLessonId,
+  lessonProgressPercents,
   onSelectLesson,
   onOpenAiImporter,
   onClose,
 }: LessonSidebarProps) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [liquidRevealed, setLiquidRevealed] = useState(false);
+
+  const listRef = useRef<HTMLDivElement | null>(null);
   const itemRefs = useRef<Array<HTMLDivElement | null>>([]);
   const targetIdxRef = useRef<number | null>(null);
   const waveStateRef = useRef<SidebarWaveSpringState>(createInitialSidebarWaveState());
   const rafIdRef = useRef<number | null>(null);
   const finePointerRef = useRef<boolean>(false);
+
+  // 60fps Liquid Scroll-Velocity Inertia refs (zero React re-renders while scrolling)
+  const liquidInertiaRef = useRef<LiquidScrollInertiaState>(
+    createInitialLiquidScrollInertia()
+  );
+  const liquidRafRef = useRef<number | null>(null);
+  const lastScrollTopRef = useRef<number>(0);
+  const lastScrollTimeRef = useRef<number>(0);
+  const reducedMotionRef = useRef<boolean>(false);
 
   const meta = CURRICULUM_META[curriculum];
 
@@ -89,27 +109,99 @@ export function LessonSidebar({
     rafIdRef.current = window.requestAnimationFrame(tick);
   }, [applyWaveFrame]);
 
-  // Reset wave refs cleanly whenever drawer closes or curriculum switches
+  const applyLiquidInertiaVars = useCallback((state: LiquidScrollInertiaState) => {
+    const container = listRef.current;
+    if (!container) return;
+    container.style.setProperty('--liquid-tilt-deg', `${state.tiltDeg.toFixed(2)}deg`);
+    container.style.setProperty('--liquid-slosh-x', `${state.sloshPx.toFixed(2)}px`);
+    container.style.setProperty('--liquid-slosh-skew', `${state.skewDeg.toFixed(2)}deg`);
+  }, []);
+
+  const scheduleLiquidInertiaLoop = useCallback(() => {
+    if (liquidRafRef.current !== null) return;
+
+    const tick = () => {
+      const next = stepLiquidScrollInertia(liquidInertiaRef.current);
+      liquidInertiaRef.current = next;
+      applyLiquidInertiaVars(next);
+
+      if (next.active) {
+        liquidRafRef.current = window.requestAnimationFrame(tick);
+      } else {
+        liquidRafRef.current = null;
+      }
+    };
+
+    liquidRafRef.current = window.requestAnimationFrame(tick);
+  }, [applyLiquidInertiaVars]);
+
+  const handleListScroll = useCallback(
+    (e: React.UIEvent<HTMLDivElement>) => {
+      if (reducedMotionRef.current) return;
+      const el = e.currentTarget;
+      const now = performance.now();
+      const scrollTop = el.scrollTop;
+      const deltaY = scrollTop - lastScrollTopRef.current;
+      const dtMs = lastScrollTimeRef.current > 0 ? now - lastScrollTimeRef.current : 16;
+
+      lastScrollTopRef.current = scrollTop;
+      lastScrollTimeRef.current = now;
+
+      if (Math.abs(deltaY) < 0.25) return;
+      liquidInertiaRef.current = injectLiquidScrollVelocity(
+        liquidInertiaRef.current,
+        deltaY,
+        dtMs
+      );
+      scheduleLiquidInertiaLoop();
+    },
+    [scheduleLiquidInertiaLoop]
+  );
+
+  // Reset wave & liquid physics refs cleanly whenever drawer opens/closes or curriculum switches
   useEffect(() => {
     itemRefs.current = [];
     targetIdxRef.current = null;
     setHoveredIdx(null);
     waveStateRef.current = createInitialSidebarWaveState();
+    liquidInertiaRef.current = createInitialLiquidScrollInertia();
+    lastScrollTopRef.current = 0;
+    lastScrollTimeRef.current = 0;
+
     if (rafIdRef.current !== null) {
       window.cancelAnimationFrame(rafIdRef.current);
       rafIdRef.current = null;
     }
+    if (liquidRafRef.current !== null) {
+      window.cancelAnimationFrame(liquidRafRef.current);
+      liquidRafRef.current = null;
+    }
 
-    if (!open) return;
+    if (!open) {
+      setLiquidRevealed(false);
+      return;
+    }
 
     const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     finePointerRef.current = canHover && !reducedMotion;
+    reducedMotionRef.current = reducedMotion;
+
+    // Trigger elastic liquid-water glide from 0% -> target% upon opening
+    setLiquidRevealed(false);
+    const revealFrame = window.requestAnimationFrame(() => {
+      setLiquidRevealed(true);
+    });
 
     return () => {
+      window.cancelAnimationFrame(revealFrame);
       if (rafIdRef.current !== null) {
         window.cancelAnimationFrame(rafIdRef.current);
         rafIdRef.current = null;
+      }
+      if (liquidRafRef.current !== null) {
+        window.cancelAnimationFrame(liquidRafRef.current);
+        liquidRafRef.current = null;
       }
     };
   }, [open, curriculum]);
@@ -229,10 +321,12 @@ export function LessonSidebar({
               </button>
             </div>
 
-            {/* Lesson List — 3D Proximity Wave Surface (Desktop fine pointer) */}
+            {/* Lesson List — 3D Proximity Wave Surface + 60fps Liquid Glass Scroll Inertia */}
             <div
               key={`wave-list-${curriculum}`}
+              ref={listRef}
               data-testid="lesson-wave-list"
+              onScroll={handleListScroll}
               onMouseLeave={handleListPointerLeave}
               className="lesson-wave-list flex-1 overflow-y-auto overflow-x-hidden slide-scroll pl-3 pr-5 py-2.5 space-y-1.5"
             >
@@ -242,6 +336,12 @@ export function LessonSidebar({
                 const isFull = Boolean(loaded?.isFullContent);
                 const isCurrent = outline.id === currentLessonId;
                 const isHovered = hoveredIdx === idx;
+                const progressPct = Math.max(
+                  0,
+                  Math.min(100, lessonProgressPercents[outline.id] ?? 0)
+                );
+                const showLiquidFill = progressPct > 0;
+                const animatedWidthPct = liquidRevealed ? progressPct : 0;
                 const delaySec =
                   computeStaggerDelayMs(idx, 20, 220, outlines.length) / 1000;
                 const volumeHeader = getVolumeHeaderForOutline(outline, idx);
@@ -294,10 +394,51 @@ export function LessonSidebar({
                         data-testid={`lesson-wave-item-${outline.id}`}
                         data-current={isCurrent ? 'true' : 'false'}
                         data-hovered={isHovered ? 'true' : 'false'}
+                        data-progress={progressPct}
                         onMouseEnter={() => handleRowPointerEnter(idx)}
-                        className="lesson-wave-item relative rounded-xl border px-3.5 py-2.5"
+                        className="lesson-wave-item relative overflow-hidden rounded-xl border px-3.5 py-2.5"
                       >
-                        <div className="flex items-start justify-between gap-2">
+                        {/* Translucent Liquid Glass Water Progress Layer */}
+                        {showLiquidFill && (
+                          <div
+                            data-testid={`lesson-liquid-fill-${outline.id}`}
+                            data-progress={progressPct}
+                            aria-hidden="true"
+                            className="lesson-liquid-water-layer"
+                            style={{
+                              width: `${animatedWidthPct}%`,
+                              opacity: isCurrent ? 1 : 0.72,
+                            }}
+                          >
+                            {/* Soft animated SVG liquid wave crest at leading edge */}
+                            {progressPct < 100 && (
+                              <div className="lesson-liquid-wave-edge">
+                                <svg
+                                  viewBox="0 0 14 200"
+                                  preserveAspectRatio="none"
+                                  className="lesson-liquid-wave-svg"
+                                >
+                                  <path
+                                    d="M0,0 L4,0 Q13,25 4,50 Q-1,75 6,100 Q13,125 4,150 Q-1,175 4,200 L0,200 Z"
+                                    fill={
+                                      isCurrent
+                                        ? 'rgba(52, 211, 153, 0.42)'
+                                        : 'rgba(16, 185, 129, 0.28)'
+                                    }
+                                  />
+                                  <path
+                                    d="M4,0 Q13,25 4,50 Q-1,75 6,100 Q13,125 4,150 Q-1,175 4,200"
+                                    fill="none"
+                                    stroke="rgba(255, 255, 255, 0.46)"
+                                    strokeWidth="1.2"
+                                  />
+                                </svg>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        <div className="relative z-10 flex items-start justify-between gap-2">
                           <button
                             type="button"
                             onClick={() => {
@@ -351,6 +492,22 @@ export function LessonSidebar({
                                 <span>Tạo bằng AI</span>
                               </button>
                             )}
+
+                            {/* Clean tabular-nums liquid progress readout */}
+                            {(progressPct > 0 || isCurrent) && (
+                              <span
+                                data-testid={`lesson-progress-label-${outline.id}`}
+                                className={`text-[11px] font-extrabold tabular-nums whitespace-nowrap ${
+                                  progressPct >= 100
+                                    ? 'text-emerald-700 dark:text-emerald-300'
+                                    : isCurrent
+                                      ? 'text-[#1B5E20] dark:text-[#86EFAC]'
+                                      : 'text-emerald-700/85 dark:text-emerald-300/85'
+                                }`}
+                              >
+                                {progressPct >= 100 ? '✓ 100%' : `${progressPct}%`}
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -365,3 +522,4 @@ export function LessonSidebar({
     </AnimatePresence>
   );
 }
+

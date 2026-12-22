@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
 import {
+  ChevronDown,
   Home,
   Layers,
   Maximize2,
@@ -9,6 +10,7 @@ import {
   Music,
   Settings,
   Sparkles,
+  User,
 } from 'lucide-react';
 import {
   ActiveWordLookup,
@@ -96,6 +98,27 @@ import { FlashcardStudio } from './components/flashcard/FlashcardStudio';
 import { LessonSidebar } from './components/features/LessonSidebar';
 import { AiLessonImporterModal } from './components/features/AiLessonImporterModal';
 import { HomeDashboard } from './components/features/HomeDashboard';
+import { UserProfileModal } from './components/features/UserProfileModal';
+import {
+  computeLessonProgressPercent,
+  LessonFurthestSlideMap,
+  loadLessonFurthestSlides,
+  recordLessonFurthestSlide,
+  saveLessonFurthestSlides,
+} from './utils/lessonProgress';
+import {
+  buildBackupFileName,
+  createProfileBackupPayload,
+  deleteSavedProfile,
+  importProfileBackupJson,
+  loadProfilesIndex,
+  ProfileImportResult,
+  ProfileSwitchResult,
+  restoreActiveProfileOnBoot,
+  signInOrSwitchProfile,
+  syncActiveProfileSnapshot,
+  UserProfileMeta,
+} from './utils/userProfileStorage';
 import { FlashcardItem } from './utils/flashcardEngine';
 import {
   buildMultiLessonFlashcardDeck,
@@ -216,6 +239,16 @@ function persistSlideIndex(
 }
 
 export default function App() {
+  // Restore active user profile vault synchronously on boot before reading any persisted state
+  const [activeProfile, setActiveProfile] = useState<UserProfileMeta | null>(() =>
+    restoreActiveProfileOnBoot()
+  );
+  const [savedProfiles, setSavedProfiles] = useState<UserProfileMeta[]>(() =>
+    loadProfilesIndex()
+  );
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [profileEpoch, setProfileEpoch] = useState(0);
+
   const [curriculum, setCurriculum] = useState<HskCurriculum>(() => {
     let saved: string | null = null;
     try {
@@ -324,6 +357,8 @@ export default function App() {
   const [completedLessons, setCompletedLessons] = useState<number[]>(() =>
     loadCompletedLessons(curriculum)
   );
+  const [lessonFurthestSlides, setLessonFurthestSlides] =
+    useState<LessonFurthestSlideMap>(() => loadLessonFurthestSlides(curriculum));
   const [wrongWordsMap, setWrongWordsMap] = useState<WrongWordsMap>(() =>
     loadWrongWordsMap()
   );
@@ -605,13 +640,56 @@ export default function App() {
     [bookmarks]
   );
 
-  // Track visited slides + auto-mark lesson completed upon reaching Ending slide
+  // Compute granular 0..100% progress per lesson for the Liquid Glass Water bar in LessonSidebar
+  const lessonProgressPercents = useMemo(() => {
+    const completedSet = new Set(completedLessons);
+    let savedSlideMap: Record<number, number> = {};
+    try {
+      savedSlideMap = parseSlideProgressMap(
+        window.localStorage.getItem(getCurriculumStorageKeys(curriculum).slideProgress)
+      );
+    } catch {
+      savedSlideMap = {};
+    }
+
+    const result: Record<number, number> = {};
+    for (const outline of activeOutlines) {
+      const lesson = lessonsMap[outline.id];
+      const totalSlides = lesson ? buildLessonSlides(lesson).length : 1;
+      const recordedFurthest = lessonFurthestSlides[outline.id];
+      const fallbackSlide = savedSlideMap[outline.id];
+      const effectiveFurthest =
+        typeof recordedFurthest === 'number'
+          ? Math.max(recordedFurthest, fallbackSlide ?? 0)
+          : typeof fallbackSlide === 'number' && fallbackSlide > 0
+            ? fallbackSlide
+            : undefined;
+      result[outline.id] = computeLessonProgressPercent(
+        effectiveFurthest,
+        totalSlides,
+        completedSet.has(outline.id)
+      );
+    }
+    return result;
+  }, [activeOutlines, lessonsMap, lessonFurthestSlides, completedLessons, curriculum]);
+
+  // Track visited slides + furthest slide reached + auto-mark lesson completed upon reaching Ending slide
   useEffect(() => {
     if (!currentSlide || activeView !== 'lesson' || flashcardOpen) return;
     setVisitedSlides((prev) => {
       if (prev.has(currentSlide.id)) return prev;
       const next = new Set(prev);
       next.add(currentSlide.id);
+      return next;
+    });
+    setLessonFurthestSlides((prev) => {
+      const { next, changed } = recordLessonFurthestSlide(
+        prev,
+        currentLessonId,
+        slideIndex
+      );
+      if (!changed) return prev;
+      saveLessonFurthestSlides(curriculum, next);
       return next;
     });
     if (currentSlide.type === 'ending') {
@@ -622,7 +700,7 @@ export default function App() {
         return next;
       });
     }
-  }, [currentSlide, activeView, flashcardOpen, currentLessonId, curriculum]);
+  }, [currentSlide, activeView, flashcardOpen, currentLessonId, slideIndex, curriculum]);
 
   // Persist active curriculum, last opened lesson, and per-lesson slide progress
   useEffect(() => {
@@ -640,6 +718,51 @@ export default function App() {
   useEffect(() => {
     persistSlideIndex(curriculum, currentLessonId, slideIndex);
   }, [curriculum, currentLessonId, slideIndex]);
+
+  // Keep active user profile's isolated vault continuously synced with live state
+  useEffect(() => {
+    if (!activeProfile) return;
+    syncActiveProfileSnapshot();
+  }, [
+    activeProfile,
+    curriculum,
+    currentLessonId,
+    slideIndex,
+    lessonFurthestSlides,
+    completedLessons,
+    vocabNotes,
+    bookmarks,
+    homeworkProgressMap,
+    dailyStudyLog,
+    dailyGoal,
+    wrongWordsMap,
+    readingSettings,
+    viewMode,
+    themeMode,
+    slideFontSize,
+    prismCursorEnabled,
+    clickSoundType,
+    bgmState.volume,
+    bgmState.loopMode,
+    bgmState.sourceMode,
+    bgmState.currentTrackId,
+    bgmState.youtubeTracks,
+    bgmState.currentYoutubeTrack,
+    lessonsMap,
+  ]);
+
+  useEffect(() => {
+    if (!activeProfile) return;
+    const flushVault = () => {
+      syncActiveProfileSnapshot();
+    };
+    window.addEventListener('beforeunload', flushVault);
+    document.addEventListener('visibilitychange', flushVault);
+    return () => {
+      window.removeEventListener('beforeunload', flushVault);
+      document.removeEventListener('visibilitychange', flushVault);
+    };
+  }, [activeProfile]);
 
   // Fullscreen sync
   useEffect(() => {
@@ -669,6 +792,14 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (profileModalOpen) {
+          setProfileModalOpen(false);
+          return;
+        }
+        if (soundCenterOpen) {
+          setSoundCenterOpen(false);
+          return;
+        }
         if (settingsOpen) {
           setSettingsOpen(false);
           return;
@@ -687,7 +818,16 @@ export default function App() {
         }
       }
 
-      if (activeView === 'home' || sidebarOpen || flashcardOpen || importerOpen || settingsOpen) return;
+      if (
+        activeView === 'home' ||
+        sidebarOpen ||
+        flashcardOpen ||
+        importerOpen ||
+        settingsOpen ||
+        soundCenterOpen ||
+        profileModalOpen
+      )
+        return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
@@ -712,6 +852,8 @@ export default function App() {
     flashcardOpen,
     importerOpen,
     settingsOpen,
+    soundCenterOpen,
+    profileModalOpen,
   ]);
 
   const handleToggleFullscreen = async () => {
@@ -823,9 +965,16 @@ export default function App() {
 
   const handleSelectLesson = (id: number) => {
     stopSpeaking();
+    const targetLesson = lessonsMap[id] ?? baseLessons[1];
+    const totalSlides = targetLesson ? buildLessonSlides(targetLesson).length : 1;
+    const savedSlide = loadSavedSlideIndexForLesson(
+      curriculum,
+      id,
+      Math.max(0, totalSlides - 1)
+    );
     setCurrentLessonId(id);
     setSlideDirection('forward');
-    setSlideIndex(0);
+    setSlideIndex(savedSlide);
     setActiveLookup(null);
     setFlashcardOpen(false);
     setCustomFlashcardSession(null);
@@ -841,6 +990,114 @@ export default function App() {
     setSidebarOpen(false);
     setActiveView('home');
   };
+
+  const rehydrateAllStateFromStorage = useCallback(() => {
+    stopSpeaking();
+    setActiveLookup(null);
+    setFlashcardOpen(false);
+    setCustomFlashcardSession(null);
+
+    let savedCurriculum: string | null = null;
+    let savedReadingRaw: string | null = null;
+    let savedViewRaw: string | null = null;
+    let savedThemeRaw: string | null = null;
+    let savedFontRaw: string | null = null;
+    let savedPrismRaw: string | null = null;
+    try {
+      savedCurriculum = window.localStorage.getItem(STORAGE_ACTIVE_CURRICULUM_KEY);
+      savedReadingRaw = window.localStorage.getItem(STORAGE_READING_SETTINGS_KEY);
+      savedViewRaw = window.localStorage.getItem(STORAGE_VIEW_MODE_KEY);
+      savedThemeRaw = window.localStorage.getItem(STORAGE_THEME_KEY);
+      savedFontRaw = window.localStorage.getItem(STORAGE_SLIDE_FONT_SIZE_KEY);
+      savedPrismRaw = window.localStorage.getItem(STORAGE_PRISM_CURSOR_KEY);
+    } catch {
+      // ignore storage read errors
+    }
+
+    const nextCurriculum = resolveInitialCurriculum(savedCurriculum);
+    const nextLessonsMap = loadCurriculumLessonsMap(nextCurriculum);
+    const nextLessonId = loadSavedLessonIdForCurriculum(nextCurriculum);
+    const nextLesson =
+      nextLessonsMap[nextLessonId] ??
+      getBaseLessonsForCurriculum(nextCurriculum)[1];
+    const nextTotalSlides = buildLessonSlides(nextLesson).length;
+    const nextSlideIdx = loadSavedSlideIndexForLesson(
+      nextCurriculum,
+      nextLessonId,
+      Math.max(0, nextTotalSlides - 1)
+    );
+    const nextKeys = getCurriculumStorageKeys(nextCurriculum);
+    const width = typeof window !== 'undefined' ? window.innerWidth : 1280;
+
+    setCurriculum(nextCurriculum);
+    setLessonsMap(nextLessonsMap);
+    setCurrentLessonId(nextLessonId);
+    setSlideDirection('none');
+    setSlideIndex(nextSlideIdx);
+    setBookmarks(loadFromStorage<BookmarkedWord[]>(nextKeys.bookmarks, []));
+    setVocabNotes(loadVocabNotes(nextCurriculum));
+    setHomeworkProgressMap(loadHomeworkProgressMap(nextCurriculum));
+    setCompletedLessons(loadCompletedLessons(nextCurriculum));
+    setLessonFurthestSlides(loadLessonFurthestSlides(nextCurriculum));
+    setDailyStudyLog(loadDailyStudyLog());
+    setDailyGoal(loadDailyGoal());
+    setWrongWordsMap(loadWrongWordsMap());
+    setReadingSettings(parsePersistedReadingSettings(savedReadingRaw));
+    setViewMode(resolveInitialViewMode(savedViewRaw, width));
+    setThemeMode(resolveInitialTheme(savedThemeRaw));
+    setSlideFontSize(resolveInitialSlideFontSize(savedFontRaw));
+    setPrismCursorEnabled(resolveInitialPrismCursor(savedPrismRaw));
+    setClickSoundType(loadClickSoundType());
+    setExerciseScores({});
+    setVisitedSlides(new Set());
+    bgmPlayer.reloadFromStorage();
+    setProfileEpoch((prev) => prev + 1);
+  }, []);
+
+  const handleSignInOrSwitchProfile = useCallback(
+    (rawName: string): ProfileSwitchResult => {
+      const result = signInOrSwitchProfile(rawName);
+      if (!result.ok || !result.profile) return result;
+      setActiveProfile(result.profile);
+      setSavedProfiles(loadProfilesIndex());
+      rehydrateAllStateFromStorage();
+      return result;
+    },
+    [rehydrateAllStateFromStorage]
+  );
+
+  const handleDeleteProfile = useCallback((profileId: string) => {
+    deleteSavedProfile(profileId);
+    setSavedProfiles(loadProfilesIndex());
+  }, []);
+
+  const handleExportProfileBackup = useCallback(() => {
+    const payload = createProfileBackupPayload();
+    const json = JSON.stringify(payload, null, 2);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = buildBackupFileName(activeProfile);
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, [activeProfile]);
+
+  const handleImportProfileBackup = useCallback(
+    (rawJson: string): ProfileImportResult => {
+      const result = importProfileBackupJson(rawJson);
+      if (!result.ok) return result;
+      if (result.profile) {
+        setActiveProfile(result.profile);
+      }
+      setSavedProfiles(loadProfilesIndex());
+      rehydrateAllStateFromStorage();
+      return result;
+    },
+    [rehydrateAllStateFromStorage]
+  );
 
   const handleStartCustomFlashcards = (lessonIds: number[]) => {
     const deck = buildMultiLessonFlashcardDeck(curriculum, lessonIds, lessonsMap);
@@ -908,6 +1165,7 @@ export default function App() {
       setVocabNotes(loadVocabNotes(nextCurriculum));
       setHomeworkProgressMap(loadHomeworkProgressMap(nextCurriculum));
       setCompletedLessons(loadCompletedLessons(nextCurriculum));
+      setLessonFurthestSlides(loadLessonFurthestSlides(nextCurriculum));
       setExerciseScores({});
       setVisitedSlides(new Set());
       setReadingSettings((prev) => ({ ...prev, maskedSpeaker: null }));
@@ -1043,7 +1301,13 @@ export default function App() {
             showTranslation={readingSettings.showTranslation}
             speechRate={readingSettings.speechRate}
             overlaysOpen={
-              sidebarOpen || flashcardOpen || importerOpen || settingsOpen || Boolean(activeLookup)
+              sidebarOpen ||
+              flashcardOpen ||
+              importerOpen ||
+              settingsOpen ||
+              soundCenterOpen ||
+              profileModalOpen ||
+              Boolean(activeLookup)
             }
             onTogglePinyin={() =>
               handleUpdateSettings({
@@ -1109,7 +1373,7 @@ export default function App() {
       case 'study_summary':
         return currentLesson.studySummary ? (
           <StudySummarySlide
-            key={`${curriculum}-${currentSlide.id}`}
+            key={`${profileEpoch}-${curriculum}-${currentSlide.id}`}
             curriculum={curriculum}
             lessonId={currentLesson.id}
             summary={currentLesson.studySummary}
@@ -1179,7 +1443,7 @@ export default function App() {
       {/* Ultra-Clean Single-Row Top Header (~52px) */}
       <header
         data-testid="app-header"
-        className={`h-[52px] shrink-0 px-2.5 sm:px-5 flex items-center justify-between gap-2 sm:gap-4 border-b transition-colors z-30 ${
+        className={`h-[52px] shrink-0 px-2 sm:px-3 flex items-center justify-between gap-1 sm:gap-2 border-b transition-colors z-30 ${
           isDark
             ? 'bg-[#1E293B] border-[#334155] text-slate-100'
             : isFullscreen
@@ -1187,15 +1451,15 @@ export default function App() {
               : 'bg-white border-slate-200/90 text-slate-900'
         }`}
       >
-        {/* Left: Home Button + Lesson Drawer Button + HSK 3/4 Switcher + Clean Section Navigation */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 lg:gap-3 min-w-0 flex-1">
+        {/* Left: Home Button + Dynamic Lesson Drawer Button + HSK 3/4 Switcher + Clean Section Navigation */}
+        <div className="flex items-center gap-1 sm:gap-1.5 min-w-0 flex-1">
           <button
             type="button"
             data-testid="nav-home-btn"
             onClick={() => scheduleWaterDropAction(handleGoHome)}
             aria-label="Quay về Sảnh chờ"
             aria-current={activeView === 'home' && !flashcardOpen ? 'page' : undefined}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-1.5 px-2 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeView === 'home' && !flashcardOpen
                 ? 'oppo-water-btn-green text-white'
                 : isDark
@@ -1205,16 +1469,20 @@ export default function App() {
                     : 'oppo-water-btn-soft-green text-[#2E7D32]'
             }`}
           >
-            <Home className="w-4 h-4 shrink-0" />
+            <Home className="w-3.5 h-3.5 shrink-0" />
             <span>Sảnh chờ</span>
           </button>
 
           <button
             type="button"
             data-testid="lesson-drawer-btn"
-            onClick={() => scheduleWaterDropAction(() => setSidebarOpen(true))}
-            aria-label={`Mở danh mục ${activeMeta.lessonCount} bài ${activeMeta.fullTitleVn}`}
-            className={`oppo-water-btn-soft-green inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl border text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            onClick={() => scheduleWaterDropAction(() => setSidebarOpen((prev) => !prev))}
+            aria-label={
+              activeView === 'lesson'
+                ? `Mở danh sách bài học (đang học Bài ${currentLessonId})`
+                : `Mở danh sách ${activeMeta.lessonCount} bài ${activeMeta.fullTitleVn}`
+            }
+            className={`oppo-water-btn-soft-green inline-flex items-center gap-1 px-2 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               isDark
                 ? 'text-[#86EFAC]'
                 : isFullscreen
@@ -1222,8 +1490,11 @@ export default function App() {
                   : 'text-[#2E7D32]'
             }`}
           >
-            <Menu className="w-4 h-4 shrink-0" />
-            <span className="hidden md:inline">{activeMeta.rangeLabel}</span>
+            <Menu className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden md:inline">
+              {activeView === 'lesson' ? `Bài ${currentLessonId}` : 'Danh sách bài'}
+            </span>
+            <ChevronDown className="hidden md:inline w-3.5 h-3.5 opacity-75 shrink-0" />
           </button>
 
           <CurriculumSwitcher
@@ -1263,7 +1534,7 @@ export default function App() {
               <nav
                 ref={sectionNavRef}
                 aria-label="Nhảy nhanh theo mục bài học"
-                className="relative hidden sm:flex items-center gap-1 md:gap-2 overflow-x-auto no-scrollbar min-w-0"
+                className="relative hidden sm:flex items-center gap-0.5 xl:gap-1 overflow-x-auto no-scrollbar min-w-0"
               >
                 <MorphingTabIndicator
                   containerRef={sectionNavRef}
@@ -1289,7 +1560,7 @@ export default function App() {
                         if (flashcardOpen) setSlideLayerPopped(true);
                         goToSlide(sectionStarts[item.key]);
                       }}
-                      className={`px-1.5 md:px-2 py-1.5 text-xs md:text-[13px] font-semibold border-b-2 border-transparent transition-colors cursor-pointer whitespace-nowrap shrink-0 rounded-md ${
+                      className={`px-1.5 xl:px-2 py-1.5 text-xs font-semibold border-b-2 border-transparent transition-colors cursor-pointer whitespace-nowrap shrink-0 rounded-md ${
                         isActive
                           ? isDark
                             ? 'text-[#86EFAC]'
@@ -1312,8 +1583,8 @@ export default function App() {
           )}
         </div>
 
-        {/* Right: Flashcard, AI Creator, Fullscreen Icon, and Settings Popover Trigger (OPPO Water-Drop Buttons) */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        {/* Right: Flashcard, AI Creator, Sound Center, Fullscreen, User Profile, and Settings */}
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -1329,7 +1600,7 @@ export default function App() {
             }}
             aria-label={flashcardOpen ? 'Đóng Flashcard' : 'Mở thẻ Flashcard'}
             aria-pressed={flashcardOpen}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-2 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
               flashcardOpen
                 ? 'oppo-water-btn-green text-white'
                 : isDark
@@ -1356,7 +1627,9 @@ export default function App() {
                 setImporterOpen(true);
               });
             }}
-            className="oppo-water-btn-green hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+            className={`oppo-water-btn-green hidden ${
+              activeView === 'lesson' ? '2xl:inline-flex' : 'xl:inline-flex'
+            } items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap`}
           >
             <Sparkles className="w-3.5 h-3.5 text-[#FFC107] shrink-0" />
             <span>Tạo bài AI</span>
@@ -1475,6 +1748,47 @@ export default function App() {
             )}
           </button>
 
+          {/* User Profile Trigger (Next to Settings) */}
+          <button
+            type="button"
+            data-testid="navbar-profile-btn"
+            onClick={() => {
+              setSettingsOpen(false);
+              setSoundCenterOpen(false);
+              scheduleWaterDropAction(() => setProfileModalOpen(true));
+            }}
+            aria-label={
+              activeProfile
+                ? `Tài khoản ${activeProfile.name} (bấm để quản lý)`
+                : 'Nhập tên tài khoản để lưu dữ liệu riêng'
+            }
+            title={
+              activeProfile
+                ? `Đang học với tài khoản: ${activeProfile.name}`
+                : 'Nhập tên để lưu tiến độ học riêng'
+            }
+            className={`inline-flex items-center gap-1.5 px-2 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 max-w-[116px] ${
+              profileModalOpen
+                ? 'oppo-water-btn-green text-white'
+                : activeProfile
+                  ? isDark
+                    ? 'oppo-water-btn-soft-green text-[#86EFAC]'
+                    : isFullscreen
+                      ? 'oppo-water-btn text-white'
+                      : 'oppo-water-btn-soft-green text-[#2E7D32]'
+                  : isDark
+                    ? 'oppo-water-btn text-slate-100'
+                    : isFullscreen
+                      ? 'oppo-water-btn text-white'
+                      : 'oppo-water-btn text-slate-800'
+            }`}
+          >
+            <User className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">
+              {activeProfile ? activeProfile.name : 'Nhập tên'}
+            </span>
+          </button>
+
           {/* Settings Popover Anchor & Trigger */}
           <div className="relative">
             <button
@@ -1488,10 +1802,11 @@ export default function App() {
                   setSettingsOpen(false);
                 } else {
                   setSoundCenterOpen(false);
+                  setProfileModalOpen(false);
                   scheduleWaterDropAction(() => setSettingsOpen(true));
                 }
               }}
-              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-2 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 settingsOpen
                   ? 'oppo-water-btn-green text-white'
                   : isDark
@@ -1502,7 +1817,7 @@ export default function App() {
               }`}
             >
               <Settings className="w-3.5 h-3.5 shrink-0" />
-              <span>Cài đặt</span>
+              <span className="hidden sm:inline">Cài đặt</span>
             </button>
 
             <SettingsPopover
@@ -1552,7 +1867,7 @@ export default function App() {
             className="w-full h-full min-h-0 flex flex-col liquid-layer-push"
           >
             <FlashcardStudio
-              key={`${curriculum}-${customFlashcardSession?.kind ?? 'standard'}-${customFlashcardSession?.title ?? currentLesson.id}`}
+              key={`${profileEpoch}-${curriculum}-${customFlashcardSession?.kind ?? 'standard'}-${customFlashcardSession?.title ?? currentLesson.id}`}
               currentLesson={currentLesson}
               lessonsMap={lessonsMap}
               bookmarks={bookmarks}
@@ -1611,7 +1926,7 @@ export default function App() {
           </div>
         ) : activeView === 'home' ? (
           <div
-            key="home-dashboard-view"
+            key={`home-dashboard-view-${profileEpoch}`}
             className="w-full h-full min-h-0 flex flex-col"
           >
             <HomeDashboard
@@ -1632,11 +1947,13 @@ export default function App() {
               speechRate={readingSettings.speechRate}
               isDark={isDark}
               isMobileMode={isMobileMode}
+              activeProfileName={activeProfile?.name ?? null}
+              onOpenProfileModal={() => setProfileModalOpen(true)}
             />
           </div>
         ) : (
           <div
-            key="slide-view"
+            key={`slide-view-${profileEpoch}`}
             className={`${
               isMobileMode
                 ? 'w-full flex-1 min-h-0 md:flex-none flex flex-col items-center justify-center'
@@ -1649,7 +1966,7 @@ export default function App() {
               slideIndex={slideIndex}
               totalSlides={slides.length}
               slideLabel={currentSlide.label}
-              slideKey={`${curriculum}-${currentLesson.id}-${currentSlide.id}`}
+              slideKey={`${profileEpoch}-${curriculum}-${currentLesson.id}-${currentSlide.id}`}
               slideDirection={slideDirection}
               slideFontSize={slideFontSize}
               isMobileMode={isMobileMode}
@@ -1690,6 +2007,7 @@ export default function App() {
         outlines={activeOutlines}
         loadedLessons={lessonsMap}
         currentLessonId={currentLessonId}
+        lessonProgressPercents={lessonProgressPercents}
         onSelectLesson={handleSelectLesson}
         onOpenAiImporter={(targetId) => {
           setImporterTargetId(targetId);
@@ -1706,6 +2024,19 @@ export default function App() {
         outlines={activeOutlines}
         onClose={() => setImporterOpen(false)}
         onLessonCreated={handleLessonCreated}
+      />
+
+      {/* User Profile Account Manager Modal (100% Isolated Data + JSON Backup/Restore) */}
+      <UserProfileModal
+        open={profileModalOpen}
+        isDark={isDark}
+        activeProfile={activeProfile}
+        savedProfiles={savedProfiles}
+        onSignInOrSwitch={handleSignInOrSwitchProfile}
+        onDeleteProfile={handleDeleteProfile}
+        onExportBackup={handleExportProfileBackup}
+        onImportBackup={handleImportProfileBackup}
+        onClose={() => setProfileModalOpen(false)}
       />
     </div>
     </MotionConfig>

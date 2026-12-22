@@ -889,6 +889,63 @@ class GlobalBgmPlayer {
       this.emit();
     }
   }
+
+  /**
+   * Re-reads all persisted BGM settings & YouTube favorites from localStorage
+   * after switching user profiles or restoring a JSON backup.
+   */
+  public reloadFromStorage(): void {
+    this.ensureInitialized();
+    this.pauseMp3Silently();
+    this.pauseYoutubeSilently();
+    this.isPlaying = false;
+    this.isLoading = false;
+    this.playingSource = null;
+    this.errorMessage = null;
+    this.youtubeErrorMessage = null;
+
+    try {
+      this.volume = resolveBgmVolume(
+        window.localStorage.getItem(BGM_VOLUME_STORAGE_KEY)
+      );
+      this.loopMode = resolveBgmLoopMode(
+        window.localStorage.getItem(BGM_LOOP_MODE_STORAGE_KEY)
+      );
+      this.sourceMode = resolveBgmSourceMode(
+        window.localStorage.getItem(BGM_SOURCE_MODE_STORAGE_KEY)
+      );
+      const savedTrackId = window.localStorage.getItem(BGM_TRACK_ID_STORAGE_KEY);
+      if (savedTrackId && this.tracks.some((t) => t.id === savedTrackId)) {
+        this.currentTrackId = savedTrackId;
+      } else {
+        this.currentTrackId = this.tracks[0]?.id ?? DEFAULT_BGM_PLAYLIST[0].id;
+      }
+
+      this.youtubeTracks = parseYoutubeFavoritesJson(
+        window.localStorage.getItem(YOUTUBE_FAVORITES_STORAGE_KEY)
+      );
+      const savedYtId = window.localStorage.getItem(YOUTUBE_ACTIVE_ID_STORAGE_KEY);
+      if (savedYtId) {
+        this.currentYoutubeTrack =
+          this.youtubeTracks.find((t) => t.id === savedYtId) ??
+          this.youtubeTracks[0] ??
+          null;
+      } else {
+        this.currentYoutubeTrack = this.youtubeTracks[0] ?? null;
+      }
+    } catch {
+      // ignore storage read errors
+    }
+
+    if (this.audio) {
+      this.audio.loop = this.loopMode === 'single';
+    }
+    if (this.ytController) {
+      this.ytController.setLoopMode(this.loopMode);
+    }
+    this.applyTargetVolume(false);
+    this.emit();
+  }
 }
 
 export const bgmPlayer = new GlobalBgmPlayer();
