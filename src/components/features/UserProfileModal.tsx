@@ -1,8 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  BookLock,
   Check,
+  Crown,
   Download,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
   LogIn,
+  LogOut,
   ShieldCheck,
   Trash2,
   Upload,
@@ -11,20 +18,50 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ADMIN_DISPLAY_NAME,
+  ADMIN_IMPERSONATION_ERROR_MSG,
+  AdminLoginResult,
+  AdminNoteSlideType,
+  AdminSession,
+  AdminVaultCourse,
+  AdminVaultImportResult,
+  AdminVaultMeta,
+  AdminVaultNotesStore,
+  isReservedAdminUsername,
+} from '../../utils/adminAuthVault';
+import {
   ProfileImportResult,
   ProfileSwitchResult,
   UserProfileMeta,
 } from '../../utils/userProfileStorage';
+import { AdminNotesVaultPanel } from './AdminNotesVaultPanel';
+
+type ModalTab = 'regular' | 'admin' | 'vault';
 
 interface UserProfileModalProps {
   open: boolean;
   isDark: boolean;
   activeProfile: UserProfileMeta | null;
   savedProfiles: UserProfileMeta[];
+  adminSession: AdminSession | null;
+  adminVaultNotes: AdminVaultNotesStore;
+  adminVaultMeta: AdminVaultMeta | null;
   onSignInOrSwitch: (rawName: string) => ProfileSwitchResult;
   onDeleteProfile: (profileId: string) => void;
   onExportBackup: () => void;
   onImportBackup: (rawJson: string) => ProfileImportResult;
+  onAdminLogin: (username: string, password: string) => Promise<AdminLoginResult>;
+  onAdminLogout: () => void;
+  onUpdateAdminVaultNote: (params: {
+    course: AdminVaultCourse;
+    lessonId: number;
+    slideType: AdminNoteSlideType;
+    id: string;
+    label: string;
+    content: string;
+  }) => void;
+  onExportAdminVault: () => void;
+  onImportAdminVault: (rawJson: string) => AdminVaultImportResult;
   onClose: () => void;
 }
 
@@ -45,34 +82,90 @@ export function UserProfileModal({
   isDark,
   activeProfile,
   savedProfiles,
+  adminSession,
+  adminVaultNotes,
+  adminVaultMeta,
   onSignInOrSwitch,
   onDeleteProfile,
   onExportBackup,
   onImportBackup,
+  onAdminLogin,
+  onAdminLogout,
+  onUpdateAdminVaultNote,
+  onExportAdminVault,
+  onImportAdminVault,
   onClose,
 }: UserProfileModalProps) {
+  const isAdmin = Boolean(adminSession?.active);
+
+  const [activeTab, setActiveTab] = useState<ModalTab>('regular');
   const [nameInput, setNameInput] = useState('');
+  const [adminUserInput, setAdminUserInput] = useState('');
+  const [adminPassInput, setAdminPassInput] = useState('');
+  const [showAdminPass, setShowAdminPass] = useState(false);
+  const [adminSubmitting, setAdminSubmitting] = useState(false);
+  const [impersonationBlocked, setImpersonationBlocked] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
   } | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const regularInputRef = useRef<HTMLInputElement | null>(null);
+  const adminUserInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    setActiveTab(isAdmin ? 'admin' : 'regular');
     setNameInput('');
+    setAdminUserInput('');
+    setAdminPassInput('');
+    setShowAdminPass(false);
+    setAdminSubmitting(false);
+    setImpersonationBlocked(false);
     setFeedback(null);
     const timer = window.setTimeout(() => {
-      inputRef.current?.focus();
+      if (!isAdmin) {
+        regularInputRef.current?.focus();
+      }
     }, 60);
     return () => window.clearTimeout(timer);
-  }, [open]);
+  }, [open, isAdmin]);
+
+  // If Admin logs out while viewing the Vault tab, immediately leave Vault tab
+  useEffect(() => {
+    if (!isAdmin && activeTab === 'vault') {
+      setActiveTab('regular');
+    }
+  }, [isAdmin, activeTab]);
 
   if (!open) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleTabChange = (nextTab: ModalTab) => {
+    if (nextTab === 'vault' && !isAdmin) return;
+    setActiveTab(nextTab);
+    setFeedback(null);
+    setImpersonationBlocked(false);
+    if (nextTab === 'admin' && !isAdmin) {
+      window.setTimeout(() => adminUserInputRef.current?.focus(), 40);
+    } else if (nextTab === 'regular') {
+      window.setTimeout(() => regularInputRef.current?.focus(), 40);
+    }
+  };
+
+  const handleSubmitRegular = (e: React.FormEvent) => {
     e.preventDefault();
+    setImpersonationBlocked(false);
+
+    if (isReservedAdminUsername(nameInput)) {
+      setImpersonationBlocked(true);
+      setFeedback({
+        type: 'error',
+        text: ADMIN_IMPERSONATION_ERROR_MSG,
+      });
+      return;
+    }
+
     const res = onSignInOrSwitch(nameInput);
     if (!res.ok) {
       setFeedback({
@@ -101,8 +194,45 @@ export function UserProfileModal({
     }
   };
 
+  const handleSubmitAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (adminSubmitting) return;
+    setAdminSubmitting(true);
+    setFeedback(null);
+
+    try {
+      const res = await onAdminLogin(adminUserInput, adminPassInput);
+      if (!res.ok) {
+        setFeedback({
+          type: 'error',
+          text: res.error ?? 'Tên đăng nhập hoặc mật khẩu Admin không chính xác.',
+        });
+        return;
+      }
+
+      setAdminUserInput('');
+      setAdminPassInput('');
+      setShowAdminPass(false);
+      setFeedback({
+        type: 'success',
+        text: `Chào mừng ${ADMIN_DISPLAY_NAME}! Phiên Admin và Kho ghi chú riêng đã sẵn sàng.`,
+      });
+    } finally {
+      setAdminSubmitting(false);
+    }
+  };
+
+  const handleAdminLogoutClick = () => {
+    onAdminLogout();
+    setActiveTab('regular');
+    setFeedback({
+      type: 'success',
+      text: 'Đã đăng xuất Admin và xóa sạch dữ liệu ghi chú Admin khỏi phiên hiển thị.',
+    });
+  };
+
   const handleQuickSwitch = (profile: UserProfileMeta) => {
-    if (activeProfile?.id === profile.id) return;
+    if (!isAdmin && activeProfile?.id === profile.id) return;
     const res = onSignInOrSwitch(profile.name);
     if (res.ok) {
       setFeedback({
@@ -165,29 +295,43 @@ export function UserProfileModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`ios-glass ios-pop-in relative w-full max-w-md rounded-2xl border shadow-2xl overflow-hidden ${
+        className={`ios-glass ios-pop-in relative w-full ${
+          activeTab === 'vault' ? 'max-w-xl' : 'max-w-md'
+        } rounded-2xl border shadow-2xl overflow-hidden transition-[max-width] duration-200 ${
           isDark
             ? 'border-slate-700/80 text-slate-100'
             : 'border-slate-200/90 text-slate-900'
         }`}
       >
         {/* Header */}
-        <div className="bg-[#559E2D] text-white px-5 py-4 flex items-center justify-between gap-3">
+        <div
+          className={`px-5 py-4 flex items-center justify-between gap-3 text-white ${
+            isAdmin
+              ? 'bg-gradient-to-r from-[#2E7D32] via-[#3E8E35] to-[#B45309]'
+              : 'bg-[#559E2D]'
+          }`}
+        >
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="w-9 h-9 rounded-xl bg-white/18 border border-white/25 flex items-center justify-center shrink-0">
-              <User className="w-5 h-5" />
+              {isAdmin ? (
+                <Crown className="w-5 h-5 text-amber-200" />
+              ) : (
+                <User className="w-5 h-5" />
+              )}
             </span>
             <div className="min-w-0">
               <h2
                 id="profile-modal-title"
                 className="text-base font-extrabold leading-tight truncate"
               >
-                Hồ sơ học tập cá nhân
+                {isAdmin ? `Quản trị viên · ${ADMIN_DISPLAY_NAME}` : 'Hồ sơ học tập cá nhân'}
               </h2>
               <p className="text-xs text-white/90 truncate">
-                {activeProfile
-                  ? `Đang đăng nhập: ${activeProfile.name}`
-                  : 'Chưa đặt tên · Nhập tên để lưu tiến độ riêng'}
+                {isAdmin
+                  ? 'Đang ở chế độ Admin độc quyền · Kho ghi chú riêng đã mở khóa'
+                  : activeProfile
+                    ? `Đang đăng nhập: ${activeProfile.name}`
+                    : 'Chưa đặt tên · Nhập tên để lưu tiến độ riêng'}
               </p>
             </div>
           </div>
@@ -203,213 +347,535 @@ export function UserProfileModal({
           </button>
         </div>
 
-        {/* Body */}
-        <div className="p-5 space-y-4 max-h-[78vh] overflow-y-auto slide-scroll">
-          {/* Create / Sign-in Form */}
-          <form onSubmit={handleSubmit} className="space-y-2.5">
-            <label
-              htmlFor="profile-name-field"
-              className="block text-xs font-extrabold text-slate-700 dark:text-slate-200"
-            >
-              Tạo mới hoặc đăng nhập bằng tên
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                ref={inputRef}
-                id="profile-name-field"
-                type="text"
-                data-testid="profile-name-input"
-                value={nameInput}
-                onChange={(e) => setNameInput(e.target.value)}
-                maxLength={32}
-                placeholder="Nhập tên của bạn (VD: Nguyên, Minh Anh...)"
-                className={`flex-1 min-w-0 px-3 py-2 rounded-xl border text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#559E2D]/50 ${
-                  isDark
-                    ? 'bg-[#0F172A] border-slate-700 text-slate-100 placeholder:text-slate-500'
-                    : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400'
-                }`}
-              />
-              <button
-                type="submit"
-                data-testid="profile-submit-btn"
-                className="oppo-water-btn-green inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-white text-xs sm:text-sm font-extrabold cursor-pointer whitespace-nowrap shrink-0"
-              >
-                {activeProfile ? (
-                  <UserPlus className="w-4 h-4 shrink-0" />
-                ) : (
-                  <LogIn className="w-4 h-4 shrink-0" />
-                )}
-                <span>Vào học</span>
-              </button>
-            </div>
-            <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 flex items-start gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#559E2D] dark:text-emerald-400 shrink-0 mt-0.5" />
-              <span>
-                Mỗi tài khoản có kho dữ liệu riêng 100% (tiến độ HSK 3 & 4, ghi chú,
-                chuỗi ngày học, từ hay sai, BTVN, nhạc YouTube và cài đặt).
-              </span>
-            </p>
-          </form>
+        {/* Navigation Tabs: Regular | Admin Login | (Admin-only) Admin Notes Vault */}
+        <div
+          role="tablist"
+          aria-label="Chế độ tài khoản"
+          className={`px-4 pt-3 pb-2 border-b flex items-center gap-1.5 ${
+            isDark
+              ? 'bg-slate-900/50 border-slate-700/80'
+              : 'bg-slate-50/90 border-slate-200/80'
+          }`}
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'regular'}
+            data-testid="profile-tab-regular"
+            onClick={() => handleTabChange('regular')}
+            className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+              activeTab === 'regular'
+                ? 'bg-[#559E2D] text-white shadow-sm'
+                : isDark
+                  ? 'text-slate-300 hover:bg-slate-800'
+                  : 'text-slate-600 hover:bg-white'
+            }`}
+          >
+            <User className="w-3.5 h-3.5 shrink-0" />
+            <span>Tài khoản thường</span>
+          </button>
 
-          {/* Inline Feedback Notice */}
-          {feedback && (
-            <div
-              data-testid="profile-feedback-msg"
-              role="status"
-              className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold leading-relaxed ${
-                feedback.type === 'success'
-                  ? isDark
-                    ? 'bg-emerald-950/50 border-emerald-700/60 text-emerald-300'
-                    : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'admin'}
+            data-testid="profile-tab-admin"
+            onClick={() => handleTabChange('admin')}
+            className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+              activeTab === 'admin'
+                ? isAdmin
+                  ? 'bg-amber-600 text-white shadow-sm'
+                  : 'bg-slate-800 dark:bg-amber-600 text-white shadow-sm'
+                : isDark
+                  ? 'text-amber-300/90 hover:bg-slate-800'
+                  : 'text-amber-800 hover:bg-amber-50'
+            }`}
+          >
+            {isAdmin ? (
+              <Crown className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+            )}
+            <span>{isAdmin ? 'Admin' : '🔐 Đăng nhập Admin'}</span>
+          </button>
+
+          {isAdmin && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'vault'}
+              data-testid="profile-tab-admin-vault"
+              onClick={() => handleTabChange('vault')}
+              className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+                activeTab === 'vault'
+                  ? 'bg-amber-600 text-white shadow-sm'
                   : isDark
-                    ? 'bg-red-950/50 border-red-800/70 text-red-300'
-                    : 'bg-red-50 border-red-200 text-red-700'
+                    ? 'text-amber-200 hover:bg-slate-800'
+                    : 'text-amber-900 hover:bg-amber-50'
               }`}
             >
-              {feedback.text}
+              <BookLock className="w-3.5 h-3.5 shrink-0" />
+              <span>📒 Kho ghi chú Admin</span>
+            </button>
+          )}
+        </div>
+
+        {/* Body */}
+        <div className="p-5 space-y-4 max-h-[74vh] overflow-y-auto slide-scroll">
+          {/* TAB 1: REGULAR USER ACCOUNT */}
+          {activeTab === 'regular' && (
+            <>
+              <form onSubmit={handleSubmitRegular} className="space-y-2.5">
+                <label
+                  htmlFor="profile-name-field"
+                  className="block text-xs font-extrabold text-slate-700 dark:text-slate-200"
+                >
+                  Tạo mới hoặc đăng nhập bằng tên
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    ref={regularInputRef}
+                    id="profile-name-field"
+                    type="text"
+                    data-testid="profile-name-input"
+                    value={nameInput}
+                    onChange={(e) => {
+                      setNameInput(e.target.value);
+                      if (impersonationBlocked) setImpersonationBlocked(false);
+                    }}
+                    maxLength={32}
+                    placeholder="Nhập tên của bạn (VD: Minh Anh, Lan...)"
+                    className={`flex-1 min-w-0 px-3 py-2 rounded-xl border text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#559E2D]/50 ${
+                      isDark
+                        ? 'bg-[#0F172A] border-slate-700 text-slate-100 placeholder:text-slate-500'
+                        : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400'
+                    }`}
+                  />
+                  <button
+                    type="submit"
+                    data-testid="profile-submit-btn"
+                    className="oppo-water-btn-green inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-white text-xs sm:text-sm font-extrabold cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    {activeProfile ? (
+                      <UserPlus className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <LogIn className="w-4 h-4 shrink-0" />
+                    )}
+                    <span>Vào học</span>
+                  </button>
+                </div>
+                <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 flex items-start gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#559E2D] dark:text-emerald-400 shrink-0 mt-0.5" />
+                  <span>
+                    Mỗi tài khoản thường có kho dữ liệu riêng 100% (tiến độ HSK 3 & 4, ghi chú
+                    cá nhân, chuỗi ngày học, từ hay sai, BTVN, nhạc YouTube và cài đặt).
+                  </span>
+                </p>
+              </form>
+
+              {/* Inline Feedback Notice */}
+              {feedback && (
+                <div
+                  data-testid="profile-feedback-msg"
+                  role="status"
+                  className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold leading-relaxed space-y-2 ${
+                    feedback.type === 'success'
+                      ? isDark
+                        ? 'bg-emerald-950/50 border-emerald-700/60 text-emerald-300'
+                        : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : isDark
+                        ? 'bg-red-950/50 border-red-800/70 text-red-300'
+                        : 'bg-red-50 border-red-200 text-red-700'
+                  }`}
+                >
+                  <p>{feedback.text}</p>
+                  {impersonationBlocked && (
+                    <button
+                      type="button"
+                      data-testid="switch-to-admin-tab-shortcut"
+                      onClick={() => {
+                        setAdminUserInput(ADMIN_DISPLAY_NAME);
+                        handleTabChange('admin');
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-600 text-white text-[11px] font-bold hover:bg-amber-700 transition-colors cursor-pointer"
+                    >
+                      <Lock className="w-3 h-3" />
+                      <span>Chuyển sang tab 🔐 Đăng nhập Admin</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Saved Regular Accounts on This Device (1-Click Quick Switch) */}
+              <div className="space-y-2 pt-1 border-t border-slate-200/80 dark:border-slate-700/80">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                    Tài khoản đã lưu trên máy ({savedProfiles.length})
+                  </h3>
+                  <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                    Bấm để chuyển nhanh
+                  </span>
+                </div>
+
+                {savedProfiles.length === 0 ? (
+                  <p
+                    data-testid="saved-profiles-empty"
+                    className="text-xs text-slate-500 dark:text-slate-400 py-2"
+                  >
+                    Chưa có tài khoản thường nào được lưu. Nhập tên ở trên để bắt đầu lưu dữ
+                    liệu riêng của bạn.
+                  </p>
+                ) : (
+                  <div
+                    data-testid="saved-profiles-list"
+                    className="space-y-1.5 max-h-40 overflow-y-auto slide-scroll pr-0.5"
+                  >
+                    {savedProfiles.map((profile) => {
+                      const isCurrent = !isAdmin && activeProfile?.id === profile.id;
+                      return (
+                        <div
+                          key={profile.id}
+                          data-testid={`saved-profile-row-${profile.id}`}
+                          className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 transition-colors ${
+                            isCurrent
+                              ? isDark
+                                ? 'bg-emerald-950/40 border-emerald-600/60'
+                                : 'bg-[#EEF8EA] border-[#8CC63F]/80'
+                              : isDark
+                                ? 'bg-slate-800/60 border-slate-700/70 hover:border-slate-500'
+                                : 'bg-slate-50 border-slate-200/90 hover:border-[#8CC63F]/70'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            data-testid={`profile-switch-${profile.id}`}
+                            onClick={() => handleQuickSwitch(profile)}
+                            className="ios-no-press flex-1 min-w-0 flex items-center gap-2.5 text-left cursor-pointer"
+                          >
+                            <span
+                              className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${
+                                isCurrent
+                                  ? 'bg-[#559E2D] text-white'
+                                  : isDark
+                                    ? 'bg-slate-700 text-slate-200'
+                                    : 'bg-white border border-slate-200 text-slate-700'
+                              }`}
+                            >
+                              {profile.name.charAt(0).toUpperCase()}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-sm font-bold truncate text-slate-900 dark:text-slate-100">
+                                {profile.name}
+                              </p>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                                {isCurrent
+                                  ? 'Đang sử dụng'
+                                  : `Hoạt động: ${formatShortDate(profile.lastActiveAt)}`}
+                              </p>
+                            </div>
+                          </button>
+
+                          {isCurrent ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#2E7D32] dark:text-emerald-300 shrink-0">
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Đang chọn</span>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              data-testid={`profile-delete-${profile.id}`}
+                              onClick={() => {
+                                onDeleteProfile(profile.id);
+                                setFeedback({
+                                  type: 'success',
+                                  text: `Đã xóa hồ sơ "${profile.name}" khỏi thiết bị.`,
+                                });
+                              }}
+                              aria-label={`Xóa tài khoản ${profile.name}`}
+                              title={`Xóa tài khoản ${profile.name}`}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer shrink-0"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Portable Backup Export & Restore (.json) for regular profiles */}
+              {!isAdmin && (
+                <div className="space-y-2 pt-3 border-t border-slate-200/80 dark:border-slate-700/80">
+                  <p className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                    Sao lưu & Đồng bộ sang thiết bị khác
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      data-testid="profile-export-btn"
+                      onClick={handleExportClick}
+                      className={`oppo-water-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer whitespace-nowrap ${
+                        isDark ? 'text-slate-100' : 'text-slate-800'
+                      }`}
+                    >
+                      <Download className="w-3.5 h-3.5 shrink-0 text-[#559E2D] dark:text-emerald-400" />
+                      <span>Xuất sao lưu (.json)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid="profile-import-btn"
+                      onClick={() => fileInputRef.current?.click()}
+                      className={`oppo-water-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer whitespace-nowrap ${
+                        isDark ? 'text-slate-100' : 'text-slate-800'
+                      }`}
+                    >
+                      <Upload className="w-3.5 h-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
+                      <span>Khôi phục (.json)</span>
+                    </button>
+
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".json,application/json"
+                      data-testid="profile-import-file"
+                      onChange={handleFileChange}
+                      className="sr-only"
+                      aria-label="Chọn file sao lưu JSON để khôi phục dữ liệu"
+                    />
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+
+          {/* TAB 2: ADMIN LOGIN / ACTIVE ADMIN SESSION */}
+          {activeTab === 'admin' && (
+            <div className="space-y-4">
+              {isAdmin ? (
+                <div className="space-y-3">
+                  <div
+                    data-testid="admin-active-card"
+                    className={`rounded-xl border p-4 space-y-2.5 ${
+                      isDark
+                        ? 'bg-amber-950/30 border-amber-700/60'
+                        : 'bg-amber-50/90 border-amber-200'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-sm">
+                        <Crown className="w-5 h-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-extrabold text-slate-900 dark:text-amber-100">
+                          👑 {ADMIN_DISPLAY_NAME}
+                        </p>
+                        <p className="text-xs text-amber-800 dark:text-amber-300">
+                          Phiên Admin đang hoạt động · Lưu ghi chú trực tiếp vào kho riêng
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
+                      <div
+                        className={`rounded-lg px-3 py-2 border ${
+                          isDark
+                            ? 'bg-slate-900/60 border-slate-700/80'
+                            : 'bg-white border-amber-200/80'
+                        }`}
+                      >
+                        <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                          Ghi chú trong kho Admin
+                        </p>
+                        <p className="text-base font-extrabold text-amber-700 dark:text-amber-300 tabular-nums">
+                          {adminVaultMeta?.totalNotes ?? 0} mục
+                        </p>
+                      </div>
+                      <div
+                        className={`rounded-lg px-3 py-2 border ${
+                          isDark
+                            ? 'bg-slate-900/60 border-slate-700/80'
+                            : 'bg-white border-amber-200/80'
+                        }`}
+                      >
+                        <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                          Đăng nhập lúc
+                        </p>
+                        <p className="text-xs font-bold text-slate-800 dark:text-slate-200 tabular-nums mt-1">
+                          {adminSession ? formatShortDate(adminSession.loggedInAt) : ''}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {feedback && (
+                    <div
+                      data-testid="profile-feedback-msg"
+                      role="status"
+                      className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${
+                        feedback.type === 'success'
+                          ? isDark
+                            ? 'bg-emerald-950/50 border-emerald-700/60 text-emerald-300'
+                            : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                          : isDark
+                            ? 'bg-red-950/50 border-red-800/70 text-red-300'
+                            : 'bg-red-50 border-red-200 text-red-700'
+                      }`}
+                    >
+                      {feedback.text}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      data-testid="open-admin-vault-btn"
+                      onClick={() => handleTabChange('vault')}
+                      className="oppo-water-btn-green inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border text-white text-xs font-extrabold cursor-pointer"
+                    >
+                      <BookLock className="w-4 h-4 shrink-0" />
+                      <span>Mở 📒 Kho ghi chú Admin</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid="admin-logout-btn"
+                      onClick={handleAdminLogoutClick}
+                      className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border text-xs font-extrabold transition-colors cursor-pointer ${
+                        isDark
+                          ? 'bg-red-950/40 border-red-800/70 text-red-300 hover:bg-red-900/60'
+                          : 'bg-red-50 border-red-200 text-red-700 hover:bg-red-100'
+                      }`}
+                    >
+                      <LogOut className="w-4 h-4 shrink-0" />
+                      <span>Đăng xuất Admin</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <form onSubmit={handleSubmitAdmin} className="space-y-3">
+                  <div
+                    className={`rounded-xl border px-3.5 py-2.5 text-xs flex items-start gap-2 ${
+                      isDark
+                        ? 'bg-amber-950/25 border-amber-800/50 text-amber-200'
+                        : 'bg-amber-50/80 border-amber-200 text-amber-900'
+                    }`}
+                  >
+                    <KeyRound className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <p className="leading-relaxed">
+                      Xác thực bằng mã băm SHA-256 cục bộ để mở khóa tài khoản quản trị{' '}
+                      <strong>{ADMIN_DISPLAY_NAME}</strong> và kho lưu trữ ghi chú riêng biệt.
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="admin-username-field"
+                      className="block text-xs font-extrabold text-slate-700 dark:text-slate-200"
+                    >
+                      Tên đăng nhập Admin
+                    </label>
+                    <input
+                      ref={adminUserInputRef}
+                      id="admin-username-field"
+                      type="text"
+                      data-testid="admin-username-input"
+                      autoComplete="username"
+                      value={adminUserInput}
+                      onChange={(e) => setAdminUserInput(e.target.value)}
+                      placeholder="Nhập tên đăng nhập Admin..."
+                      className={`w-full px-3 py-2 rounded-xl border text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500/50 ${
+                        isDark
+                          ? 'bg-[#0F172A] border-slate-700 text-slate-100 placeholder:text-slate-500'
+                          : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400'
+                      }`}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="admin-password-field"
+                      className="block text-xs font-extrabold text-slate-700 dark:text-slate-200"
+                    >
+                      Mật khẩu Admin
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="admin-password-field"
+                        type={showAdminPass ? 'text' : 'password'}
+                        data-testid="admin-password-input"
+                        autoComplete="current-password"
+                        value={adminPassInput}
+                        onChange={(e) => setAdminPassInput(e.target.value)}
+                        placeholder="Nhập mật khẩu..."
+                        className={`w-full pl-3 pr-10 py-2 rounded-xl border text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500/50 ${
+                          isDark
+                            ? 'bg-[#0F172A] border-slate-700 text-slate-100 placeholder:text-slate-500'
+                            : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400'
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        data-testid="admin-password-toggle"
+                        onClick={() => setShowAdminPass((v) => !v)}
+                        aria-label={showAdminPass ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                        title={showAdminPass ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                      >
+                        {showAdminPass ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  {feedback && (
+                    <div
+                      data-testid="profile-feedback-msg"
+                      role="status"
+                      className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${
+                        feedback.type === 'success'
+                          ? isDark
+                            ? 'bg-emerald-950/50 border-emerald-700/60 text-emerald-300'
+                            : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                          : isDark
+                            ? 'bg-red-950/50 border-red-800/70 text-red-300'
+                            : 'bg-red-50 border-red-200 text-red-700'
+                      }`}
+                    >
+                      {feedback.text}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    data-testid="admin-login-submit"
+                    disabled={adminSubmitting}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#2E7D32] to-[#B45309] hover:brightness-110 disabled:opacity-60 text-white text-sm font-extrabold shadow-sm transition-all cursor-pointer"
+                  >
+                    <Lock className="w-4 h-4" />
+                    <span>{adminSubmitting ? 'Đang xác thực...' : 'Đăng nhập Admin'}</span>
+                  </button>
+                </form>
+              )}
             </div>
           )}
 
-          {/* Saved Accounts on This Device (1-Click Quick Switch) */}
-          <div className="space-y-2 pt-1 border-t border-slate-200/80 dark:border-slate-700/80">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
-                Tài khoản đã lưu trên máy ({savedProfiles.length})
-              </h3>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">
-                Bấm để chuyển nhanh
-              </span>
-            </div>
-
-            {savedProfiles.length === 0 ? (
-              <p
-                data-testid="saved-profiles-empty"
-                className="text-xs text-slate-500 dark:text-slate-400 py-2"
-              >
-                Chưa có tài khoản nào được lưu. Nhập tên ở trên để bắt đầu lưu dữ liệu
-                riêng của bạn.
-              </p>
-            ) : (
-              <div
-                data-testid="saved-profiles-list"
-                className="space-y-1.5 max-h-44 overflow-y-auto slide-scroll pr-0.5"
-              >
-                {savedProfiles.map((profile) => {
-                  const isCurrent = activeProfile?.id === profile.id;
-                  return (
-                    <div
-                      key={profile.id}
-                      data-testid={`saved-profile-row-${profile.id}`}
-                      className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 transition-colors ${
-                        isCurrent
-                          ? isDark
-                            ? 'bg-emerald-950/40 border-emerald-600/60'
-                            : 'bg-[#EEF8EA] border-[#8CC63F]/80'
-                          : isDark
-                            ? 'bg-slate-800/60 border-slate-700/70 hover:border-slate-500'
-                            : 'bg-slate-50 border-slate-200/90 hover:border-[#8CC63F]/70'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        data-testid={`profile-switch-${profile.id}`}
-                        onClick={() => handleQuickSwitch(profile)}
-                        className="ios-no-press flex-1 min-w-0 flex items-center gap-2.5 text-left cursor-pointer"
-                      >
-                        <span
-                          className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${
-                            isCurrent
-                              ? 'bg-[#559E2D] text-white'
-                              : isDark
-                                ? 'bg-slate-700 text-slate-200'
-                                : 'bg-white border border-slate-200 text-slate-700'
-                          }`}
-                        >
-                          {profile.name.charAt(0).toUpperCase()}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-sm font-bold truncate text-slate-900 dark:text-slate-100">
-                            {profile.name}
-                          </p>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                            {isCurrent
-                              ? 'Đang sử dụng'
-                              : `Hoạt động: ${formatShortDate(profile.lastActiveAt)}`}
-                          </p>
-                        </div>
-                      </button>
-
-                      {isCurrent ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#2E7D32] dark:text-emerald-300 shrink-0">
-                          <Check className="w-3.5 h-3.5" />
-                          <span>Đang chọn</span>
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          data-testid={`profile-delete-${profile.id}`}
-                          onClick={() => {
-                            onDeleteProfile(profile.id);
-                            setFeedback({
-                              type: 'success',
-                              text: `Đã xóa hồ sơ "${profile.name}" khỏi thiết bị.`,
-                            });
-                          }}
-                          aria-label={`Xóa tài khoản ${profile.name}`}
-                          title={`Xóa tài khoản ${profile.name}`}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer shrink-0"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Portable Backup Export & Restore (.json) */}
-          <div className="space-y-2 pt-3 border-t border-slate-200/80 dark:border-slate-700/80">
-            <p className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
-              Sao lưu & Đồng bộ sang thiết bị khác
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                data-testid="profile-export-btn"
-                onClick={handleExportClick}
-                className={`oppo-water-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer whitespace-nowrap ${
-                  isDark ? 'text-slate-100' : 'text-slate-800'
-                }`}
-              >
-                <Download className="w-3.5 h-3.5 shrink-0 text-[#559E2D] dark:text-emerald-400" />
-                <span>Xuất sao lưu (.json)</span>
-              </button>
-
-              <button
-                type="button"
-                data-testid="profile-import-btn"
-                onClick={() => fileInputRef.current?.click()}
-                className={`oppo-water-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer whitespace-nowrap ${
-                  isDark ? 'text-slate-100' : 'text-slate-800'
-                }`}
-              >
-                <Upload className="w-3.5 h-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
-                <span>Khôi phục (.json)</span>
-              </button>
-
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".json,application/json"
-                data-testid="profile-import-file"
-                onChange={handleFileChange}
-                className="sr-only"
-                aria-label="Chọn file sao lưu JSON để khôi phục dữ liệu"
-              />
-            </div>
-          </div>
+          {/* TAB 3: ADMIN-ONLY NOTES VAULT MANAGER (NEVER RENDERED FOR NON-ADMIN) */}
+          {activeTab === 'vault' && isAdmin && (
+            <AdminNotesVaultPanel
+              isDark={isDark}
+              notesStore={adminVaultNotes}
+              meta={adminVaultMeta}
+              onUpdateNote={onUpdateAdminVaultNote}
+              onExportVault={onExportAdminVault}
+              onImportVault={onImportAdminVault}
+            />
+          )}
         </div>
       </div>
     </div>

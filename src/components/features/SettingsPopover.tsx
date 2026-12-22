@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  Check,
+  Crown,
   Eye,
   EyeOff,
   Gauge,
@@ -24,6 +26,15 @@ import {
   ThemeMode,
 } from '../../types/lesson';
 import {
+  ADMIN_VIP_THEME_OPTIONS,
+  AdminVipThemeConfig,
+  AdminVipThemeId,
+} from '../../utils/adminVipTheme';
+import {
+  PRISM_CURSOR_MODE_OPTIONS,
+  PrismCursorMode,
+} from '../../utils/prismCursorMode';
+import {
   computeStaggerDelayMs,
   SPRING_PRESETS,
 } from '../../utils/liquidPhysics';
@@ -35,13 +46,18 @@ interface SettingsPopoverProps {
   viewMode: SlideViewMode;
   themeMode: ThemeMode;
   slideFontSize: SlideFontSize;
-  prismCursorEnabled: boolean;
+  prismCursorMode: PrismCursorMode;
   isFullscreen: boolean;
+  isAdmin?: boolean;
+  vipThemeConfig?: AdminVipThemeConfig;
+  onSelectVipTheme?: (themeId: AdminVipThemeId) => void;
+  onToggleHomeAmbientBg?: () => void;
+  onToggleVipCelebration?: () => void;
   onUpdateSettings: (patch: Partial<ReadingSettings>) => void;
   onSetViewMode: (mode: SlideViewMode) => void;
   onSetThemeMode: (mode: ThemeMode) => void;
   onSetSlideFontSize: (size: SlideFontSize) => void;
-  onTogglePrismCursor: () => void;
+  onSetPrismCursorMode: (mode: PrismCursorMode) => void;
   onToggleFullscreen: () => void;
   onClose: () => void;
   anchorRef?: React.RefObject<HTMLElement | null>;
@@ -98,13 +114,18 @@ export function SettingsPopover({
   viewMode,
   themeMode,
   slideFontSize,
-  prismCursorEnabled,
+  prismCursorMode,
   isFullscreen,
+  isAdmin = false,
+  vipThemeConfig,
+  onSelectVipTheme,
+  onToggleHomeAmbientBg,
+  onToggleVipCelebration,
   onUpdateSettings,
   onSetViewMode,
   onSetThemeMode,
   onSetSlideFontSize,
-  onTogglePrismCursor,
+  onSetPrismCursorMode,
   onToggleFullscreen,
   onClose,
   anchorRef,
@@ -115,6 +136,7 @@ export function SettingsPopover({
   const aspectGroupRef = useRef<HTMLDivElement | null>(null);
   const themeGroupRef = useRef<HTMLDivElement | null>(null);
   const fontSizeGroupRef = useRef<HTMLDivElement | null>(null);
+  const prismModeGroupRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -552,10 +574,10 @@ export function SettingsPopover({
               </div>
             </motion.div>
 
-            {/* 8. Con trỏ lăng kính — Liquid Acrylic Toggle Switch */}
+            {/* 8. Chế độ lăng kính — 3-Mode Morphing Segmented Control (Tắt / Viên kính lỏng / 🌈 Dòng chảy Lăng kính) */}
             <motion.div
               {...rowMotionProps(7)}
-              className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 ${
+              className={`rounded-xl border px-3 py-2.5 space-y-2 ${
                 isDark
                   ? 'bg-[#0F172A]/70 border-[#334155]'
                   : 'bg-slate-50/85 border-slate-200/90'
@@ -564,34 +586,240 @@ export function SettingsPopover({
               <div className="flex items-center gap-2 min-w-0">
                 <Sparkles
                   className={`w-4 h-4 shrink-0 ${
-                    prismCursorEnabled
+                    prismCursorMode === 'fluid'
                       ? isDark
-                        ? 'text-cyan-300'
-                        : 'text-[#0288D1]'
-                      : 'text-slate-400'
+                        ? 'text-fuchsia-300'
+                        : 'text-violet-600'
+                      : prismCursorMode === 'lens'
+                        ? isDark
+                          ? 'text-cyan-300'
+                          : 'text-[#0288D1]'
+                        : 'text-slate-400'
                   }`}
                 />
                 <div className="min-w-0">
-                  <p className="text-xs font-bold">8. Con trỏ lăng kính</p>
-                  <p className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                    {prismCursorEnabled
-                      ? 'Đang bật thấu kính thủy tinh lỏng'
-                      : 'Đang dùng con trỏ chuột mặc định'}
+                  <p className="text-xs font-bold">8. Chế độ lăng kính</p>
+                  <p
+                    className={`text-[11px] truncate ${
+                      isDark ? 'text-slate-400' : 'text-slate-500'
+                    }`}
+                  >
+                    {
+                      PRISM_CURSOR_MODE_OPTIONS.find(
+                        (opt) => opt.key === prismCursorMode
+                      )?.description
+                    }
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                role="switch"
-                data-testid="prism-cursor-toggle"
-                aria-checked={prismCursorEnabled}
-                aria-label="Bật hoặc tắt Con trỏ lăng kính"
-                onClick={onTogglePrismCursor}
-                className="ios-switch"
+
+              <div
+                ref={prismModeGroupRef}
+                role="group"
+                aria-label="Chọn kiểu hiệu ứng con trỏ lăng kính"
+                data-testid="prism-cursor-mode-group"
+                className={`relative grid grid-cols-[0.65fr_1.15fr_1.2fr] p-1 rounded-xl border ${
+                  isDark
+                    ? 'bg-[#0B1220]/90 border-[#334155]'
+                    : 'bg-slate-200/65 border-slate-200'
+                }`}
               >
-                <span className="ios-switch-thumb" />
-              </button>
+                <MorphingTabIndicator
+                  containerRef={prismModeGroupRef}
+                  activeKey={prismCursorMode}
+                  className={
+                    prismCursorMode === 'fluid'
+                      ? 'bg-gradient-to-r from-cyan-500 via-violet-500 to-fuchsia-500'
+                      : prismCursorMode === 'lens'
+                        ? 'bg-[#0288D1]'
+                        : 'bg-slate-600'
+                  }
+                />
+                {PRISM_CURSOR_MODE_OPTIONS.map((opt) => {
+                  const active = prismCursorMode === opt.key;
+                  const buttonLabel =
+                    opt.key === 'lens'
+                      ? 'Viên kính lỏng'
+                      : opt.key === 'fluid'
+                        ? '🌈 Dòng chảy'
+                        : 'Tắt';
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      title={opt.fullLabel}
+                      aria-label={opt.fullLabel}
+                      aria-pressed={active}
+                      data-testid={`prism-cursor-mode-${opt.key}`}
+                      data-tab-active={active ? 'true' : 'false'}
+                      onClick={() => onSetPrismCursorMode(opt.key)}
+                      className={`ios-no-press relative z-10 px-1.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors duration-200 cursor-pointer whitespace-nowrap truncate ${
+                        active
+                          ? 'text-white'
+                          : isDark
+                            ? 'text-slate-300 hover:text-white'
+                            : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {buttonLabel}
+                    </button>
+                  );
+                })}
+              </div>
             </motion.div>
+
+            {/* Admin Pro #10: Exclusive VIP Themes & Effects */}
+            {isAdmin && vipThemeConfig && (
+              <motion.div
+                {...rowMotionProps(8)}
+                data-testid="vip-theme-settings-section"
+                className={`rounded-2xl border p-3 space-y-3 ${
+                  isDark
+                    ? 'bg-amber-950/25 border-amber-500/40'
+                    : 'bg-amber-50/55 border-amber-300/80'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <Crown
+                      className={`w-4 h-4 shrink-0 ${
+                        isDark ? 'text-amber-300' : 'text-amber-600'
+                      }`}
+                    />
+                    <span
+                      className={`text-xs font-extrabold ${
+                        isDark ? 'text-amber-200' : 'text-amber-900'
+                      }`}
+                    >
+                      👑 Giao diện & Hiệu ứng VIP
+                    </span>
+                  </div>
+                  <span
+                    className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md ${
+                      isDark
+                        ? 'bg-amber-500/20 text-amber-300'
+                        : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    Admin Pro
+                  </span>
+                </div>
+
+                {/* 5 VIP Themes */}
+                <div className="space-y-1.5">
+                  {ADMIN_VIP_THEME_OPTIONS.map((opt) => {
+                    const active = vipThemeConfig.themeId === opt.id;
+                    const swatches = isDark ? opt.previewDark : opt.previewLight;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-testid={`vip-theme-option-${opt.id}`}
+                        aria-pressed={active}
+                        onClick={() => onSelectVipTheme?.(opt.id)}
+                        className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                          active
+                            ? isDark
+                              ? 'bg-amber-900/45 border-amber-400 text-amber-100'
+                              : 'bg-white border-amber-500 text-amber-950 shadow-sm'
+                            : isDark
+                              ? 'bg-[#0F172A]/75 border-slate-700/80 text-slate-200 hover:border-amber-500/45'
+                              : 'bg-white/85 border-slate-200/90 text-slate-700 hover:border-amber-400/70'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span aria-hidden="true" className="text-sm shrink-0">
+                            {opt.emoji}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-xs font-extrabold truncate leading-tight">
+                              {opt.name}
+                            </p>
+                            <p
+                              className={`text-[10px] truncate mt-0.5 ${
+                                isDark ? 'text-slate-400' : 'text-slate-500'
+                              }`}
+                            >
+                              {opt.subtitle}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="inline-flex items-center -space-x-1" aria-hidden="true">
+                            {swatches.map((hex, i) => (
+                              <span
+                                key={`${opt.id}-sw-${i}`}
+                                style={{ backgroundColor: hex }}
+                                className="w-3.5 h-3.5 rounded-full border border-black/15 dark:border-white/25"
+                              />
+                            ))}
+                          </span>
+                          {active && (
+                            <Check className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300 shrink-0" />
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* 2 VIP Effect Toggles */}
+                <div
+                  className={`pt-2 border-t space-y-2 ${
+                    isDark ? 'border-amber-500/25' : 'border-amber-200/80'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold">✨ Nền động Sảnh chờ</p>
+                      <p
+                        className={`text-[10px] ${
+                          isDark ? 'text-slate-400' : 'text-slate-500'
+                        }`}
+                      >
+                        Hiệu ứng cực quang & hạt sáng dịu nhẹ phía sau
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      data-testid="vip-home-ambient-toggle"
+                      aria-checked={vipThemeConfig.homeAmbientBg}
+                      aria-label="Bật hoặc tắt Nền động Sảnh chờ"
+                      onClick={() => onToggleHomeAmbientBg?.()}
+                      className="ios-switch shrink-0"
+                    >
+                      <span className="ios-switch-thumb" />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold">🎆 Hiệu ứng ăn mừng VIP</p>
+                      <p
+                        className={`text-[10px] ${
+                          isDark ? 'text-slate-400' : 'text-slate-500'
+                        }`}
+                      >
+                        Pháo hoa giấy khi xong bài, đạt mục tiêu hoặc ≥ 80 điểm
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      data-testid="vip-celebration-toggle"
+                      aria-checked={vipThemeConfig.vipCelebration}
+                      aria-label="Bật hoặc tắt Hiệu ứng ăn mừng VIP"
+                      onClick={() => onToggleVipCelebration?.()}
+                      className="ios-switch shrink-0"
+                    >
+                      <span className="ios-switch-thumb" />
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
+            )}
 
             {/* Optional Quick Fullscreen Toggle */}
             <motion.div

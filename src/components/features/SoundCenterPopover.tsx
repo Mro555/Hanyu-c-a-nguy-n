@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle,
   CircleDot,
+  Clock,
   Droplet,
   Folder,
   Gem,
@@ -15,6 +16,7 @@ import {
   Plus,
   Repeat,
   Repeat1,
+  RotateCcw,
   SkipBack,
   SkipForward,
   Trash2,
@@ -37,14 +39,42 @@ import {
   BgmSourceMode,
   YoutubeActionResult,
 } from '../../utils/bgmPlayer';
+import {
+  AMBIENT_CHANNELS,
+  AmbientChannelId,
+  AmbientMixerSnapshot,
+  formatPomodoroTime,
+  POMODORO_PRESETS,
+  PomodoroPhase,
+  PomodoroPresetId,
+  TodayFocusSummary,
+} from '../../utils/adminFocusEngine';
 import { SPRING_PRESETS } from '../../utils/liquidPhysics';
 import { MorphingTabIndicator } from '../shared/MorphingTabIndicator';
+
+export type SoundCenterTab = 'sound' | 'focus';
 
 interface SoundCenterPopoverProps {
   open: boolean;
   themeMode: ThemeMode;
   clickSoundType: ClickSoundType;
   bgmState: BgmPlayerSnapshot;
+  isAdmin?: boolean;
+  activeTab?: SoundCenterTab;
+  onChangeTab?: (tab: SoundCenterTab) => void;
+  pomodoroPresetId?: PomodoroPresetId;
+  pomodoroPhase?: PomodoroPhase;
+  pomodoroSecondsLeft?: number;
+  pomodoroRunning?: boolean;
+  focusSummary?: TodayFocusSummary | null;
+  ambientState?: AmbientMixerSnapshot;
+  onSelectPomodoroPreset?: (id: PomodoroPresetId) => void;
+  onTogglePomodoroRun?: () => void;
+  onResetPomodoro?: () => void;
+  onSwitchPomodoroPhase?: () => void;
+  onToggleAmbientChannel?: (id: AmbientChannelId) => void;
+  onSetAmbientVolume?: (id: AmbientChannelId, volume: number) => void;
+  onStopAllAmbient?: () => void;
   onSelectClickSound: (type: ClickSoundType) => void;
   onSetBgmSourceMode: (mode: BgmSourceMode) => void;
   onToggleBgmPlay: () => void;
@@ -86,6 +116,22 @@ export function SoundCenterPopover({
   themeMode,
   clickSoundType,
   bgmState,
+  isAdmin = false,
+  activeTab = 'sound',
+  onChangeTab,
+  pomodoroPresetId = '25_5',
+  pomodoroPhase = 'focus',
+  pomodoroSecondsLeft = 1500,
+  pomodoroRunning = false,
+  focusSummary = null,
+  ambientState,
+  onSelectPomodoroPreset,
+  onTogglePomodoroRun,
+  onResetPomodoro,
+  onSwitchPomodoroPhase,
+  onToggleAmbientChannel,
+  onSetAmbientVolume,
+  onStopAllAmbient,
   onSelectClickSound,
   onSetBgmSourceMode,
   onToggleBgmPlay,
@@ -102,6 +148,7 @@ export function SoundCenterPopover({
   anchorRef,
 }: SoundCenterPopoverProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const effectiveTab: SoundCenterTab = isAdmin ? activeTab : 'sound';
   const sourceGroupRef = useRef<HTMLDivElement | null>(null);
   const loopGroupRef = useRef<HTMLDivElement | null>(null);
   const lastNonZeroVolumeRef = useRef<number>(
@@ -273,7 +320,375 @@ export function SoundCenterPopover({
             </button>
           </div>
 
-          <div className="p-4 space-y-4 max-h-[calc(100dvh-100px)] overflow-y-auto slide-scroll">
+          {/* Admin-Only 2-Tab Switcher: Âm thanh & BGM | Tập trung (Pro) */}
+          {isAdmin && onChangeTab && (
+            <div
+              role="tablist"
+              aria-label="Chế độ Trung tâm Âm thanh"
+              className={`grid grid-cols-2 gap-1.5 px-3 py-2 border-b ${
+                isDark
+                  ? 'bg-[#0F172A]/80 border-[#334155]/80'
+                  : 'bg-slate-50/90 border-slate-200/80'
+              }`}
+            >
+              <button
+                type="button"
+                role="tab"
+                data-testid="sound-center-tab-sound"
+                aria-selected={effectiveTab === 'sound'}
+                onClick={() => onChangeTab('sound')}
+                className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-extrabold transition-colors cursor-pointer ${
+                  effectiveTab === 'sound'
+                    ? 'bg-[#559E2D] text-white shadow-sm'
+                    : isDark
+                      ? 'text-slate-300 hover:bg-slate-800/80'
+                      : 'text-slate-600 hover:bg-white'
+                }`}
+              >
+                <Music className="w-3.5 h-3.5 shrink-0" />
+                <span>Âm thanh & BGM</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                data-testid="sound-center-tab-focus"
+                aria-selected={effectiveTab === 'focus'}
+                onClick={() => onChangeTab('focus')}
+                className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-extrabold transition-colors cursor-pointer ${
+                  effectiveTab === 'focus'
+                    ? 'bg-amber-500 text-white shadow-sm'
+                    : isDark
+                      ? 'text-amber-200 hover:bg-amber-950/50'
+                      : 'text-amber-800 hover:bg-amber-50'
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                <span>⏱️ Tập trung (Pro)</span>
+              </button>
+            </div>
+          )}
+
+          <div className="p-4 space-y-4 max-h-[calc(100dvh-140px)] overflow-y-auto slide-scroll">
+            {effectiveTab === 'focus' && isAdmin ? (
+              <div data-testid="pomodoro-focus-panel" className="space-y-4">
+                {/* SECTION A: Pomodoro Timer */}
+                <section
+                  aria-label="Đồng hồ tập trung Pomodoro"
+                  className={`rounded-2xl border p-3.5 space-y-3 ${
+                    isDark
+                      ? 'bg-[#0F172A]/85 border-amber-500/35'
+                      : 'bg-amber-50/45 border-amber-200/90'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <span aria-hidden="true" className="text-sm">
+                        {pomodoroPhase === 'focus' ? '🍅' : '☕'}
+                      </span>
+                      <h3
+                        className={`text-xs font-extrabold ${
+                          isDark ? 'text-amber-200' : 'text-amber-900'
+                        }`}
+                      >
+                        Đồng hồ Pomodoro
+                      </h3>
+                    </div>
+                    <span
+                      data-testid="pomodoro-today-stats"
+                      className={`text-[11px] font-bold tabular-nums px-2 py-0.5 rounded-md ${
+                        isDark
+                          ? 'bg-amber-950/70 text-amber-300'
+                          : 'bg-amber-100/90 text-amber-900'
+                      }`}
+                    >
+                      🍅 Hôm nay: {focusSummary?.sessionsToday ?? 0} phiên
+                      {(focusSummary?.minutesToday ?? 0) > 0
+                        ? ` · ${focusSummary?.minutesToday}p`
+                        : ''}
+                    </span>
+                  </div>
+
+                  {/* 3 Presets */}
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {POMODORO_PRESETS.map((preset) => {
+                      const active = pomodoroPresetId === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          data-testid={`pomodoro-preset-${preset.id}`}
+                          aria-pressed={active}
+                          onClick={() => onSelectPomodoroPreset?.(preset.id)}
+                          className={`px-2 py-1.5 rounded-xl border text-center transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-amber-500 border-amber-600 text-white shadow-sm'
+                              : isDark
+                                ? 'bg-slate-900/75 border-slate-700 text-slate-300 hover:border-amber-500/50'
+                                : 'bg-white border-amber-200/80 text-slate-700 hover:border-amber-400'
+                          }`}
+                        >
+                          <div className="text-xs font-black tabular-nums leading-tight">
+                            {preset.label}
+                          </div>
+                          <div
+                            className={`text-[10px] font-semibold mt-0.5 ${
+                              active
+                                ? 'text-amber-50'
+                                : isDark
+                                  ? 'text-slate-400'
+                                  : 'text-slate-500'
+                            }`}
+                          >
+                            {preset.shortLabel}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Big Countdown Readout */}
+                  <div className="flex flex-col items-center justify-center py-2">
+                    <span
+                      className={`text-[11px] font-extrabold uppercase tracking-wider ${
+                        pomodoroPhase === 'focus'
+                          ? isDark
+                            ? 'text-amber-300'
+                            : 'text-amber-700'
+                          : isDark
+                            ? 'text-emerald-300'
+                            : 'text-emerald-700'
+                      }`}
+                    >
+                      {pomodoroPhase === 'focus'
+                        ? 'Phiên tập trung'
+                        : 'Giờ nghỉ ngắn'}
+                    </span>
+                    <div
+                      data-testid="pomodoro-countdown-display"
+                      className={`text-4xl font-black tabular-nums tracking-tight mt-0.5 ${
+                        isDark ? 'text-white' : 'text-slate-900'
+                      }`}
+                    >
+                      {formatPomodoroTime(pomodoroSecondsLeft)}
+                    </div>
+                  </div>
+
+                  {/* Controls */}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      data-testid="pomodoro-start-pause-btn"
+                      onClick={() => onTogglePomodoroRun?.()}
+                      className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold text-white transition-colors cursor-pointer ${
+                        pomodoroRunning
+                          ? 'bg-rose-600 hover:bg-rose-700'
+                          : 'bg-amber-500 hover:bg-amber-600'
+                      }`}
+                    >
+                      {pomodoroRunning ? (
+                        <>
+                          <Pause className="w-3.5 h-3.5 fill-current" />
+                          <span>Tạm dừng</span>
+                        </>
+                      ) : (
+                        <>
+                          <Play className="w-3.5 h-3.5 fill-current" />
+                          <span>Bắt đầu</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid="pomodoro-reset-btn"
+                      onClick={() => onResetPomodoro?.()}
+                      title="Đặt lại đồng hồ"
+                      className={`inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
+                        isDark
+                          ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid="pomodoro-switch-phase-btn"
+                      onClick={() => onSwitchPomodoroPhase?.()}
+                      className={`inline-flex items-center justify-center px-2.5 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
+                        isDark
+                          ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      {pomodoroPhase === 'focus' ? '☕ Nghỉ' : '🍅 Học'}
+                    </button>
+                  </div>
+                </section>
+
+                {/* SECTION B: 4-Channel Web Audio Ambient Mixer */}
+                <section aria-label="Bộ trộn tiếng ồn trắng tự nhiên" className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3
+                        className={`text-xs font-extrabold ${
+                          isDark ? 'text-slate-100' : 'text-slate-800'
+                        }`}
+                      >
+                        Bộ trộn Tiếng ồn trắng (Web Audio)
+                      </h3>
+                      <p
+                        className={`text-[11px] ${
+                          isDark ? 'text-slate-400' : 'text-slate-500'
+                        }`}
+                      >
+                        Trộn tự do cùng nhạc nền · Tự động hạ khi nghe bài
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="ambient-stop-all-btn"
+                      disabled={(ambientState?.activeCount ?? 0) === 0}
+                      onClick={() => onStopAllAmbient?.()}
+                      className={`px-2 py-1 rounded-lg border text-[11px] font-bold transition-colors shrink-0 ${
+                        (ambientState?.activeCount ?? 0) > 0
+                          ? isDark
+                            ? 'bg-rose-950/60 border-rose-700/70 text-rose-300 hover:bg-rose-900/70 cursor-pointer'
+                            : 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100 cursor-pointer'
+                          : isDark
+                            ? 'bg-slate-900/50 border-slate-800 text-slate-500 cursor-not-allowed'
+                            : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                      }`}
+                    >
+                      Tắt nhanh tất cả
+                    </button>
+                  </div>
+
+                  <div className="space-y-2">
+                    {AMBIENT_CHANNELS.map((ch) => {
+                      const chState = ambientState?.channels[ch.id] ?? {
+                        enabled: false,
+                        volume: 0.45,
+                      };
+                      const volPct = Math.round(chState.volume * 100);
+                      return (
+                        <div
+                          key={ch.id}
+                          data-testid={`ambient-channel-${ch.id}`}
+                          className={`rounded-xl border px-3 py-2.5 transition-colors space-y-2 ${
+                            chState.enabled
+                              ? isDark
+                                ? 'bg-emerald-950/35 border-emerald-600/60'
+                                : 'bg-emerald-50/65 border-emerald-300'
+                              : isDark
+                                ? 'bg-[#0F172A]/70 border-[#334155]'
+                                : 'bg-slate-50/85 border-slate-200/90'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              data-testid={`ambient-toggle-${ch.id}`}
+                              aria-pressed={chState.enabled}
+                              onClick={() => onToggleAmbientChannel?.(ch.id)}
+                              className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                            >
+                              <span aria-hidden="true" className="text-base leading-none">
+                                {ch.emoji}
+                              </span>
+                              <div className="min-w-0">
+                                <p
+                                  className={`text-xs font-extrabold truncate ${
+                                    chState.enabled
+                                      ? isDark
+                                        ? 'text-emerald-200'
+                                        : 'text-emerald-900'
+                                      : isDark
+                                        ? 'text-slate-200'
+                                        : 'text-slate-800'
+                                  }`}
+                                >
+                                  {ch.label}
+                                </p>
+                                <p
+                                  className={`text-[10px] truncate ${
+                                    isDark ? 'text-slate-400' : 'text-slate-500'
+                                  }`}
+                                >
+                                  {ch.subtitle}
+                                </p>
+                              </div>
+                            </button>
+
+                            <button
+                              type="button"
+                              aria-label={`${chState.enabled ? 'Tắt' : 'Bật'} ${ch.label}`}
+                              onClick={() => onToggleAmbientChannel?.(ch.id)}
+                              className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold transition-colors cursor-pointer shrink-0 ${
+                                chState.enabled
+                                  ? 'bg-[#559E2D] text-white'
+                                  : isDark
+                                    ? 'bg-slate-800 text-slate-400 hover:text-slate-200'
+                                    : 'bg-slate-200/80 text-slate-600 hover:bg-slate-200'
+                              }`}
+                            >
+                              {chState.enabled ? 'BẬT' : 'TẮT'}
+                            </button>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <Volume1
+                              className={`w-3.5 h-3.5 shrink-0 ${
+                                chState.enabled
+                                  ? isDark
+                                    ? 'text-emerald-400'
+                                    : 'text-emerald-700'
+                                  : 'text-slate-400'
+                              }`}
+                            />
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              step={1}
+                              data-testid={`ambient-volume-${ch.id}`}
+                              aria-label={`Âm lượng ${ch.label}`}
+                              value={volPct}
+                              onChange={(e) =>
+                                onSetAmbientVolume?.(
+                                  ch.id,
+                                  Number(e.target.value) / 100
+                                )
+                              }
+                              className="flex-1 h-1.5 accent-[#559E2D] cursor-pointer"
+                            />
+                            <span
+                              className={`text-[11px] font-bold tabular-nums w-8 text-right ${
+                                isDark ? 'text-slate-300' : 'text-slate-600'
+                              }`}
+                            >
+                              {volPct}%
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {ambientState?.isDucked && ambientState.activeCount > 0 && (
+                    <p
+                      className={`text-[11px] font-semibold ${
+                        isDark ? 'text-amber-300' : 'text-amber-700'
+                      }`}
+                    >
+                      Đang tự động giảm âm tiếng ồn trắng khi phát bài học / TTS.
+                    </p>
+                  )}
+                </section>
+              </div>
+            ) : (
+              <>
             {/* SECTION 1: 6 Click Sound Profiles + Off */}
             <section aria-label="Âm thanh bấm nút" className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
@@ -975,6 +1390,8 @@ export function SoundCenterPopover({
                 Tự động hạ nhẹ nhạc nền khi nghe Bài khóa, BTVN hoặc giọng đọc TTS tiếng Trung.
               </p>
             </section>
+              </>
+            )}
           </div>
         </motion.div>
       )}

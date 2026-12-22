@@ -11,11 +11,18 @@ interface InteractiveChineseTextProps {
   highlight?: string;
   baseColorClass?: string;
   textSizeClass?: string;
+  immersionMode?: boolean;
   onWordClick: (
     word: string,
     entry: DictionaryEntry,
     rect: { top: number; left: number; width: number; height: number }
   ) => void;
+  onWordHover?: (
+    word: string,
+    entry: DictionaryEntry,
+    rect: { top: number; left: number; width: number; height: number }
+  ) => void;
+  onWordLeave?: () => void;
 }
 
 export function InteractiveChineseText({
@@ -26,7 +33,10 @@ export function InteractiveChineseText({
   highlight,
   baseColorClass = 'text-slate-900',
   textSizeClass = 'text-base sm:text-lg',
+  immersionMode = false,
   onWordClick,
+  onWordHover,
+  onWordLeave,
 }: InteractiveChineseTextProps) {
   const chunks = useMemo(() => {
     const highlightChunks = splitHighlightParts(text, highlight);
@@ -36,23 +46,53 @@ export function InteractiveChineseText({
     }));
   }, [text, highlight, dict, vocabSet]);
 
+  const toRectObj = (rect: DOMRect) => ({
+    top: rect.top,
+    left: rect.left,
+    width: rect.width,
+    height: rect.height,
+  });
+
   const handleClick = (
-    e: React.MouseEvent<HTMLButtonElement>,
+    e: React.MouseEvent<HTMLSpanElement>,
     word: string,
     entry: DictionaryEntry
   ) => {
+    const selected = window.getSelection?.()?.toString().trim();
+    if (selected && selected.length > 0) {
+      return;
+    }
     e.stopPropagation();
-    const rect = e.currentTarget.getBoundingClientRect();
-    onWordClick(word, entry, {
-      top: rect.top,
-      left: rect.left,
-      width: rect.width,
-      height: rect.height,
-    });
+    onWordClick(word, entry, toRectObj(e.currentTarget.getBoundingClientRect()));
+  };
+
+  const handleKeyDown = (
+    e: React.KeyboardEvent<HTMLSpanElement>,
+    word: string,
+    entry: DictionaryEntry
+  ) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      e.stopPropagation();
+      onWordClick(word, entry, toRectObj(e.currentTarget.getBoundingClientRect()));
+    }
+  };
+
+  const handleMouseEnter = (
+    e: React.MouseEvent<HTMLSpanElement>,
+    word: string,
+    entry: DictionaryEntry
+  ) => {
+    if (!onWordHover) return;
+    onWordHover(word, entry, toRectObj(e.currentTarget.getBoundingClientRect()));
   };
 
   return (
-    <span className={`font-cn inline-flex flex-wrap items-end gap-y-1 leading-snug ${baseColorClass} ${textSizeClass}`}>
+    <span
+      className={`font-cn select-text inline-flex flex-wrap items-end ${
+        immersionMode ? 'gap-y-2.5 leading-[2.05]' : 'gap-y-1 leading-snug'
+      } ${baseColorClass} ${textSizeClass}`}
+    >
       {chunks.map((chunk, cIdx) =>
         chunk.segments.map((seg, sIdx) => {
           const key = `${cIdx}-${sIdx}-${seg.text}`;
@@ -68,22 +108,39 @@ export function InteractiveChineseText({
           }
 
           const showRuby =
-            seg.entry.pinyin &&
-            (pinyinMode === 'all' || (pinyinMode === 'vocab' && (seg.isNewVocab || chunk.highlighted)));
+            !immersionMode &&
+            Boolean(seg.entry.pinyin) &&
+            (pinyinMode === 'all' ||
+              (pinyinMode === 'vocab' && (seg.isNewVocab || chunk.highlighted)));
 
-          const colorClass = chunk.highlighted
-            ? 'text-[#D32F2F] font-bold'
-            : seg.isNewVocab
-              ? 'underline decoration-[#559E2D]/45 decoration-dotted underline-offset-4'
-              : '';
+          const colorClass = immersionMode
+            ? ''
+            : chunk.highlighted
+              ? 'text-[#D32F2F] font-bold'
+              : seg.isNewVocab
+                ? 'underline decoration-[#559E2D]/45 decoration-dotted underline-offset-4'
+                : '';
 
           return (
-            <button
+            <span
               key={key}
-              type="button"
+              role="button"
+              tabIndex={0}
+              data-cn-word={seg.text}
               onClick={(e) => handleClick(e, seg.text, seg.entry!)}
-              title={`Tra từ: ${seg.text} (${seg.entry.pinyin || '...'})`}
-              className={`group inline-flex flex-col items-center rounded px-0.5 transition-colors hover:bg-[#E8F5E9] dark:hover:bg-emerald-900/45 focus-visible:outline-2 focus-visible:outline-[#2E7D32] cursor-pointer ${colorClass}`}
+              onKeyDown={(e) => handleKeyDown(e, seg.text, seg.entry!)}
+              onMouseEnter={
+                onWordHover
+                  ? (e) => handleMouseEnter(e, seg.text, seg.entry!)
+                  : undefined
+              }
+              onMouseLeave={onWordLeave}
+              title={
+                immersionMode
+                  ? `Di chuột hoặc chạm để tra nhanh: ${seg.text}`
+                  : `Tra từ: ${seg.text} (${seg.entry.pinyin || '...'})`
+              }
+              className={`group select-text inline-flex flex-col items-center rounded px-0.5 transition-colors hover:bg-[#E8F5E9] dark:hover:bg-emerald-900/45 focus-visible:outline-2 focus-visible:outline-[#2E7D32] cursor-pointer ${colorClass}`}
             >
               {showRuby && (
                 <span className="text-[10px] sm:text-[11px] font-vn font-medium leading-none mb-0.5 select-none">
@@ -93,7 +150,7 @@ export function InteractiveChineseText({
               <span className="leading-tight group-hover:text-[#2E7D32] dark:group-hover:text-emerald-300">
                 {seg.text}
               </span>
-            </button>
+            </span>
           );
         })
       )}

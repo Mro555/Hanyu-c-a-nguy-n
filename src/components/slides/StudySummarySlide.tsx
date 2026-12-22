@@ -23,6 +23,9 @@ interface StudySummarySlideProps {
     entry: DictionaryEntry,
     rect: { top: number; left: number; width: number; height: number }
   ) => void;
+  isAdmin?: boolean;
+  adminGoalNote?: string;
+  onSaveAdminGoalNote?: (note: string) => void;
   isMobileMode?: boolean;
 }
 
@@ -47,6 +50,9 @@ export function StudySummarySlide({
   pinyinMode,
   speechRate,
   onWordClick,
+  isAdmin = false,
+  adminGoalNote = '',
+  onSaveAdminGoalNote,
   isMobileMode = false,
 }: StudySummarySlideProps) {
   const storageKey = getStudySummaryStorageKey(lessonId, curriculum);
@@ -59,7 +65,7 @@ export function StudySummarySlide({
         return {
           understood: parsed.understood ?? {},
           canUse: parsed.canUse ?? {},
-          goalNote: parsed.goalNote ?? '',
+          goalNote: isAdmin ? '' : (parsed.goalNote ?? ''),
         };
       }
     } catch {
@@ -70,11 +76,25 @@ export function StudySummarySlide({
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(storageKey, JSON.stringify(progress));
+      // Never leak Admin goalNote into public study summary keys
+      const toStore: SummaryProgressState = isAdmin
+        ? { ...progress, goalNote: '' }
+        : progress;
+      window.localStorage.setItem(storageKey, JSON.stringify(toStore));
     } catch {
       // ignore storage quota errors
     }
-  }, [progress, storageKey]);
+  }, [progress, storageKey, isAdmin]);
+
+  const activeGoalNote = isAdmin ? adminGoalNote : progress.goalNote;
+
+  const handleGoalNoteChange = (nextValue: string) => {
+    if (isAdmin && onSaveAdminGoalNote) {
+      onSaveAdminGoalNote(nextValue);
+    } else {
+      setProgress((prev) => ({ ...prev, goalNote: nextValue }));
+    }
+  };
 
   const toggleFlag = (field: 'understood' | 'canUse', id: string) => {
     setProgress((prev) => ({
@@ -259,21 +279,30 @@ export function StudySummarySlide({
         <div className="rounded-xl border-2 border-[#FFC107] bg-[#FFFDF2] p-3.5 flex flex-col gap-1.5">
           <label
             htmlFor={`summary-goal-${lessonId}`}
-            className="font-cn text-sm font-extrabold text-[#B45309]"
+            className="flex items-center justify-between gap-2 flex-wrap font-cn text-sm font-extrabold text-[#B45309]"
           >
-            我需要努力的 · Ghi chú ôn tập
+            <span>我需要努力的 · Ghi chú ôn tập</span>
+            {isAdmin && (
+              <span
+                data-testid="admin-note-badge"
+                className="font-sans inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-200/80 text-amber-950 text-[10px] font-extrabold"
+              >
+                🔒 Ghi chú riêng của Admin
+              </span>
+            )}
           </label>
           <textarea
             id={`summary-goal-${lessonId}`}
-            value={progress.goalNote}
-            onChange={(e) =>
-              setProgress((prev) => ({ ...prev, goalNote: e.target.value }))
-            }
+            data-testid={`summary-goal-textarea-${lessonId}`}
+            value={activeGoalNote}
+            onChange={(e) => handleGoalNoteChange(e.target.value)}
             placeholder={notePlaceholder}
             className="w-full min-h-[88px] resize-none rounded-lg border border-amber-300/80 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#559E2D]"
           />
           <p className="text-[11px] text-amber-800/80 font-medium">
-            Tự động lưu tiến độ tự đánh giá trên trình duyệt của bạn.
+            {isAdmin
+              ? 'Lưu trực tiếp vào Kho ghi chú riêng của Admin (cách ly hoàn toàn).'
+              : 'Tự động lưu tiến độ tự đánh giá trên trình duyệt của bạn.'}
           </p>
         </div>
       </div>
@@ -468,21 +497,30 @@ export function StudySummarySlide({
           <div className="flex-1 rounded-lg border-2 border-[#FFC107] bg-[#FFFDF2] p-3 flex flex-col">
             <label
               htmlFor={`summary-goal-${lessonId}`}
-              className="font-cn text-xs font-extrabold text-[#B45309] mb-1"
+              className="flex items-center justify-between gap-1.5 flex-wrap font-cn text-xs font-extrabold text-[#B45309] mb-1"
             >
-              我需要努力的 · Ghi chú phần cần ôn tập thêm
+              <span>我需要努力的 · Ghi chú phần cần ôn tập thêm</span>
+              {isAdmin && (
+                <span
+                  data-testid="admin-note-badge"
+                  className="font-sans inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-200/80 text-amber-950 text-[10px] font-extrabold"
+                >
+                  🔒 Ghi chú riêng của Admin
+                </span>
+              )}
             </label>
             <textarea
               id={`summary-goal-${lessonId}`}
-              value={progress.goalNote}
-              onChange={(e) =>
-                setProgress((prev) => ({ ...prev, goalNote: e.target.value }))
-              }
+              data-testid={`summary-goal-textarea-${lessonId}`}
+              value={activeGoalNote}
+              onChange={(e) => handleGoalNoteChange(e.target.value)}
               placeholder={notePlaceholder}
               className="flex-1 w-full resize-none rounded border border-amber-300/80 bg-white px-2.5 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#559E2D]"
             />
             <p className="text-[10px] text-amber-800/80 mt-1 font-medium">
-              Tự động lưu tiến độ tự đánh giá trên trình duyệt của bạn.
+              {isAdmin
+                ? 'Lưu trực tiếp vào Kho ghi chú riêng của Admin (cách ly hoàn toàn).'
+                : 'Tự động lưu tiến độ tự đánh giá trên trình duyệt của bạn.'}
             </p>
           </div>
         </div>

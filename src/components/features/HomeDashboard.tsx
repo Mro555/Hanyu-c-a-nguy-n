@@ -2,7 +2,9 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  BarChart3,
   BookOpen,
+  Brain,
   Check,
   CheckCircle2,
   Flame,
@@ -11,6 +13,7 @@ import {
   RotateCcw,
   Snowflake,
   Sparkles,
+  Trophy,
   User,
   Volume2,
 } from 'lucide-react';
@@ -30,8 +33,13 @@ import {
   STREAK_MIN_WORDS_PER_DAY,
   WrongWordRecord,
 } from '../../utils/studyProgress';
+import { AdminSrsSummary } from '../../utils/srsEngine';
+import { MockExamResultRecord } from '../../utils/mockTestGenerator';
+import { TodayFocusSummary } from '../../utils/adminFocusEngine';
+import { AdminVipThemeId } from '../../utils/adminVipTheme';
 import { speakChinese } from '../../utils/speech';
 import { TonePinyin } from '../shared/TonePinyin';
+import { AirplaneWindowHero } from '../AirplaneWindowHero';
 
 interface HomeDashboardProps {
   curriculum: HskCurriculum;
@@ -48,10 +56,19 @@ interface HomeDashboardProps {
   onOpenLesson: (lessonId: number) => void;
   onStartCustomFlashcards: (lessonIds: number[]) => void;
   onStartWrongWordsFlashcards: () => void;
+  srsSummary?: AdminSrsSummary | null;
+  onStartSrsReview?: () => void;
+  mockHistory?: MockExamResultRecord[];
+  onOpenMockTestStudio?: (tab: 'exam' | 'analytics') => void;
+  focusSummary?: TodayFocusSummary | null;
+  onOpenFocusPanel?: () => void;
+  homeAmbientBg?: boolean;
+  vipThemeId?: AdminVipThemeId;
   speechRate: number;
   isDark: boolean;
   isMobileMode?: boolean;
   activeProfileName?: string | null;
+  isAdmin?: boolean;
   onOpenProfileModal?: () => void;
 }
 
@@ -103,10 +120,19 @@ export function HomeDashboard({
   onOpenLesson,
   onStartCustomFlashcards,
   onStartWrongWordsFlashcards,
+  srsSummary = null,
+  onStartSrsReview,
+  mockHistory = [],
+  onOpenMockTestStudio,
+  focusSummary = null,
+  onOpenFocusPanel,
+  homeAmbientBg = false,
+  vipThemeId = 'default',
   speechRate,
   isDark,
   isMobileMode = false,
   activeProfileName = null,
+  isAdmin = false,
   onOpenProfileModal,
 }: HomeDashboardProps) {
   const [selectedLessonIds, setSelectedLessonIds] = useState<number[]>([]);
@@ -369,20 +395,95 @@ export function HomeDashboard({
   const hsk4PartA = curriculum === 'hsk4' ? outlines.filter((o) => o.id <= 10) : [];
   const hsk4PartB = curriculum === 'hsk4' ? outlines.filter((o) => o.id > 10) : [];
 
+  const ambientOrbs = useMemo(() => {
+    switch (vipThemeId) {
+      case 'ink':
+        return {
+          a: isDark ? 'bg-red-500/18' : 'bg-red-700/12',
+          b: isDark ? 'bg-amber-400/14' : 'bg-stone-500/14',
+          spark: isDark ? 'bg-amber-200/70' : 'bg-red-700/45',
+        };
+      case 'matcha':
+        return {
+          a: isDark ? 'bg-emerald-400/18' : 'bg-emerald-600/14',
+          b: isDark ? 'bg-lime-300/14' : 'bg-lime-500/18',
+          spark: isDark ? 'bg-emerald-200/70' : 'bg-emerald-700/45',
+        };
+      case 'aurora':
+        return {
+          a: isDark ? 'bg-sky-400/24' : 'bg-sky-400/22',
+          b: isDark ? 'bg-violet-500/22' : 'bg-indigo-400/20',
+          spark: isDark ? 'bg-cyan-200/80' : 'bg-sky-500/55',
+        };
+      case 'midnight':
+        return {
+          a: isDark ? 'bg-amber-400/20' : 'bg-amber-400/18',
+          b: isDark ? 'bg-yellow-500/15' : 'bg-amber-600/14',
+          spark: isDark ? 'bg-amber-200/85' : 'bg-amber-600/55',
+        };
+      case 'default':
+      default:
+        return {
+          a: isDark ? 'bg-emerald-400/20' : 'bg-[#8CC63F]/22',
+          b: isDark ? 'bg-sky-400/16' : 'bg-teal-400/18',
+          spark: isDark ? 'bg-emerald-200/75' : 'bg-[#559E2D]/50',
+        };
+    }
+  }, [vipThemeId, isDark]);
+
   return (
     <div
       data-testid="home-dashboard"
-      className={`w-full h-full overflow-y-auto slide-scroll transition-colors ${
+      className={`relative w-full h-full overflow-y-auto slide-scroll transition-colors ${
         isDark ? 'bg-[#0B1220] text-slate-100' : 'bg-[#F4F7F2] text-slate-900'
       }`}
     >
+      {/* Admin Pro #10: Optional Lightweight Compositor-Only Home Ambient Backdrop */}
+      {isAdmin && homeAmbientBg && (
+        <div
+          data-testid="home-vip-ambient-bg"
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 overflow-hidden z-0"
+        >
+          <div
+            className={`vip-ambient-orb-a absolute -top-24 -left-16 w-[380px] h-[380px] rounded-full blur-3xl ${ambientOrbs.a}`}
+          />
+          <div
+            className={`vip-ambient-orb-b absolute top-1/3 -right-24 w-[420px] h-[420px] rounded-full blur-3xl ${ambientOrbs.b}`}
+          />
+          <div
+            className={`vip-ambient-spark absolute top-[18%] left-[22%] w-2 h-2 rounded-full ${ambientOrbs.spark}`}
+            style={{ animationDelay: '0s' }}
+          />
+          <div
+            className={`vip-ambient-spark absolute top-[32%] right-[24%] w-1.5 h-1.5 rounded-full ${ambientOrbs.spark}`}
+            style={{ animationDelay: '1.8s' }}
+          />
+          <div
+            className={`vip-ambient-spark absolute top-[58%] left-[12%] w-2 h-2 rounded-full ${ambientOrbs.spark}`}
+            style={{ animationDelay: '3.1s' }}
+          />
+          <div
+            className={`vip-ambient-spark absolute top-[72%] right-[16%] w-2 h-2 rounded-full ${ambientOrbs.spark}`}
+            style={{ animationDelay: '4.4s' }}
+          />
+        </div>
+      )}
+
       <div
-        className={`mx-auto space-y-5 sm:space-y-6 pb-10 ${
+        className={`relative z-10 mx-auto space-y-5 sm:space-y-6 pb-10 ${
           isMobileMode
             ? 'max-w-[460px] px-3.5 py-4'
             : 'max-w-[1260px] px-4 sm:px-6 lg:px-8 py-5 sm:py-6'
         }`}
       >
+        {/* Hero Banner tương tác: Cửa sổ máy bay kéo rèm đổi 6 khung cảnh bầu trời */}
+        <AirplaneWindowHero
+          curriculum={curriculum}
+          isDark={isDark}
+          isMobileMode={isMobileMode}
+        />
+
         {/* Top Greeting & Resume Strip */}
         <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div className="space-y-1 min-w-0">
@@ -401,27 +502,54 @@ export function HomeDashboard({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto shrink-0">
+            {isAdmin && focusSummary && (
+              <button
+                type="button"
+                data-testid="home-pomodoro-badge"
+                onClick={onOpenFocusPanel}
+                title={`Tổng cộng ${focusSummary.totalSessions} phiên tập trung (${focusSummary.totalMinutes} phút). Bấm để mở Phòng tập trung Pomodoro.`}
+                className={`oppo-water-btn inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs sm:text-sm font-extrabold tabular-nums cursor-pointer whitespace-nowrap ${
+                  isDark
+                    ? 'border-amber-500/45 bg-amber-950/40 text-amber-200 hover:bg-amber-900/50'
+                    : 'border-amber-300/90 bg-amber-50/90 text-amber-900 hover:bg-amber-100/80'
+                }`}
+              >
+                <span aria-hidden="true">🍅</span>
+                <span>Hôm nay: {focusSummary.sessionsToday} phiên</span>
+              </button>
+            )}
+
             {onOpenProfileModal && (
               <button
                 type="button"
                 data-testid="home-profile-btn"
                 onClick={onOpenProfileModal}
                 aria-label={
-                  activeProfileName
-                    ? `Quản lý tài khoản ${activeProfileName}`
-                    : 'Nhập tên để lưu dữ liệu riêng'
+                  isAdmin
+                    ? `Quản lý tài khoản Admin ${activeProfileName || 'A nguyên nè'}`
+                    : activeProfileName
+                      ? `Quản lý tài khoản ${activeProfileName}`
+                      : 'Nhập tên để lưu dữ liệu riêng'
                 }
-                className={`oppo-water-btn inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-extrabold cursor-pointer whitespace-nowrap max-w-[200px] ${
-                  activeProfileName
+                className={`oppo-water-btn inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-extrabold cursor-pointer whitespace-nowrap max-w-[210px] ${
+                  isAdmin
                     ? isDark
-                      ? 'text-[#86EFAC]'
-                      : 'text-[#2E7D32]'
-                    : isDark
-                      ? 'text-slate-100'
-                      : 'text-slate-800'
+                      ? 'border-amber-500/60 bg-amber-950/50 text-amber-200'
+                      : 'border-amber-400/80 bg-amber-50 text-amber-900'
+                    : activeProfileName
+                      ? isDark
+                        ? 'text-[#86EFAC]'
+                        : 'text-[#2E7D32]'
+                      : isDark
+                        ? 'text-slate-100'
+                        : 'text-slate-800'
                 }`}
               >
-                <User className="w-4 h-4 shrink-0" />
+                {isAdmin ? (
+                  <span aria-hidden="true">👑</span>
+                ) : (
+                  <User className="w-4 h-4 shrink-0" />
+                )}
                 <span className="truncate">
                   {activeProfileName || 'Nhập tên'}
                 </span>
@@ -811,6 +939,179 @@ export function HomeDashboard({
             </div>
           </div>
         </section>
+
+        {/* ============================================================
+            KHỐI PRO ADMIN #4: LỊCH ÔN TẬP SRS CHUẨN ANKI (HSK 3 + HSK 4)
+            ============================================================ */}
+        {isAdmin && srsSummary && (
+          <section
+            data-testid="home-admin-srs-card"
+            aria-label="Lịch ôn tập SRS chuẩn Anki dành cho Admin"
+            className={`rounded-2xl border p-4 sm:p-5 transition-colors ${
+              isDark
+                ? 'bg-[#141A31] border-indigo-700/60'
+                : 'bg-[#F5F7FF] border-indigo-200/90'
+            }`}
+          >
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300">
+                  <Brain className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-snug">
+                      🧠 Đến hạn ôn SRS hôm nay:{' '}
+                      <span
+                        data-testid="home-srs-due-count"
+                        className="text-indigo-700 dark:text-indigo-300 tabular-nums"
+                      >
+                        {srsSummary.dueCount} từ
+                      </span>
+                    </h2>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300">
+                      👑 Admin Pro · SM-2
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Tổng hợp tự động toàn bộ từ vựng đã nạp của cả HSK 3 &amp; HSK 4
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 flex-wrap sm:flex-nowrap justify-between md:justify-end">
+                {/* 3 Mini Counters: Chưa học | Đang ôn | Đã thuộc lâu */}
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div
+                    className={`px-3 py-1.5 rounded-xl border ${
+                      isDark
+                        ? 'bg-slate-900/70 border-slate-800'
+                        : 'bg-white border-slate-200/80'
+                    }`}
+                  >
+                    <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                      Chưa học
+                    </p>
+                    <p
+                      data-testid="home-srs-new-count"
+                      className="text-sm font-black tabular-nums text-slate-800 dark:text-slate-100"
+                    >
+                      {srsSummary.newCount}
+                    </p>
+                  </div>
+                  <div
+                    className={`px-3 py-1.5 rounded-xl border ${
+                      isDark
+                        ? 'bg-slate-900/70 border-slate-800'
+                        : 'bg-white border-slate-200/80'
+                    }`}
+                  >
+                    <p className="text-[10px] font-bold text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                      Đang ôn
+                    </p>
+                    <p
+                      data-testid="home-srs-learning-count"
+                      className="text-sm font-black tabular-nums text-amber-700 dark:text-amber-300"
+                    >
+                      {srsSummary.learningCount}
+                    </p>
+                  </div>
+                  <div
+                    className={`px-3 py-1.5 rounded-xl border ${
+                      isDark
+                        ? 'bg-slate-900/70 border-slate-800'
+                        : 'bg-white border-slate-200/80'
+                    }`}
+                  >
+                    <p className="text-[10px] font-bold text-[#2E7D32] dark:text-emerald-400 whitespace-nowrap">
+                      Đã thuộc lâu
+                    </p>
+                    <p
+                      data-testid="home-srs-mastered-count"
+                      className="text-sm font-black tabular-nums text-[#2E7D32] dark:text-emerald-300"
+                    >
+                      {srsSummary.masteredCount}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  data-testid="home-admin-srs-start-btn"
+                  disabled={srsSummary.suggestedSessionDeck.length === 0}
+                  onClick={() => onStartSrsReview?.()}
+                  className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-extrabold shadow-sm transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>{srsSummary.dueCount > 0 ? 'Ôn ngay' : 'Học SRS mới'}</span>
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* ============================================================
+            KHỐI PRO ADMIN #9: PHÒNG THI THỬ HSK BẤM GIỜ & PHÂN TÍCH NĂNG LỰC
+            ============================================================ */}
+        {isAdmin && onOpenMockTestStudio && (
+          <section
+            data-testid="home-admin-mock-card"
+            aria-label="Phòng Thi thử HSK bấm giờ và Phân tích năng lực dành cho Admin"
+            className={`rounded-2xl border p-4 sm:p-5 transition-colors ${
+              isDark
+                ? 'bg-[#121D2E] border-amber-700/50'
+                : 'bg-[#FFFDF5] border-amber-300/80'
+            }`}
+          >
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300">
+                  <Trophy className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-snug">
+                      🏆 Phòng Thi thử &amp; Phân tích (Pro)
+                    </h2>
+                    <span className="text-xs font-bold text-amber-700 dark:text-amber-300 tabular-nums">
+                      {mockHistory.length > 0
+                        ? `· Đã thi ${mockHistory.length} đề · Gần nhất ${mockHistory[0].score100}/100`
+                        : '· 4 kỹ năng chuẩn HSK 3 & 4'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Thi bấm giờ 15/30 câu (Nghe AI, Từ vựng, Ngữ pháp, Sắp xếp câu) · Biểu đồ Radar &amp; Xu hướng điểm
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap justify-end shrink-0">
+                <button
+                  type="button"
+                  data-testid="home-admin-mock-analytics-btn"
+                  onClick={() => onOpenMockTestStudio('analytics')}
+                  className={`min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
+                    isDark
+                      ? 'bg-slate-900/80 border-slate-700 text-slate-200 hover:border-amber-500'
+                      : 'bg-white border-slate-200 text-slate-800 hover:border-amber-400'
+                  }`}
+                >
+                  <BarChart3 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                  <span>Phân tích</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="home-admin-mock-start-btn"
+                  onClick={() => onOpenMockTestStudio('exam')}
+                  className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>Vào phòng thi</span>
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
 
         {/* ============================================================
             KHỐI D: TỪ VỰNG HAY SAI — YÊU CẦU HỌC LẠI NGAY

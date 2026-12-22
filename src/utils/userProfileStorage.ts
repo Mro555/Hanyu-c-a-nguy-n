@@ -15,6 +15,15 @@
  * and portable `.json` backup export/import.
  */
 
+import {
+  ADMIN_DISPLAY_NAME,
+  ADMIN_IMPERSONATION_ERROR_MSG,
+  ADMIN_PROFILE_VAULT_ID,
+  clearAdminSession,
+  isReservedAdminUsername,
+  loadAdminSession,
+} from './adminAuthVault';
+
 export const STORAGE_ACTIVE_USER_PROFILE_KEY = 'active_user_profile';
 export const STORAGE_USER_PROFILES_INDEX_KEY = 'chinese_nguyen_profiles_index_v1';
 export const PROFILE_VAULT_KEY_PREFIX = 'chinese_nguyen_profile_vault_v1_';
@@ -125,6 +134,7 @@ export const MANAGED_PROFILE_EXACT_KEYS: readonly string[] = [
   'hsk3_slide_view_mode_v1',
   'hsk3_reading_settings_v1',
   'prismCursorEnabled',
+  'prismCursorMode',
 ] as const;
 
 export const MANAGED_PROFILE_KEY_PREFIXES: readonly string[] = [
@@ -374,16 +384,51 @@ export function getActiveProfileMeta(
   return null;
 }
 
+function stripNoteKeysFromData(data: Record<string, string>): Record<string, string> {
+  const cleaned: Record<string, string> = {};
+  for (const [k, v] of Object.entries(data)) {
+    if (k === 'vocabNotes' || k === 'hsk4_vocabNotes') continue;
+    if (k.startsWith('hsk3_study_summary_') || k.startsWith('hsk4_study_summary_')) {
+      try {
+        const parsed = JSON.parse(v) as Record<string, unknown>;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          cleaned[k] = JSON.stringify({ ...parsed, goalNote: '' });
+          continue;
+        }
+      } catch {
+        // keep as-is if non-JSON
+      }
+    }
+    cleaned[k] = v;
+  }
+  return cleaned;
+}
+
 /**
- * Persists the currently active live localStorage data into the active profile's vault.
- * Safe no-op when no profile is currently logged in.
+ * Persists the currently active live localStorage data into the active profile's vault
+ * (or Admin's isolated non-note vault when an Admin session is active).
  */
 export function syncActiveProfileSnapshot(
   storage: StorageLike | null = getDefaultStorage(),
   now: number = Date.now()
 ): boolean {
+  if (!storage) return false;
+  if (loadAdminSession(storage)) {
+    const data = stripNoteKeysFromData(collectManagedStorageData(storage));
+    saveProfileVault(
+      {
+        version: 1,
+        profileId: ADMIN_PROFILE_VAULT_ID,
+        displayName: ADMIN_DISPLAY_NAME,
+        updatedAt: now,
+        data,
+      },
+      storage
+    );
+    return true;
+  }
   const active = getActiveProfileMeta(storage);
-  if (!active || !storage) return false;
+  if (!active) return false;
   const data = collectManagedStorageData(storage);
   saveProfileVault(
     {
@@ -399,14 +444,136 @@ export function syncActiveProfileSnapshot(
 }
 
 /**
- * Ensures on page boot (F5 / browser reopen) that if `active_user_profile` exists
- * and has a saved vault, the live storage reflects that profile cleanly.
+ * Switches live non-note learning storage to Admin's isolated vault after SHA-256 auth succeeds.
+ * Flushes any outgoing regular profile first so regular user data is never lost.
+ */
+export function activateAdminProfileStorage(
+  storage: StorageLike | null = getDefaultStorage(),
+  now: number = Date.now()
+): void {
+  if (!storage) return;
+  const currentActiveId = getActiveProfileId(storage);
+  if (currentActiveId) {
+    const existingProfiles = loadProfilesIndex(storage);
+    const outgoingMeta = existingProfiles.find((p) => p.id === currentActiveId);
+    const liveData = collectManagedStorageData(storage);
+    saveProfileVault(
+      {
+        version: 1,
+        profileId: currentActiveId,
+        displayName: outgoingMeta?.name ?? currentActiveId,
+        updatedAt: now,
+        data: liveData,
+      },
+      storage
+    );
+  }
+
+  const adminVault = loadProfileVault(ADMIN_PROFILE_VAULT_ID, storage);
+  if (adminVault) {
+    applyManagedStorageData(stripNoteKeysFromData(adminVault.data), storage);
+  } else if (!currentActiveId) {
+    // First-time Admin login from Guest mode: carry over non-note progress/settings
+    const carried = stripNoteKeysFromData(collectManagedStorageData(storage));
+    applyManagedStorageData(carried, storage);
+    saveProfileVault(
+      {
+        version: 1,
+        profileId: ADMIN_PROFILE_VAULT_ID,
+        displayName: ADMIN_DISPLAY_NAME,
+        updatedAt: now,
+        data: carried,
+      },
+      storage
+    );
+  } else {
+    clearManagedStorageData(storage);
+    saveProfileVault(
+      {
+        version: 1,
+        profileId: ADMIN_PROFILE_VAULT_ID,
+        displayName: ADMIN_DISPLAY_NAME,
+        updatedAt: now,
+        data: {},
+      },
+      storage
+    );
+  }
+}
+
+/**
+ * Logs out of Admin mode cleanly: saves Admin's non-note progress to Admin's isolated vault,
+ * clears live managed storage + Admin session, and restores the previous regular profile (if any)
+ * or clean guest mode with zero Admin notes.
+ */
+export function deactivateAdminProfileStorage(
+  storage: StorageLike | null = getDefaultStorage(),
+  now: number = Date.now()
+): UserProfileMeta | null {
+  if (!storage) return null;
+  const adminNonNoteData = stripNoteKeysFromData(collectManagedStorageData(storage));
+  saveProfileVault(
+    {
+      version: 1,
+      profileId: ADMIN_PROFILE_VAULT_ID,
+      displayName: ADMIN_DISPLAY_NAME,
+      updatedAt: now,
+      data: adminNonNoteData,
+    },
+    storage
+  );
+
+  clearAdminSession(storage);
+  clearManagedStorageData(storage);
+
+  const regularProfile = getActiveProfileMeta(storage);
+  if (regularProfile) {
+    const regularVault = loadProfileVault(regularProfile.id, storage);
+    if (regularVault) {
+      applyManagedStorageData(regularVault.data, storage);
+    }
+    return regularProfile;
+  }
+  return null;
+}
+
+/**
+ * Ensures on page boot (F5 / browser reopen) that if an Admin session OR `active_user_profile`
+ * exists and has a saved vault, the live storage reflects that session cleanly.
  */
 export function restoreActiveProfileOnBoot(
   storage: StorageLike | null = getDefaultStorage()
 ): UserProfileMeta | null {
+  if (!storage) return null;
+  if (loadAdminSession(storage)) {
+    const adminVault = loadProfileVault(ADMIN_PROFILE_VAULT_ID, storage);
+    const liveData = stripNoteKeysFromData(collectManagedStorageData(storage));
+    if (adminVault && Object.keys(liveData).length === 0 && Object.keys(adminVault.data).length > 0) {
+      applyManagedStorageData(stripNoteKeysFromData(adminVault.data), storage);
+    } else {
+      // Ensure no public note keys linger during an Admin session
+      try {
+        storage.removeItem('vocabNotes');
+        storage.removeItem('hsk4_vocabNotes');
+      } catch {
+        // ignore
+      }
+      saveProfileVault(
+        {
+          version: 1,
+          profileId: ADMIN_PROFILE_VAULT_ID,
+          displayName: ADMIN_DISPLAY_NAME,
+          updatedAt: Date.now(),
+          data: liveData,
+        },
+        storage
+      );
+    }
+    return getActiveProfileMeta(storage);
+  }
+
   const active = getActiveProfileMeta(storage);
-  if (!active || !storage) return null;
+  if (!active) return null;
   const vault = loadProfileVault(active.id, storage);
   const liveData = collectManagedStorageData(storage);
   // If live storage is empty (e.g. cleared or out of sync) while vault has data, restore vault
@@ -429,8 +596,9 @@ export function restoreActiveProfileOnBoot(
 }
 
 /**
- * Signs into or creates a profile by display name, guaranteeing 100% isolated data:
- * 1. If another profile is active, saves its live data to its vault first.
+ * Signs into or creates a regular profile by display name, guaranteeing 100% isolated data:
+ * 0. Blocks Admin username impersonation (`A nguyên nè`, case/whitespace-insensitive).
+ * 1. If Admin session or another profile is active, saves outgoing vault cleanly first.
  * 2. If switching from Guest mode for the very first time (no active profile & target is new
  *    & no existing profiles yet), auto-migrates all existing guest browser data into this profile!
  * 3. If switching to an existing profile, clears live managed keys and loads that profile's vault.
@@ -446,10 +614,22 @@ export function signInOrSwitchProfile(
     return { ok: false, error: 'Trình duyệt không hỗ trợ lưu trữ cục bộ.' };
   }
 
+  if (isReservedAdminUsername(rawName)) {
+    return {
+      ok: false,
+      error: ADMIN_IMPERSONATION_ERROR_MSG,
+    };
+  }
+
   const displayName = sanitizeDisplayName(rawName);
   const profileId = normalizeProfileId(displayName);
   if (!displayName || !profileId) {
     return { ok: false, error: 'Vui lòng nhập tên tài khoản hợp lệ (ít nhất 1 ký tự).' };
+  }
+
+  // If currently signed in as Admin, flush Admin's non-note vault & end Admin session cleanly
+  if (loadAdminSession(storage)) {
+    deactivateAdminProfileStorage(storage, now);
   }
 
   const currentActiveId = getActiveProfileId(storage);

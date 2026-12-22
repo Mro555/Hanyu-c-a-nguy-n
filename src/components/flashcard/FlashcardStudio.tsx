@@ -15,6 +15,7 @@ import {
 import {
   BookmarkedWord,
   DictionaryEntry,
+  HskCurriculum,
   LessonData,
   PinyinDisplayMode,
 } from '../../types/lesson';
@@ -25,6 +26,7 @@ import {
   FlashcardStudyMode,
   shuffleArray,
 } from '../../utils/flashcardEngine';
+import { AdminSrsMap, SrsRating } from '../../utils/srsEngine';
 import {
   computeStaggerDelayMs,
   scheduleWaterDropAction,
@@ -47,6 +49,7 @@ import { DictationMode } from './DictationMode';
 import { MorphingTabIndicator } from '../shared/MorphingTabIndicator';
 
 interface FlashcardStudioProps {
+  curriculum?: HskCurriculum;
   currentLesson: LessonData;
   lessonsMap: Record<number, LessonData>;
   bookmarks: BookmarkedWord[];
@@ -57,11 +60,15 @@ interface FlashcardStudioProps {
   showTranslation: boolean;
   speechRate: number;
   vocabNotes: Record<string, string>;
+  isAdmin?: boolean;
+  initialCardMode?: 'normal' | 'srs';
+  srsMap?: AdminSrsMap;
+  onRateSrsCard?: (card: FlashcardItem, rating: SrsRating) => void;
   isMobileMode?: boolean;
   customDeck?: FlashcardItem[];
   customDeckTitle?: string;
   customDeckSubtitle?: string;
-  customDeckKind?: 'multi' | 'wrong';
+  customDeckKind?: 'multi' | 'wrong' | 'srs';
   backButtonLabel?: string;
   onToggleBookmark: (card: FlashcardItem) => void;
   onSaveNote: (hanzi: string, note: string) => void;
@@ -147,6 +154,7 @@ const STUDY_MODES: ModeCardMeta[] = [
 ];
 
 export function FlashcardStudio({
+  curriculum = 'hsk3',
   currentLesson,
   lessonsMap,
   bookmarks,
@@ -157,6 +165,10 @@ export function FlashcardStudio({
   showTranslation,
   speechRate,
   vocabNotes,
+  isAdmin = false,
+  initialCardMode = 'normal',
+  srsMap,
+  onRateSrsCard,
   isMobileMode = false,
   customDeck,
   customDeckTitle,
@@ -174,6 +186,9 @@ export function FlashcardStudio({
 }: FlashcardStudioProps) {
   const [scope, setScope] = useState<FlashcardScope>('current');
   const [activeMode, setActiveMode] = useState<FlashcardStudyMode>('flashcard');
+  const [cardMode, setCardMode] = useState<'normal' | 'srs'>(() =>
+    isAdmin && initialCardMode === 'srs' ? 'srs' : 'normal'
+  );
   const [hubPopped, setHubPopped] = useState(false);
   const [testGameModalOpen, setTestGameModalOpen] = useState(false);
   const [pendingTestGameMode, setPendingTestGameMode] =
@@ -184,6 +199,7 @@ export function FlashcardStudio({
   const [customShuffleSeed, setCustomShuffleSeed] = useState(0);
   const scopeTabRef = useRef<HTMLDivElement | null>(null);
 
+  const effectiveCardMode: 'normal' | 'srs' = isAdmin ? cardMode : 'normal';
   const isCustomDeckMode = Boolean(customDeck);
   const effectiveBookmarks = scope === 'bookmarks' ? bookmarks : undefined;
 
@@ -295,17 +311,59 @@ export function FlashcardStudio({
                 <span>{backButtonLabel}</span>
               </button>
 
-              {isCustomDeckMode && deck.length > 1 && (
-                <button
-                  type="button"
-                  data-testid="flashcard-custom-shuffle-btn"
-                  onClick={() => setCustomShuffleSeed((s) => s + 1)}
-                  className="oppo-water-btn min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#559E2D] hover:text-[#2E7D32] dark:hover:text-emerald-300 transition-colors cursor-pointer"
-                >
-                  <Shuffle className="w-3.5 h-3.5 shrink-0" />
-                  <span>Trộn ngẫu nhiên</span>
-                </button>
-              )}
+              <div className="flex items-center gap-2 flex-wrap">
+                {/* Admin Pro #4 Mode Switcher: Thẻ thường ↔ 🧠 Ôn tập SRS (Pro) */}
+                {isAdmin && (
+                  <div
+                    role="tablist"
+                    aria-label="Chế độ thẻ Flashcard Admin Pro"
+                    data-testid="flashcard-srs-switcher"
+                    className="inline-flex items-center rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-1 gap-0.5"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      data-testid="flashcard-mode-normal"
+                      aria-selected={effectiveCardMode === 'normal'}
+                      onClick={() => setCardMode('normal')}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                        effectiveCardMode === 'normal'
+                          ? 'bg-[#559E2D] text-white'
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      Thẻ thường
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      data-testid="flashcard-mode-srs"
+                      aria-selected={effectiveCardMode === 'srs'}
+                      onClick={() => setCardMode('srs')}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
+                        effectiveCardMode === 'srs'
+                          ? 'bg-indigo-600 text-white'
+                          : 'text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/50'
+                      }`}
+                    >
+                      <span aria-hidden="true">🧠</span>
+                      <span>Ôn tập SRS (Pro)</span>
+                    </button>
+                  </div>
+                )}
+
+                {isCustomDeckMode && deck.length > 1 && (
+                  <button
+                    type="button"
+                    data-testid="flashcard-custom-shuffle-btn"
+                    onClick={() => setCustomShuffleSeed((s) => s + 1)}
+                    className="oppo-water-btn min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#559E2D] hover:text-[#2E7D32] dark:hover:text-emerald-300 transition-colors cursor-pointer"
+                  >
+                    <Shuffle className="w-3.5 h-3.5 shrink-0" />
+                    <span>Trộn ngẫu nhiên</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Lesson Heading + Scope Selector (or Custom Multi-Lesson / Wrong-Words Header) */}
@@ -489,6 +547,12 @@ export function FlashcardStudio({
               deck={deck}
               speechRate={speechRate}
               vocabNotes={vocabNotes}
+              curriculum={curriculum}
+              lessonId={currentLesson.id}
+              isAdmin={isAdmin}
+              srsEnabled={effectiveCardMode === 'srs'}
+              srsMap={srsMap}
+              onRateSrsCard={onRateSrsCard}
               onSaveNote={onSaveNote}
               onWordStudied={onWordStudied}
               onWordWrong={onWordWrong}
@@ -573,6 +637,7 @@ export function FlashcardStudio({
               vocabSet={vocabSet}
               pinyinMode={pinyinMode}
               vocabNotes={vocabNotes}
+              isAdmin={isAdmin}
               onSaveNote={onSaveNote}
               onWordClick={onWordClick}
               onToggleBookmark={onToggleBookmark}

@@ -438,6 +438,270 @@ Quy tắc:
     }
   });
 
+  // Selection-Based Context-Aware AI Tutor (Admin Pro #6) — Structured 4-Section Explanation
+  app.post('/api/ai-tutor', async (req, res) => {
+    try {
+      const {
+        selectedText = '',
+        curriculum = 'hsk3',
+        lessonId = 1,
+        lessonTitleCn = '',
+        lessonTitleVn = '',
+        slideLabel = '',
+      } = req.body as {
+        selectedText?: string;
+        curriculum?: 'hsk3' | 'hsk4';
+        lessonId?: number;
+        lessonTitleCn?: string;
+        lessonTitleVn?: string;
+        slideLabel?: string;
+      };
+
+      const cleaned = selectedText.replace(/\s+/g, ' ').trim();
+      if (cleaned.length < 1 || cleaned.length > 120 || !/[\u4e00-\u9fff]/.test(cleaned)) {
+        res.status(400).json({
+          error: 'Vui lòng bôi đen một từ, cụm từ hoặc câu tiếng Trung (1–120 ký tự) để hỏi Gia sư AI.',
+        });
+        return;
+      }
+
+      const ai = getGeminiClient();
+      const levelLabel = curriculum === 'hsk4' ? 'HSK 4 (3.0)' : 'HSK 3 (3.0)';
+
+      const tutorSchema = {
+        type: 'object',
+        properties: {
+          selectedText: { type: 'string' },
+          pinyin: {
+            type: 'string',
+            description: 'Accurate Pinyin with tone marks for selectedText.',
+          },
+          explanationVn: {
+            type: 'string',
+            description:
+              'Concise, crystal-clear Vietnamese explanation of nuance, grammar usage, and natural tone (2-4 sentences).',
+          },
+          comparisons: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                term: { type: 'string' },
+                pinyin: { type: 'string' },
+                differenceVn: { type: 'string' },
+              },
+              required: ['term', 'pinyin', 'differenceVn'],
+            },
+            description: '1-2 confusable near-synonyms or similar structures contrasted directly in Vietnamese.',
+          },
+          examples: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                cn: { type: 'string' },
+                pinyin: { type: 'string' },
+                vn: { type: 'string' },
+              },
+              required: ['cn', 'pinyin', 'vn'],
+            },
+            description: 'Exactly 3 natural daily-life Chinese example sentences using the selected phrase.',
+          },
+          miniQuiz: {
+            type: 'object',
+            properties: {
+              question: {
+                type: 'string',
+                description: '1 short multiple-choice question testing real usage of selectedText.',
+              },
+              options: {
+                type: 'array',
+                items: { type: 'string' },
+                description: '4 short answer choices (A, B, C, D content without letter prefix).',
+              },
+              correctIndex: {
+                type: 'integer',
+                description: '0-based index of the single correct option (0..3).',
+              },
+              explanationVn: {
+                type: 'string',
+                description: 'Concise Vietnamese explanation of why the correct option wins.',
+              },
+            },
+            required: ['question', 'options', 'correctIndex', 'explanationVn'],
+          },
+        },
+        required: [
+          'selectedText',
+          'pinyin',
+          'explanationVn',
+          'comparisons',
+          'examples',
+          'miniQuiz',
+        ],
+      };
+
+      const systemInstruction = `Bạn là Gia sư tiếng Trung bản xứ cao cấp của ứng dụng "汉语 của Nguyên", giải thích súc tích, dễ nhớ bằng tiếng Việt chuẩn mực cho người Việt học ${levelLabel}.
+Ngữ cảnh hiện tại: Giáo trình ${levelLabel} · Bài ${lessonId}${lessonTitleCn ? ` (${lessonTitleCn} — ${lessonTitleVn})` : ''}${slideLabel ? ` · Mục: ${slideLabel}` : ''}.
+Yêu cầu đầu ra JSON nghiêm ngặt:
+1. explanationVn: Giải thích sắc thái nghĩa, cách dùng thực tế trong khẩu ngữ & viết (2–4 câu gọn gàng, đi thẳng vào trọng tâm).
+2. comparisons: 1–2 từ hoặc cấu trúc hay nhầm nhất, chỉ ra điểm khác biệt cốt lõi.
+3. examples: ĐÚNG 3 câu ví dụ đời sống tự nhiên, đúng trình độ ${levelLabel}, kèm Pinyin chuẩn dấu thanh và dịch Việt tự nhiên.
+4. miniQuiz: 1 câu trắc nghiệm 4 đáp án (options có đúng 4 phần tử, không cần thêm tiền tố A./B./C./D.) kiểm tra cách dùng thực tế + explanationVn ngắn gọn.`;
+
+      const timeoutMs = 35000;
+      const interaction = await Promise.race([
+        ai.interactions.create({
+          model: 'gemini-helium',
+          input: `Hãy giải thích chi tiết cụm/câu tiếng Trung sau trong ngữ cảnh ${levelLabel} Bài ${lessonId}: "${cleaned}"`,
+          system_instruction: systemInstruction,
+          generation_config: { thinking_level: 'minimal' },
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: tutorSchema,
+          },
+          store: false,
+        }),
+        new Promise<never>((_, reject) =>
+          setTimeout(
+            () =>
+              reject(
+                new Error('Gia sư AI phản hồi quá thời gian chờ. Vui lòng thử lại.')
+              ),
+            timeoutMs
+          )
+        ),
+      ]);
+
+      const rawJson = interaction.output_text?.trim();
+      if (!rawJson) {
+        res.status(502).json({ error: 'Gia sư AI không trả về dữ liệu. Vui lòng thử lại.' });
+        return;
+      }
+
+      const parsed = JSON.parse(rawJson);
+      res.json({ result: { ...parsed, selectedText: cleaned } });
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Không thể kết nối Gia sư AI lúc này. Vui lòng kiểm tra cấu hình hoặc thử lại.';
+      const status = message.includes('quá thời gian chờ') ? 504 : 500;
+      res.status(status).json({ error: message });
+    }
+  });
+
+  // Follow-up question endpoint inside the AI Tutor Drawer (Admin Pro #6)
+  app.post('/api/ai-tutor/followup', async (req, res) => {
+    try {
+      const {
+        selectedText = '',
+        curriculum = 'hsk3',
+        lessonId = 1,
+        lessonTitleCn = '',
+        lessonTitleVn = '',
+        initialExplanationVn = '',
+        history = [],
+        question = '',
+      } = req.body as {
+        selectedText?: string;
+        curriculum?: 'hsk3' | 'hsk4';
+        lessonId?: number;
+        lessonTitleCn?: string;
+        lessonTitleVn?: string;
+        initialExplanationVn?: string;
+        history?: { role: 'user' | 'assistant'; content: string }[];
+        question?: string;
+      };
+
+      const cleanedQuestion = question.trim();
+      if (cleanedQuestion.length < 2 || cleanedQuestion.length > 400) {
+        res.status(400).json({ error: 'Vui lòng nhập câu hỏi ngắn gọn (2–400 ký tự).' });
+        return;
+      }
+
+      const ai = getGeminiClient();
+      const levelLabel = curriculum === 'hsk4' ? 'HSK 4 (3.0)' : 'HSK 3 (3.0)';
+
+      const followUpSchema = {
+        type: 'object',
+        properties: {
+          answerVn: {
+            type: 'string',
+            description: 'Concise, helpful Vietnamese answer directly addressing the follow-up question.',
+          },
+          exampleCn: {
+            type: 'string',
+            description: 'Optional 1 natural Chinese example sentence illustrating the answer (empty string if unnecessary).',
+          },
+          examplePinyin: {
+            type: 'string',
+            description: 'Pinyin with tone marks for exampleCn (empty string if exampleCn is empty).',
+          },
+          exampleVn: {
+            type: 'string',
+            description: 'Vietnamese translation of exampleCn (empty string if exampleCn is empty).',
+          },
+        },
+        required: ['answerVn', 'exampleCn', 'examplePinyin', 'exampleVn'],
+      };
+
+      const historyBlock = history
+        .slice(-8)
+        .map((m) => `${m.role === 'user' ? 'Học viên' : 'Gia sư AI'}: ${m.content}`)
+        .join('\n');
+
+      const systemInstruction = `Bạn là Gia sư tiếng Trung bản xứ của "汉语 của Nguyên" (${levelLabel}, Bài ${lessonId}${lessonTitleCn ? ` - ${lessonTitleCn} (${lessonTitleVn})` : ''}).
+Học viên đang hỏi sâu hơn về cụm từ: "${selectedText}".
+Giải thích ban đầu: ${initialExplanationVn}
+Trả lời ngắn gọn, sắc nét, chính xác bằng tiếng Việt (kèm 1 câu ví dụ tiếng Trung có Pinyin + nghĩa Việt nếu giúp minh họa rõ hơn).`;
+
+      const prompt = `${historyBlock ? `Hội thoại trước đó:\n${historyBlock}\n\n` : ''}Câu hỏi tiếp theo của học viên: ${cleanedQuestion}`;
+
+      const timeoutMs = 35000;
+      const interaction = await Promise.race([
+        ai.interactions.create({
+          model: 'gemini-helium',
+          input: prompt,
+          system_instruction: systemInstruction,
+          generation_config: { thinking_level: 'minimal' },
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: followUpSchema,
+          },
+          store: false,
+        }),
+        new Promise<never>((_, reject) =>
+          setTimeout(
+            () =>
+              reject(
+                new Error('Gia sư AI phản hồi quá thời gian chờ. Vui lòng thử lại.')
+              ),
+            timeoutMs
+          )
+        ),
+      ]);
+
+      const rawJson = interaction.output_text?.trim();
+      if (!rawJson) {
+        res.status(502).json({ error: 'Gia sư AI không trả về câu trả lời. Vui lòng thử lại.' });
+        return;
+      }
+
+      const parsed = JSON.parse(rawJson);
+      res.json(parsed);
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Không thể gửi câu hỏi tới Gia sư AI. Vui lòng thử lại.';
+      const status = message.includes('quá thời gian chờ') ? 504 : 500;
+      res.status(status).json({ error: message });
+    }
+  });
+
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

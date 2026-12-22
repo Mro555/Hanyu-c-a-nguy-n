@@ -16,6 +16,7 @@ import {
 import { InteractiveChineseText } from '../shared/InteractiveChineseText';
 import { TonePinyin } from '../shared/TonePinyin';
 import { HanziStrokeBox } from '../shared/HanziStrokeBox';
+import { VocabVisualBadge } from '../shared/VocabVisualBadge';
 import { formatPartOfSpeech } from '../../utils/chinese';
 import {
   computeVocabDeckWindow,
@@ -40,6 +41,9 @@ interface VocabSlideProps {
   showTranslation: boolean;
   speechRate: number;
   bookmarkedSet: Set<string>;
+  isAdmin?: boolean;
+  showVisuals?: boolean;
+  onToggleVisuals?: () => void;
   isMobileMode?: boolean;
   onToggleBookmark: (vocab: VocabItem) => void;
   onWordStudied?: (vocab: VocabItem) => void;
@@ -62,6 +66,9 @@ export function VocabSlide({
   showTranslation,
   speechRate,
   bookmarkedSet,
+  isAdmin = false,
+  showVisuals = false,
+  onToggleVisuals,
   isMobileMode = false,
   onToggleBookmark,
   onWordStudied,
@@ -296,12 +303,31 @@ export function VocabSlide({
           <span className="inline-flex items-center px-3 py-0.5 rounded-full bg-[#559E2D] text-white font-cn font-bold text-xs sm:text-sm truncate">
             {groupLabel}
           </span>
-          <span
-            data-testid="vocab-progress-badge"
-            className="vocab-deck-progress shrink-0 inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums border"
-          >
-            {activeIdx >= 0 ? `Từ ${activeIdx + 1} / ${items.length}` : `${items.length} từ mới`}
-          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {isAdmin && onToggleVisuals && (
+              <button
+                type="button"
+                data-testid="vocab-visuals-toggle"
+                aria-pressed={showVisuals}
+                onClick={onToggleVisuals}
+                title="Bật/tắt icon minh họa từ vựng (Admin Pro)"
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                  showVisuals
+                    ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-400/80 text-amber-900 dark:text-amber-200'
+                    : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                <span aria-hidden="true">🖼️</span>
+                <span>Minh họa</span>
+              </button>
+            )}
+            <span
+              data-testid="vocab-progress-badge"
+              className="vocab-deck-progress shrink-0 inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums border"
+            >
+              {activeIdx >= 0 ? `Từ ${activeIdx + 1} / ${items.length}` : `${items.length} từ mới`}
+            </span>
+          </div>
         </div>
 
         {/* Stacked Accordion Deck (Mobile 9:16 — Sliding Window) */}
@@ -361,6 +387,15 @@ export function VocabSlide({
                       <span className="vocab-deck-stt text-[11px] font-extrabold tabular-nums shrink-0">
                         {formatVocabStt(item.stt)}
                       </span>
+                      {isAdmin && showVisuals && (
+                        <VocabVisualBadge
+                          hanzi={item.hanzi}
+                          meaning={item.meaning}
+                          pos={item.pos}
+                          size="xs"
+                          className="self-center"
+                        />
+                      )}
                       <button
                         type="button"
                         onClick={(e) => handleHanziLookup(e, item)}
@@ -607,12 +642,31 @@ export function VocabSlide({
           </span>
         </div>
 
-        <span
-          data-testid="vocab-progress-badge"
-          className="vocab-deck-progress shrink-0 inline-flex items-center px-3 py-0.5 rounded-full text-xs font-extrabold tabular-nums border"
-        >
-          {activeIdx >= 0 ? `Từ ${activeIdx + 1} / ${items.length}` : `${items.length} từ mới`}
-        </span>
+        <div className="flex items-center gap-2 shrink-0">
+          {isAdmin && onToggleVisuals && (
+            <button
+              type="button"
+              data-testid="vocab-visuals-toggle"
+              aria-pressed={showVisuals}
+              onClick={onToggleVisuals}
+              title="Bật/tắt icon minh họa từ vựng (Admin Pro)"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-extrabold border transition-colors cursor-pointer whitespace-nowrap ${
+                showVisuals
+                  ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-400/80 text-amber-900 dark:text-amber-200 hover:bg-amber-100/80'
+                  : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              <span aria-hidden="true">🖼️</span>
+              <span>Minh họa</span>
+            </button>
+          )}
+          <span
+            data-testid="vocab-progress-badge"
+            className="vocab-deck-progress shrink-0 inline-flex items-center px-3 py-0.5 rounded-full text-xs font-extrabold tabular-nums border"
+          >
+            {activeIdx >= 0 ? `Từ ${activeIdx + 1} / ${items.length}` : `${items.length} từ mới`}
+          </span>
+        </div>
       </div>
 
       {/* Subtle Aligned 6-Column Header Legend */}
@@ -682,8 +736,16 @@ export function VocabSlide({
                   </span>
                 </div>
 
-                {/* 2. Từ vựng (Hanzi lookup button) */}
-                <div className="min-w-0 pr-1">
+                {/* 2. Từ vựng (Admin Visual Badge + Hanzi lookup button) */}
+                <div className="min-w-0 pr-1 flex items-center gap-1.5">
+                  {isAdmin && showVisuals && (
+                    <VocabVisualBadge
+                      hanzi={item.hanzi}
+                      meaning={item.meaning}
+                      pos={item.pos}
+                      size="xs"
+                    />
+                  )}
                   <button
                     type="button"
                     onClick={(e) => handleHanziLookup(e, item)}
@@ -797,10 +859,18 @@ export function VocabSlide({
                         {/* Left Column: Example Sentences + Optional Structure / Usage Note */}
                         <div className="md:col-span-8 flex flex-col justify-between gap-2 rounded-lg border border-slate-200/80 bg-white/85 p-2.5">
                           <div>
-                            <div className="flex items-center justify-between gap-2 mb-1.5">
+                            <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
                               <span className="text-[11px] font-bold text-[#2E7D32] uppercase tracking-wide">
                                 Câu ví dụ minh họa
                               </span>
+                              {isAdmin && showVisuals && (
+                                <VocabVisualBadge
+                                  hanzi={item.hanzi}
+                                  meaning={item.meaning}
+                                  pos={item.pos}
+                                  showCategoryLabel={true}
+                                />
+                              )}
                             </div>
 
                             <ol className="space-y-2">

@@ -3,6 +3,9 @@ import {
   ArrowDownToLine,
   BookMarked,
   Check,
+  Eye,
+  EyeOff,
+  Lock,
   Plus,
   Volume2,
 } from 'lucide-react';
@@ -30,6 +33,11 @@ import { InteractiveChineseText } from '../shared/InteractiveChineseText';
 import { TonePinyin } from '../shared/TonePinyin';
 import { AudioSourceMode, TextAudioBar } from './TextAudioBar';
 import { TextGrammarPopup } from './TextGrammarPopup';
+import {
+  ImmersionHoveredWord,
+  ImmersionWordTooltip,
+} from './ImmersionWordTooltip';
+import { DictationProPanel } from './DictationProPanel';
 
 interface TextDialogueSlideProps {
   curriculum?: HskCurriculum;
@@ -55,8 +63,11 @@ interface TextDialogueSlideProps {
     entry: DictionaryEntry,
     rect: { top: number; left: number; width: number; height: number }
   ) => void;
+  isAdmin?: boolean;
   isMobileMode?: boolean;
 }
+
+type TextProMode = 'normal' | 'immersion' | 'dictation';
 
 export function TextDialogueSlide({
   curriculum = 'hsk3',
@@ -78,6 +89,7 @@ export function TextDialogueSlide({
   onChangeSpeechRate,
   onToggleVocabBookmark,
   onWordClick,
+  isAdmin = false,
   isMobileMode = false,
 }: TextDialogueSlideProps) {
   const safeInitialIdx = Math.max(
@@ -85,6 +97,11 @@ export function TextDialogueSlide({
     Math.min(Math.max(0, lessonTexts.length - 1), initialTextIndex)
   );
   const [activeTextIndex, setActiveTextIndex] = useState<number>(safeInitialIdx);
+  const [proMode, setProMode] = useState<TextProMode>('normal');
+  const [holdingPeek, setHoldingPeek] = useState(false);
+  const [pinnedPeek, setPinnedPeek] = useState(false);
+  const [hoveredWord, setHoveredWord] = useState<ImmersionHoveredWord | null>(null);
+  const hoverCloseTimerRef = useRef<number | null>(null);
   const [audioSourceMode, setAudioSourceMode] =
     useState<AudioSourceMode>('loading');
   const [isPlaying, setIsPlaying] = useState(false);
@@ -512,6 +529,224 @@ export function TextDialogueSlide({
 
   const pinyinEnabled = pinyinMode !== 'none';
 
+  // Strictly force normal mode whenever Admin session is not active
+  useEffect(() => {
+    if (!isAdmin && proMode !== 'normal') {
+      setProMode('normal');
+      setHoveredWord(null);
+      setHoldingPeek(false);
+      setPinnedPeek(false);
+    }
+  }, [isAdmin, proMode]);
+
+  useEffect(() => {
+    setHoveredWord(null);
+    setHoldingPeek(false);
+    setPinnedPeek(false);
+  }, [activeTextIndex, proMode]);
+
+  useEffect(() => {
+    return () => {
+      if (hoverCloseTimerRef.current !== null) {
+        window.clearTimeout(hoverCloseTimerRef.current);
+      }
+    };
+  }, []);
+
+  const effectiveProMode: TextProMode = isAdmin ? proMode : 'normal';
+  const showImmersionTranslation = holdingPeek || pinnedPeek;
+
+  const cancelHoverClose = useCallback(() => {
+    if (hoverCloseTimerRef.current !== null) {
+      window.clearTimeout(hoverCloseTimerRef.current);
+      hoverCloseTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleHoverClose = useCallback(() => {
+    cancelHoverClose();
+    hoverCloseTimerRef.current = window.setTimeout(() => {
+      setHoveredWord(null);
+    }, 180);
+  }, [cancelHoverClose]);
+
+  const handleImmersionWordHover = useCallback(
+    (
+      word: string,
+      entry: DictionaryEntry,
+      rect: { top: number; left: number; width: number; height: number }
+    ) => {
+      cancelHoverClose();
+      setHoveredWord({ word, entry, rect });
+    },
+    [cancelHoverClose]
+  );
+
+  const renderProModeToolbar = (compact = false) => {
+    if (!isAdmin) {
+      return (
+        <span
+          data-no-slide-scale="true"
+          data-testid="text-admin-pro-locked"
+          title="Đọc bản xứ (Pro) & Chép chính tả (Pro) chỉ dành cho tài khoản Admin"
+          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-amber-300/70 dark:border-amber-700/50 bg-amber-50/70 dark:bg-amber-950/30 text-[10px] sm:text-[11px] font-bold text-amber-800/85 dark:text-amber-300/85 select-none whitespace-nowrap"
+        >
+          <Lock className="w-3 h-3 shrink-0" />
+          <span>👑 Admin Pro</span>
+        </span>
+      );
+    }
+
+    return (
+      <div
+        data-no-slide-scale="true"
+        className="inline-flex items-center gap-1.5 flex-wrap"
+      >
+        <button
+          type="button"
+          data-testid="pro-immersion-btn"
+          aria-pressed={effectiveProMode === 'immersion'}
+          onClick={() => {
+            setProMode((prev) => (prev === 'immersion' ? 'normal' : 'immersion'));
+            if (useCompactLayout) setMobileTab('text');
+          }}
+          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
+            effectiveProMode === 'immersion'
+              ? 'bg-[#2E7D32] border-[#2E7D32] text-white shadow-xs'
+              : 'bg-emerald-50/90 dark:bg-emerald-950/50 border-emerald-300/80 dark:border-emerald-700/70 text-[#2E7D32] dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
+          }`}
+        >
+          <span aria-hidden="true">👁️</span>
+          <span>{compact ? 'Bản xứ' : 'Đọc bản xứ (Pro)'}</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="pro-dictation-btn"
+          aria-pressed={effectiveProMode === 'dictation'}
+          onClick={() => {
+            setProMode((prev) => (prev === 'dictation' ? 'normal' : 'dictation'));
+            if (useCompactLayout) setMobileTab('text');
+          }}
+          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
+            effectiveProMode === 'dictation'
+              ? 'bg-amber-600 border-amber-600 text-white shadow-xs'
+              : 'bg-amber-50/90 dark:bg-amber-950/50 border-amber-300/80 dark:border-amber-700/70 text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/60'
+          }`}
+        >
+          <span aria-hidden="true">✍️</span>
+          <span>{compact ? 'Chính tả' : 'Chép chính tả (Pro)'}</span>
+        </button>
+      </div>
+    );
+  };
+
+  const renderImmersionReader = () => (
+    <div
+      data-testid="immersion-reading-view"
+      className="max-w-[66ch] mx-auto flex flex-col gap-3"
+    >
+      {/* Compact Immersion Top Control Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-50/85 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/70 px-3 py-2">
+        <span className="text-[11px] sm:text-xs font-bold text-[#1B5E20] dark:text-emerald-200">
+          📖 Chế độ Đọc bản xứ · Di chuột hoặc chạm từ để tra nhanh + nghe phát âm
+        </span>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            data-testid="immersion-hold-peek-btn"
+            onPointerDown={() => setHoldingPeek(true)}
+            onPointerUp={() => setHoldingPeek(false)}
+            onPointerLeave={() => setHoldingPeek(false)}
+            onPointerCancel={() => setHoldingPeek(false)}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-extrabold transition-colors cursor-pointer select-none ${
+              holdingPeek
+                ? 'bg-[#559E2D] border-[#559E2D] text-white'
+                : 'bg-white dark:bg-slate-800 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-50'
+            }`}
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>Giữ xem dịch</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="immersion-toggle-peek-btn"
+            aria-pressed={pinnedPeek}
+            onClick={() => setPinnedPeek((prev) => !prev)}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
+              pinnedPeek
+                ? 'bg-amber-500 border-amber-500 text-white'
+                : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-emerald-400'
+            }`}
+          >
+            {pinnedPeek ? (
+              <>
+                <EyeOff className="w-3.5 h-3.5" />
+                <span>Ẩn dịch</span>
+              </>
+            ) : (
+              <>
+                <Eye className="w-3.5 h-3.5" />
+                <span>Hiện dịch</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Book-like Spacious Chinese Text Surface (Zero Pinyin / Zero Translation unless peeked) */}
+      <div className="rounded-2xl bg-[#FDFDF9] dark:bg-[#0F172A] border border-emerald-200/70 dark:border-slate-700/80 shadow-xs px-5 sm:px-8 py-5 sm:py-6 space-y-5">
+        {activeText.lines.map((line, idx) => {
+          const isActive = activeLineId === line.id;
+          return (
+            <div
+              key={line.id}
+              data-testid={`immersion-line-${idx}`}
+              className={`rounded-xl px-3 py-2 transition-colors ${
+                isActive
+                  ? 'bg-emerald-50/90 dark:bg-emerald-950/45'
+                  : 'hover:bg-slate-50/70 dark:hover:bg-slate-900/50'
+              }`}
+            >
+              <div className="flex items-start gap-3">
+                {!activeText.isMonologue && line.speaker && (
+                  <span className="shrink-0 font-cn text-base sm:text-lg font-extrabold text-emerald-800 dark:text-emerald-300 pt-1.5 select-none">
+                    {line.speaker}：
+                  </span>
+                )}
+                <div className="flex-1 min-w-0">
+                  <InteractiveChineseText
+                    text={line.cn}
+                    dict={dict}
+                    vocabSet={vocabSet}
+                    pinyinMode="none"
+                    immersionMode={true}
+                    baseColorClass="text-slate-900 dark:text-slate-100"
+                    textSizeClass="text-[21px] sm:text-[24px] font-medium tracking-[0.03em]"
+                    onWordClick={handleImmersionWordHover}
+                    onWordHover={handleImmersionWordHover}
+                    onWordLeave={scheduleHoverClose}
+                  />
+
+                  {showImmersionTranslation && (
+                    <p
+                      data-testid={`immersion-peek-translation-${idx}`}
+                      className="mt-2 pt-2 border-t border-dashed border-emerald-200 dark:border-slate-700 text-xs sm:text-sm text-slate-600 dark:text-slate-300 italic leading-relaxed"
+                    >
+                      {line.vn}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
   const renderLinesList = () => (
     <div className="space-y-2">
       {activeText.lines.map((line, idx) => {
@@ -810,11 +1045,34 @@ export function TextDialogueSlide({
                 <span>Auto-scroll</span>
               </button>
             </div>
+
+            {/* Mobile Admin Pro Modes Row */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {renderProModeToolbar(true)}
+            </div>
           </div>
 
           {/* Mobile Active Tab Body */}
           <div className="flex-1 min-h-0 overflow-y-auto slide-scroll px-3.5 py-2.5">
-            {mobileTab === 'text' ? renderLinesList() : renderVocabCards()}
+            {effectiveProMode === 'dictation' ? (
+              <DictationProPanel
+                curriculum={curriculum}
+                lessonId={lessonId}
+                activeText={activeText}
+                dict={dict}
+                resolvedAudioUrl={resolvedAudioUrl}
+                isPlayingFullAudio={isPlaying}
+                onToggleFullAudio={handleTogglePlay}
+                isAdmin={isAdmin}
+                isMobileMode={true}
+              />
+            ) : effectiveProMode === 'immersion' ? (
+              renderImmersionReader()
+            ) : mobileTab === 'text' ? (
+              renderLinesList()
+            ) : (
+              renderVocabCards()
+            )}
           </div>
         </div>
       ) : (
@@ -822,14 +1080,20 @@ export function TextDialogueSlide({
           data-testid="text-two-column-layout"
           className="flex-1 min-h-0 flex overflow-hidden"
         >
-          {/* Left Column (~68%): Interactive Dialogue Reader */}
+          {/* Left Column (68% normal | 100% in Pro Immersion/Dictation focus mode) */}
           <section
             aria-label="Khung đọc bài khóa tương tác"
             data-testid="text-reader-column"
-            className="w-[68%] flex flex-col min-h-0 border-r border-slate-200/90 dark:border-slate-700/80 bg-white dark:bg-[#181F26]"
+            className={`${
+              effectiveProMode === 'normal' ? 'w-[68%] border-r' : 'w-full'
+            } flex flex-col min-h-0 border-slate-200/90 dark:border-slate-700/80 bg-white dark:bg-[#181F26]`}
           >
-            {/* Left Column Header: Title + Italic Context + Auto-scroll toggle */}
-            <div className="shrink-0 px-5 pt-3 pb-2.5 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-3">
+            {/* Left Column Header: Title + Italic Context + Admin Pro Modes + Auto-scroll */}
+            <div
+              className={`shrink-0 px-5 pt-3 pb-2.5 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-3 ${
+                effectiveProMode !== 'normal' ? 'pr-16' : ''
+              }`}
+            >
               <div className="min-w-0">
                 <div className="flex items-baseline gap-2.5 flex-wrap">
                   <h2 className="font-kaiti text-xl sm:text-2xl font-extrabold text-[#D32F2F] dark:text-[#F87171] leading-none">
@@ -844,53 +1108,79 @@ export function TextDialogueSlide({
                 </p>
               </div>
 
-              <button
-                type="button"
-                data-no-slide-scale="true"
-                data-testid="auto-scroll-toggle"
-                aria-pressed={autoScroll}
-                onClick={() => setAutoScroll((prev) => !prev)}
-                className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap mt-0.5 ${
-                  autoScroll
-                    ? 'bg-[#E8F5E9] border-[#8CC63F]/60 text-[#2E7D32] dark:bg-[#1A3327] dark:border-[#4ADE80]/40 dark:text-[#86EFAC]'
-                    : 'bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-800 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400'
-                }`}
-              >
-                <ArrowDownToLine className="w-3.5 h-3.5 shrink-0" />
-                <span>Auto-scroll</span>
-              </button>
-            </div>
+              <div className="shrink-0 flex items-center flex-wrap justify-end gap-1.5 mt-0.5">
+                {renderProModeToolbar(false)}
 
-            {/* Scrollable Sentences */}
-            <div className="flex-1 min-h-0 overflow-y-auto slide-scroll px-5 py-3">
-              {renderLinesList()}
-            </div>
-          </section>
-
-          {/* Right Column (~32%): New Vocabulary for Active Text */}
-          <aside
-            aria-label="Từ mới của bài khóa đang xem"
-            data-testid="text-vocab-column"
-            className="w-[32%] flex flex-col min-h-0 bg-[#F7FBF4] dark:bg-[#131B24]"
-          >
-            {/* Right Column Header (pr-14 clears NhatTamBadge at top-right) */}
-            <div className="shrink-0 px-3.5 pt-3 pb-2.5 pr-14 border-b border-slate-200/75 dark:border-slate-800 flex items-center gap-2">
-              <BookMarked className="w-4 h-4 text-[#2E7D32] dark:text-[#86EFAC] shrink-0" />
-              <div className="min-w-0 flex items-baseline gap-1.5 truncate">
-                <h3 className="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-100 truncate">
-                  Từ mới bài khóa
-                </h3>
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
-                  · {textVocab.length} từ
-                </span>
+                {effectiveProMode === 'normal' && (
+                  <button
+                    type="button"
+                    data-no-slide-scale="true"
+                    data-testid="auto-scroll-toggle"
+                    aria-pressed={autoScroll}
+                    onClick={() => setAutoScroll((prev) => !prev)}
+                    className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                      autoScroll
+                        ? 'bg-[#E8F5E9] border-[#8CC63F]/60 text-[#2E7D32] dark:bg-[#1A3327] dark:border-[#4ADE80]/40 dark:text-[#86EFAC]'
+                        : 'bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-800 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400'
+                    }`}
+                  >
+                    <ArrowDownToLine className="w-3.5 h-3.5 shrink-0" />
+                    <span>Auto-scroll</span>
+                  </button>
+                )}
               </div>
             </div>
 
-            {/* Scrollable Vocab Cards */}
-            <div className="flex-1 min-h-0 overflow-y-auto slide-scroll p-3">
-              {renderVocabCards()}
+            {/* Scrollable Sentences / Immersion Book Reader / Dictation Workspace */}
+            <div className="flex-1 min-h-0 overflow-y-auto slide-scroll px-5 py-3">
+              {effectiveProMode === 'dictation' ? (
+                <div className="max-w-3xl mx-auto">
+                  <DictationProPanel
+                    curriculum={curriculum}
+                    lessonId={lessonId}
+                    activeText={activeText}
+                    dict={dict}
+                    resolvedAudioUrl={resolvedAudioUrl}
+                    isPlayingFullAudio={isPlaying}
+                    onToggleFullAudio={handleTogglePlay}
+                    isAdmin={isAdmin}
+                    isMobileMode={false}
+                  />
+                </div>
+              ) : effectiveProMode === 'immersion' ? (
+                renderImmersionReader()
+              ) : (
+                renderLinesList()
+              )}
             </div>
-          </aside>
+          </section>
+
+          {/* Right Column (~32%): New Vocabulary for Active Text (Normal mode only — ZERO visual icons here) */}
+          {effectiveProMode === 'normal' && (
+            <aside
+              aria-label="Từ mới của bài khóa đang xem"
+              data-testid="text-vocab-column"
+              className="w-[32%] flex flex-col min-h-0 bg-[#F7FBF4] dark:bg-[#131B24]"
+            >
+              {/* Right Column Header (pr-14 clears NhatTamBadge at top-right) */}
+              <div className="shrink-0 px-3.5 pt-3 pb-2.5 pr-14 border-b border-slate-200/75 dark:border-slate-800 flex items-center gap-2">
+                <BookMarked className="w-4 h-4 text-[#2E7D32] dark:text-[#86EFAC] shrink-0" />
+                <div className="min-w-0 flex items-baseline gap-1.5 truncate">
+                  <h3 className="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-100 truncate">
+                    Từ mới bài khóa
+                  </h3>
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                    · {textVocab.length} từ
+                  </span>
+                </div>
+              </div>
+
+              {/* Scrollable Vocab Cards */}
+              <div className="flex-1 min-h-0 overflow-y-auto slide-scroll p-3">
+                {renderVocabCards()}
+              </div>
+            </aside>
+          )}
         </div>
       )}
 
@@ -935,6 +1225,16 @@ export function TextDialogueSlide({
         onWordClick={onWordClick}
         onClose={() => setGrammarPopupOpen(false)}
       />
+      {/* Floating Quick-Lookup Tooltip for Admin Pro Immersion Reading */}
+      {isAdmin && effectiveProMode === 'immersion' && (
+        <ImmersionWordTooltip
+          activeWord={hoveredWord}
+          speechRate={speechRate}
+          onMouseEnter={cancelHoverClose}
+          onMouseLeave={scheduleHoverClose}
+          onClose={() => setHoveredWord(null)}
+        />
+      )}
     </div>
   );
 }

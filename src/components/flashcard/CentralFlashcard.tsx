@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
+  Brain,
   Check,
   CheckCircle2,
   ChevronLeft,
@@ -16,6 +17,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
+import { HskCurriculum } from '../../types/lesson';
 import { formatPartOfSpeech } from '../../utils/chinese';
 import {
   diffSpokenChinese,
@@ -23,6 +25,12 @@ import {
   shuffleArray,
   SpokenEvalResult,
 } from '../../utils/flashcardEngine';
+import {
+  AdminSrsMap,
+  makeSrsCardKey,
+  previewSrsRatingIntervals,
+  SrsRating,
+} from '../../utils/srsEngine';
 import { speakChinese, stopSpeaking } from '../../utils/speech';
 import {
   RecognitionController,
@@ -35,6 +43,12 @@ interface CentralFlashcardProps {
   deck: FlashcardItem[];
   speechRate: number;
   vocabNotes: Record<string, string>;
+  curriculum?: HskCurriculum;
+  lessonId?: number;
+  isAdmin?: boolean;
+  srsEnabled?: boolean;
+  srsMap?: AdminSrsMap;
+  onRateSrsCard?: (card: FlashcardItem, rating: SrsRating) => void;
   onSaveNote: (hanzi: string, note: string) => void;
   onWordStudied?: (card: FlashcardItem) => void;
   onWordWrong?: (card: FlashcardItem) => void;
@@ -47,6 +61,12 @@ export function CentralFlashcard({
   deck,
   speechRate,
   vocabNotes,
+  curriculum = 'hsk3',
+  lessonId = 1,
+  isAdmin = false,
+  srsEnabled = false,
+  srsMap,
+  onRateSrsCard,
   onSaveNote,
   onWordStudied,
   onWordWrong,
@@ -74,8 +94,20 @@ export function CentralFlashcard({
   const [micError, setMicError] = useState('');
   const recognitionRef = useRef<RecognitionController | null>(null);
 
-  // Progress tracking
+  // Progress tracking (Normal mode)
   const [cardStatus, setCardStatus] = useState<Record<string, 'known' | 'review'>>({});
+
+  // SRS Session Queue (Admin Pro #4)
+  const [srsQueue, setSrsQueue] = useState<FlashcardItem[]>(() => [...deck]);
+  const [srsSessionCounts, setSrsSessionCounts] = useState({
+    again: 0,
+    hard: 0,
+    good: 0,
+    easy: 0,
+  });
+  const [srsLastFeedback, setSrsLastFeedback] = useState<string | null>(null);
+
+  const isSrsActive = Boolean(isAdmin && srsEnabled);
 
   const orderedDeck = useMemo(() => {
     if (shuffledIndices && shuffledIndices.length === deck.length) {
@@ -84,7 +116,7 @@ export function CentralFlashcard({
     return deck;
   }, [deck, shuffledIndices]);
 
-  // Reset index when deck scope/lesson changes
+  // Reset index & SRS queue when deck scope/lesson or SRS mode toggles
   useEffect(() => {
     setShuffledIndices(null);
     setCurrentIndex(0);
@@ -94,17 +126,86 @@ export function CentralFlashcard({
     setSpokenText('');
     setSpokenEval(null);
     setMicError('');
-  }, [deck]);
+    setSrsQueue([...deck]);
+    setSrsSessionCounts({ again: 0, hard: 0, good: 0, easy: 0 });
+    setSrsLastFeedback(null);
+  }, [deck, isSrsActive]);
 
-  const activeCard = orderedDeck[currentIndex] ?? orderedDeck[0];
+  const activeCard = isSrsActive
+    ? srsQueue[0]
+    : (orderedDeck[currentIndex] ?? orderedDeck[0]);
   const savedNote = activeCard ? (vocabNotes[activeCard.hanzi] ?? '').trim() : '';
+
+  const activeSrsMeta = useMemo(() => {
+    if (!activeCard) return null;
+    const cardCourse = activeCard.curriculum ?? curriculum;
+    const cardLesson = activeCard.lessonId ?? lessonId;
+    const key = makeSrsCardKey(cardCourse, cardLesson, activeCard.hanzi);
+    const state = srsMap?.[key];
+    const preview = previewSrsRatingIntervals(state, {
+      course: cardCourse,
+      lessonId: cardLesson,
+      hanzi: activeCard.hanzi,
+    });
+    return { key, state, preview };
+  }, [activeCard, curriculum, lessonId, srsMap]);
+
+  const handleSrsRate = useCallback(
+    (rating: SrsRating) => {
+      if (!isSrsActive || !activeCard) return;
+      stopSpeaking();
+      onWordStudied?.(activeCard);
+      onRateSrsCard?.(activeCard, rating);
+
+      if (rating === 'again') {
+        onWordWrong?.(activeCard);
+      } else if (rating === 'good' || rating === 'easy') {
+        onWordCorrect?.(activeCard);
+      }
+
+      const labelMap: Record<SrsRating, string> = {
+        again: `Quên · Ôn lại sau 10 phút (+Từ hay sai)`,
+        hard: `Khó · Hẹn ôn lại sau ${activeSrsMeta?.preview.hard ?? '1 ngày'}`,
+        good: `Tốt · Hẹn ôn lại sau ${activeSrsMeta?.preview.good ?? '1 ngày'}`,
+        easy: `Dễ · Hẹn ôn lại sau ${activeSrsMeta?.preview.easy ?? '4 ngày'}`,
+      };
+      setSrsLastFeedback(`${activeCard.hanzi} — ${labelMap[rating]}`);
+      setSrsSessionCounts((prev) => ({
+        ...prev,
+        [rating]: prev[rating] + 1,
+      }));
+
+      setFlipped(false);
+      setSrsQueue((prev) => {
+        if (prev.length === 0) return prev;
+        const [head, ...rest] = prev;
+        if (rating === 'again') {
+          // Re-insert forgotten card a few cards later for immediate reinforcement
+          const insertAt = Math.min(2, rest.length);
+          const next = [...rest];
+          next.splice(insertAt, 0, head);
+          return next;
+        }
+        return rest;
+      });
+    },
+    [
+      isSrsActive,
+      activeCard,
+      activeSrsMeta?.preview,
+      onWordStudied,
+      onRateSrsCard,
+      onWordWrong,
+      onWordCorrect,
+    ]
+  );
 
   // Auto-speak on card change when enabled
   useEffect(() => {
     if (autoSpeak && activeCard) {
       speakChinese(activeCard.hanzi, speechRate);
     }
-  }, [autoSpeak, activeCard?.hanzi, currentIndex, speechRate]);
+  }, [autoSpeak, activeCard?.hanzi, currentIndex, srsQueue.length, speechRate]);
 
   // Stop speech/recognition on unmount or card switch
   useEffect(() => {
@@ -120,7 +221,7 @@ export function CentralFlashcard({
     };
   }, [activeCard?.hanzi]);
 
-  // Space to flip, ArrowLeft / ArrowRight to navigate
+  // Space to flip, 1/2/3/4 to rate in SRS Pro mode, ArrowLeft / ArrowRight in Normal mode
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -136,11 +237,31 @@ export function CentralFlashcard({
 
       if (e.code === 'Space') {
         e.preventDefault();
-        setFlipped((f) => {
-          if (!f && activeCard) onWordStudied?.(activeCard);
-          return !f;
-        });
-      } else if (e.key === 'ArrowRight') {
+        if (!flipped && activeCard) onWordStudied?.(activeCard);
+        setFlipped((f) => !f);
+        return;
+      }
+
+      if (isSrsActive) {
+        if (flipped && activeCard) {
+          if (e.key === '1') {
+            e.preventDefault();
+            handleSrsRate('again');
+          } else if (e.key === '2') {
+            e.preventDefault();
+            handleSrsRate('hard');
+          } else if (e.key === '3') {
+            e.preventDefault();
+            handleSrsRate('good');
+          } else if (e.key === '4') {
+            e.preventDefault();
+            handleSrsRate('easy');
+          }
+        }
+        return;
+      }
+
+      if (e.key === 'ArrowRight') {
         e.preventDefault();
         if (orderedDeck.length > 0) {
           stopSpeaking();
@@ -158,7 +279,83 @@ export function CentralFlashcard({
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [orderedDeck.length, showNoteEditor, showWritePad]);
+  }, [
+    orderedDeck.length,
+    showNoteEditor,
+    showWritePad,
+    isSrsActive,
+    flipped,
+    activeCard,
+    handleSrsRate,
+    onWordStudied,
+  ]);
+
+  if (isSrsActive && deck.length > 0 && !activeCard) {
+    const totalRated =
+      srsSessionCounts.again +
+      srsSessionCounts.hard +
+      srsSessionCounts.good +
+      srsSessionCounts.easy;
+    return (
+      <div
+        data-testid="srs-session-complete"
+        className="w-full max-w-2xl mx-auto rounded-2xl border-2 border-emerald-300/80 dark:border-emerald-700/60 bg-white dark:bg-slate-800/90 p-6 sm:p-8 text-center shadow-sm space-y-4"
+      >
+        <div className="w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-950/70 text-[#2E7D32] dark:text-emerald-300 flex items-center justify-center mx-auto">
+          <Brain className="w-6 h-6" />
+        </div>
+        <div>
+          <h3 className="text-xl font-extrabold text-slate-900 dark:text-slate-50">
+            Hoàn thành phiên ôn tập SRS!
+          </h3>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            Lịch lặp lại ngắt quãng SM-2 đã được cập nhật cho {totalRated} lượt đánh giá.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-4 gap-2 max-w-md mx-auto pt-1">
+          <div className="rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/40 px-2 py-2">
+            <p className="text-[11px] font-bold text-rose-600 dark:text-rose-300">Quên</p>
+            <p className="text-lg font-black tabular-nums text-rose-700 dark:text-rose-200">
+              {srsSessionCounts.again}
+            </p>
+          </div>
+          <div className="rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/40 px-2 py-2">
+            <p className="text-[11px] font-bold text-amber-600 dark:text-amber-300">Khó</p>
+            <p className="text-lg font-black tabular-nums text-amber-700 dark:text-amber-200">
+              {srsSessionCounts.hard}
+            </p>
+          </div>
+          <div className="rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/40 px-2 py-2">
+            <p className="text-[11px] font-bold text-[#2E7D32] dark:text-emerald-300">Tốt</p>
+            <p className="text-lg font-black tabular-nums text-[#2E7D32] dark:text-emerald-200">
+              {srsSessionCounts.good}
+            </p>
+          </div>
+          <div className="rounded-xl border border-sky-200 dark:border-sky-900/60 bg-sky-50/70 dark:bg-sky-950/40 px-2 py-2">
+            <p className="text-[11px] font-bold text-sky-600 dark:text-sky-300">Dễ</p>
+            <p className="text-lg font-black tabular-nums text-sky-700 dark:text-sky-200">
+              {srsSessionCounts.easy}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSrsQueue([...deck]);
+            setSrsSessionCounts({ again: 0, hard: 0, good: 0, easy: 0 });
+            setSrsLastFeedback(null);
+            setFlipped(false);
+          }}
+          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#559E2D] hover:bg-[#2E7D32] text-white text-xs font-extrabold transition-colors cursor-pointer"
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+          <span>Ôn lại bộ thẻ này</span>
+        </button>
+      </div>
+    );
+  }
 
   if (!activeCard) {
     return (
@@ -358,7 +555,7 @@ export function CentralFlashcard({
         >
           <div className="flex items-center justify-between gap-2 mb-0.5">
             <span className="text-[11px] font-bold text-[#B45309] dark:text-amber-300">
-              📝 Ghi chú gợi nhớ của bạn
+              {isAdmin ? '🔒 Ghi chú riêng của Admin' : '📝 Ghi chú gợi nhớ của bạn'}
             </span>
             <button
               type="button"
@@ -486,7 +683,17 @@ export function CentralFlashcard({
                   : ''}
               </span>
             )}
-            {currentMark && (
+            {isSrsActive && (
+              <span
+                data-testid="srs-card-meta-status"
+                className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 tabular-nums"
+              >
+                {activeSrsMeta?.state
+                  ? `SM-2 · Quãng ${activeSrsMeta.state.interval} ngày · Lần ${activeSrsMeta.state.repetitions}`
+                  : 'SM-2 · Thẻ mới'}
+              </span>
+            )}
+            {!isSrsActive && currentMark && (
               <span
                 className={`text-[11px] font-bold ${
                   currentMark === 'known'
@@ -547,10 +754,18 @@ export function CentralFlashcard({
             <div className="flex items-center justify-between mb-2">
               <label
                 htmlFor="central-card-note-textarea"
-                className="text-sm font-bold text-[#B45309] dark:text-amber-300 flex items-center gap-1.5"
+                className="text-sm font-bold text-[#B45309] dark:text-amber-300 flex items-center gap-1.5 flex-wrap"
               >
                 <span>📝</span>
                 <span>Ghi chú cá nhân cho “{activeCard.hanzi}”</span>
+                {isAdmin && (
+                  <span
+                    data-testid="admin-note-badge"
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-200/80 dark:bg-amber-900/70 text-amber-950 dark:text-amber-200 text-[10px] font-extrabold"
+                  >
+                    🔒 Ghi chú riêng của Admin
+                  </span>
+                )}
               </label>
               <button
                 type="button"
@@ -599,18 +814,14 @@ export function CentralFlashcard({
             tabIndex={0}
             aria-label={flipped ? 'Lật lại mặt trước thẻ' : 'Lật xem mặt sau thẻ'}
             onClick={() => {
-              setFlipped((f) => {
-                if (!f) onWordStudied?.(activeCard);
-                return !f;
-              });
+              if (!flipped) onWordStudied?.(activeCard);
+              setFlipped((f) => !f);
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
-                setFlipped((f) => {
-                  if (!f) onWordStudied?.(activeCard);
-                  return !f;
-                });
+                if (!flipped) onWordStudied?.(activeCard);
+                setFlipped((f) => !f);
               }
             }}
             className="perspective-1000 w-full min-h-[250px] sm:min-h-[270px] cursor-pointer select-none focus:outline-none"
@@ -683,11 +894,29 @@ export function CentralFlashcard({
 
         {/* Card Bottom Bar: Right Micro + Auto-Read Switch + Speaker */}
         <div className="flex items-center justify-between gap-2 px-4 py-2.5 border-t border-slate-100 dark:border-slate-700/70">
-          <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-            Đã thuộc: <strong className="text-[#2E7D32] dark:text-emerald-400">{knownCount}</strong>
-            <span className="mx-1.5" aria-hidden="true">·</span>
-            Cần ôn: <strong className="text-amber-600 dark:text-amber-400">{reviewCount}</strong>
-          </span>
+          {isSrsActive ? (
+            <span
+              data-testid="srs-queue-counter"
+              className="text-xs text-slate-500 dark:text-slate-400 tabular-nums"
+            >
+              Còn lại:{' '}
+              <strong className="text-indigo-600 dark:text-indigo-300">
+                {srsQueue.length}
+              </strong>{' '}
+              thẻ
+              {srsLastFeedback && (
+                <span className="hidden sm:inline ml-2 text-[11px] font-semibold text-[#2E7D32] dark:text-emerald-300">
+                  · {srsLastFeedback}
+                </span>
+              )}
+            </span>
+          ) : (
+            <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              Đã thuộc: <strong className="text-[#2E7D32] dark:text-emerald-400">{knownCount}</strong>
+              <span className="mx-1.5" aria-hidden="true">·</span>
+              Cần ôn: <strong className="text-amber-600 dark:text-amber-400">{reviewCount}</strong>
+            </span>
+          )}
 
           <div className="flex items-center gap-2 flex-wrap">
             <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer select-none">
@@ -731,83 +960,163 @@ export function CentralFlashcard({
         </div>
       </div>
 
-      {/* Navigation & Self-Rating Bar Below Card */}
-      <div className="mt-3.5 flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handlePrev}
-            aria-label="Thẻ trước"
-            className="min-h-[42px] inline-flex items-center gap-1 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#559E2D] cursor-pointer"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            <span>Trước</span>
-          </button>
+      {/* Navigation & Self-Rating Bar Below Card (Standard vs Anki SM-2 SRS Pro) */}
+      {isSrsActive ? (
+        <div className="mt-3.5 space-y-2" data-testid="srs-rating-dock">
+          {!flipped ? (
+            <div className="flex items-center justify-center">
+              <button
+                type="button"
+                data-testid="srs-flip-btn"
+                onClick={() => {
+                  onWordStudied?.(activeCard);
+                  setFlipped(true);
+                }}
+                className="w-full sm:w-auto min-w-[240px] min-h-[46px] px-6 py-2.5 rounded-xl bg-[#559E2D] hover:bg-[#2E7D32] text-white text-sm font-extrabold shadow-sm transition-colors cursor-pointer"
+              >
+                Hiện đáp án & Đánh giá SRS (Space)
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <div
+                role="group"
+                aria-label="Đánh giá mức độ ghi nhớ SM-2"
+                className="grid grid-cols-2 sm:grid-cols-4 gap-2"
+              >
+                <button
+                  type="button"
+                  data-testid="srs-rate-again"
+                  onClick={() => handleSrsRate('again')}
+                  className="min-h-[54px] flex flex-col items-center justify-center rounded-xl border-2 border-rose-300 dark:border-rose-700/80 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-200 px-3 py-2 transition-colors cursor-pointer"
+                >
+                  <span className="text-xs font-extrabold">1 · Quên</span>
+                  <span className="text-[11px] font-bold opacity-85 tabular-nums mt-0.5">
+                    {activeSrsMeta?.preview.again ?? '10 phút'}
+                  </span>
+                </button>
 
-          <span className="px-2.5 text-sm font-extrabold text-slate-700 dark:text-slate-200 tabular-nums">
-            {currentIndex + 1} / {orderedDeck.length}
-          </span>
+                <button
+                  type="button"
+                  data-testid="srs-rate-hard"
+                  onClick={() => handleSrsRate('hard')}
+                  className="min-h-[54px] flex flex-col items-center justify-center rounded-xl border-2 border-amber-300 dark:border-amber-700/80 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-200 px-3 py-2 transition-colors cursor-pointer"
+                >
+                  <span className="text-xs font-extrabold">2 · Khó</span>
+                  <span className="text-[11px] font-bold opacity-85 tabular-nums mt-0.5">
+                    {activeSrsMeta?.preview.hard ?? '1 ngày'}
+                  </span>
+                </button>
 
-          <button
-            type="button"
-            onClick={handleNext}
-            aria-label="Thẻ tiếp theo"
-            className="min-h-[42px] inline-flex items-center gap-1 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#559E2D] cursor-pointer"
-          >
-            <span>Sau</span>
-            <ChevronRight className="w-4 h-4" />
-          </button>
+                <button
+                  type="button"
+                  data-testid="srs-rate-good"
+                  onClick={() => handleSrsRate('good')}
+                  className="min-h-[54px] flex flex-col items-center justify-center rounded-xl border-2 border-emerald-400 dark:border-emerald-700/80 bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-[#2E7D32] dark:text-emerald-200 px-3 py-2 transition-colors cursor-pointer"
+                >
+                  <span className="text-xs font-extrabold">3 · Tốt</span>
+                  <span className="text-[11px] font-bold opacity-85 tabular-nums mt-0.5">
+                    {activeSrsMeta?.preview.good ?? '1 ngày'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="srs-rate-easy"
+                  onClick={() => handleSrsRate('easy')}
+                  className="min-h-[54px] flex flex-col items-center justify-center rounded-xl border-2 border-sky-300 dark:border-sky-700/80 bg-sky-50 dark:bg-sky-950/50 hover:bg-sky-100 dark:hover:bg-sky-900/60 text-sky-700 dark:text-sky-200 px-3 py-2 transition-colors cursor-pointer"
+                >
+                  <span className="text-xs font-extrabold">4 · Dễ</span>
+                  <span className="text-[11px] font-bold opacity-85 tabular-nums mt-0.5">
+                    {activeSrsMeta?.preview.easy ?? '4 ngày'}
+                  </span>
+                </button>
+              </div>
+              <p className="text-center text-[11px] text-slate-500 dark:text-slate-400">
+                Phím tắt: <strong className="font-bold">Space</strong> lật thẻ ·{' '}
+                <strong className="font-bold">1 / 2 / 3 / 4</strong> chọn Quên / Khó / Tốt / Dễ
+              </p>
+            </div>
+          )}
         </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            data-testid="flashcard-mark-review"
-            onClick={() => handleMarkStatus('review')}
-            className={`min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
-              currentMark === 'review'
-                ? 'bg-amber-500 border-amber-600 text-white'
-                : 'bg-white dark:bg-slate-800 border-amber-300 dark:border-amber-600/60 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40'
-            }`}
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Chưa nhớ / Cần ôn</span>
-          </button>
-
-          {activeCard.wrongCount && activeCard.wrongCount > 0 && onWordMastered && (
+      ) : (
+        <div className="mt-3.5 flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              data-testid="flashcard-mark-mastered"
-              onClick={() => {
-                onWordStudied?.(activeCard);
-                onWordMastered(activeCard);
-                if (orderedDeck.length > 1) {
-                  setFlipped(false);
-                  setCurrentIndex((prev) => prev % Math.max(1, orderedDeck.length - 1));
-                }
-              }}
-              className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/50 text-[#2E7D32] dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer"
+              onClick={handlePrev}
+              aria-label="Thẻ trước"
+              className="min-h-[42px] inline-flex items-center gap-1 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#559E2D] cursor-pointer"
             >
-              <Check className="w-3.5 h-3.5" />
-              <span>Đã thuộc chắc</span>
+              <ChevronLeft className="w-4 h-4" />
+              <span>Trước</span>
             </button>
-          )}
 
-          <button
-            type="button"
-            data-testid="flashcard-mark-known"
-            onClick={() => handleMarkStatus('known')}
-            className={`min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
-              currentMark === 'known'
-                ? 'bg-[#2E7D32] border-[#1B5E20] text-white'
-                : 'bg-[#559E2D] border-[#2E7D32] text-white hover:bg-[#2E7D32]'
-            }`}
-          >
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>Đã thuộc</span>
-          </button>
+            <span className="px-2.5 text-sm font-extrabold text-slate-700 dark:text-slate-200 tabular-nums">
+              {currentIndex + 1} / {orderedDeck.length}
+            </span>
+
+            <button
+              type="button"
+              onClick={handleNext}
+              aria-label="Thẻ tiếp theo"
+              className="min-h-[42px] inline-flex items-center gap-1 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#559E2D] cursor-pointer"
+            >
+              <span>Sau</span>
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              data-testid="flashcard-mark-review"
+              onClick={() => handleMarkStatus('review')}
+              className={`min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                currentMark === 'review'
+                  ? 'bg-amber-500 border-amber-600 text-white'
+                  : 'bg-white dark:bg-slate-800 border-amber-300 dark:border-amber-600/60 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40'
+              }`}
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Chưa nhớ / Cần ôn</span>
+            </button>
+
+            {activeCard.wrongCount && activeCard.wrongCount > 0 && onWordMastered && (
+              <button
+                type="button"
+                data-testid="flashcard-mark-mastered"
+                onClick={() => {
+                  onWordStudied?.(activeCard);
+                  onWordMastered(activeCard);
+                  if (orderedDeck.length > 1) {
+                    setFlipped(false);
+                    setCurrentIndex((prev) => prev % Math.max(1, orderedDeck.length - 1));
+                  }
+                }}
+                className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border border-emerald-500/60 bg-emerald-50 dark:bg-emerald-950/50 text-[#2E7D32] dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>Đã thuộc chắc</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              data-testid="flashcard-mark-known"
+              onClick={() => handleMarkStatus('known')}
+              className={`min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                currentMark === 'known'
+                  ? 'bg-[#2E7D32] border-[#1B5E20] text-white'
+                  : 'bg-[#559E2D] border-[#2E7D32] text-white hover:bg-[#2E7D32]'
+              }`}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>Đã thuộc</span>
+            </button>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

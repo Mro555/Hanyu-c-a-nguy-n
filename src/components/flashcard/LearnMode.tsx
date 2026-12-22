@@ -43,6 +43,7 @@ interface LearnModeProps {
   vocabSet: Set<string>;
   pinyinMode: PinyinDisplayMode;
   vocabNotes: Record<string, string>;
+  isAdmin?: boolean;
   onSaveNote: (hanzi: string, note: string) => void;
   onWordClick: (
     word: string,
@@ -164,6 +165,7 @@ export function LearnMode({
   vocabSet,
   pinyinMode,
   vocabNotes,
+  isAdmin = false,
   onSaveNote,
   onWordClick,
   onToggleBookmark,
@@ -927,9 +929,17 @@ export function LearnMode({
                       <div className="space-y-2">
                         <label
                           htmlFor="learn-inline-note-textarea"
-                          className="block text-xs font-bold text-slate-800 dark:text-amber-200"
+                          className="flex items-center justify-between gap-1.5 flex-wrap text-xs font-bold text-slate-800 dark:text-amber-200"
                         >
-                          📝 Ghi chú gợi nhớ cho “{activeCard.hanzi}”
+                          <span>📝 Ghi chú gợi nhớ cho “{activeCard.hanzi}”</span>
+                          {isAdmin && (
+                            <span
+                              data-testid="admin-note-badge"
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-200/80 dark:bg-amber-900/70 text-amber-950 dark:text-amber-200 text-[10px] font-extrabold"
+                            >
+                              🔒 Ghi chú riêng của Admin
+                            </span>
+                          )}
                         </label>
                         <textarea
                           ref={noteTextareaRef}
@@ -965,7 +975,7 @@ export function LearnMode({
                       <div className="flex items-start justify-between gap-2">
                         <p className="text-xs leading-relaxed text-slate-800 dark:text-amber-100 whitespace-pre-wrap break-words">
                           <span className="font-bold text-amber-800 dark:text-amber-300">
-                            📝 Ghi chú của bạn:{' '}
+                            {isAdmin ? '🔒 Ghi chú riêng của Admin: ' : '📝 Ghi chú của bạn: '}
                           </span>
                           {savedNote}
                         </p>
