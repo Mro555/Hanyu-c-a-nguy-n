@@ -62,8 +62,10 @@ import {
   ClickSoundType,
   isInteractiveClickTarget,
   loadClickSoundType,
+  MOBILE_CLICK_DEDUPE_MS,
   playClickSound,
   saveClickSoundType,
+  unlockClickAudioContext,
 } from './utils/clickSounds';
 import { bgmPlayer, BgmPlayerSnapshot } from './utils/bgmPlayer';
 
@@ -114,7 +116,7 @@ import { UserProfileModal } from './components/features/UserProfileModal';
 import { SelectionAiTutorButton } from './components/features/SelectionAiTutorButton';
 import { AiTutorDrawer } from './components/features/AiTutorDrawer';
 import { MockTestStudio, MockStudioTab } from './components/mocktest/MockTestStudio';
-import { AviatorChineseGame } from './components/AviatorChineseGame';
+import { GameArcadeHub } from './components/GameArcadeHub';
 import { OfflineStatusBadge } from './components/shared/PwaStatusAndInstall';
 import {
   resolveInitialAutoPronounce,
@@ -1093,14 +1095,53 @@ export default function App() {
     saveClickSoundType(clickSoundType);
   }, [clickSoundType]);
 
+  // iOS Safari & Android Chrome Web Audio unlock on first touch/pointer gesture (strictly passive)
+  useEffect(() => {
+    const handleFirstGestureUnlock = () => {
+      const running = unlockClickAudioContext();
+      if (running) {
+        document.removeEventListener('touchstart', handleFirstGestureUnlock, {
+          capture: true,
+        });
+        document.removeEventListener('pointerdown', handleFirstGestureUnlock, {
+          capture: true,
+        });
+      }
+    };
+
+    document.addEventListener('touchstart', handleFirstGestureUnlock, {
+      capture: true,
+      passive: true,
+    });
+    document.addEventListener('pointerdown', handleFirstGestureUnlock, {
+      capture: true,
+      passive: true,
+    });
+    return () => {
+      document.removeEventListener('touchstart', handleFirstGestureUnlock, {
+        capture: true,
+      });
+      document.removeEventListener('pointerdown', handleFirstGestureUnlock, {
+        capture: true,
+      });
+    };
+  }, []);
+
   // Global click sound across all interactive controls (6 acoustic styles or off)
+  // Fires at 0ms on pointerdown + safe click fallback with 50ms dedupe for mobile & desktop
   useEffect(() => {
     if (clickSoundType === 'off') return;
 
     const handleGlobalPointerDown = (e: PointerEvent) => {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
       if (isInteractiveClickTarget(e.target)) {
-        playClickSound(clickSoundType);
+        playClickSound(clickSoundType, { debounceMs: MOBILE_CLICK_DEDUPE_MS });
+      }
+    };
+
+    const handleGlobalClick = (e: MouseEvent) => {
+      if (isInteractiveClickTarget(e.target)) {
+        playClickSound(clickSoundType, { debounceMs: MOBILE_CLICK_DEDUPE_MS });
       }
     };
 
@@ -1108,8 +1149,15 @@ export default function App() {
       capture: true,
       passive: true,
     });
+    document.addEventListener('click', handleGlobalClick, {
+      capture: true,
+      passive: true,
+    });
     return () => {
       document.removeEventListener('pointerdown', handleGlobalPointerDown, {
+        capture: true,
+      });
+      document.removeEventListener('click', handleGlobalClick, {
         capture: true,
       });
     };
@@ -3006,13 +3054,14 @@ export default function App() {
         onClose={() => setProfileModalOpen(false)}
       />
 
-      {/* On-demand Aviator Vocabulary Reflex Game Overlay (never runs in background) */}
+      {/* On-demand Mini Game Arcade Hub Overlay (never runs games in background) */}
       {aviatorGameOpen && (
-        <AviatorChineseGame
+        <GameArcadeHub
           hsk3LessonsMap={hsk3AllLessonsMap}
           hsk4LessonsMap={hsk4AllLessonsMap}
           wrongWords={sortedWrongWords}
           speechRate={readingSettings.speechRate}
+          isDark={isDark}
           onClose={() => setAviatorGameOpen(false)}
         />
       )}

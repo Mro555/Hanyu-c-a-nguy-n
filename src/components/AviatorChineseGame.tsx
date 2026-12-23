@@ -35,6 +35,9 @@ export interface AviatorChineseGameProps {
   hsk4LessonsMap: Record<number, LessonData>;
   wrongWords: WrongWordRecord[];
   speechRate: number;
+  initialVocabSource?: AviatorVocabSource;
+  initialShowPinyin?: boolean;
+  initialSpeakOnCorrect?: boolean;
   onClose: () => void;
 }
 
@@ -251,13 +254,16 @@ export function AviatorChineseGame({
   hsk4LessonsMap,
   wrongWords,
   speechRate,
+  initialVocabSource = 'hsk3',
+  initialShowPinyin = true,
+  initialSpeakOnCorrect = true,
   onClose,
 }: AviatorChineseGameProps) {
   // Pre-flight config
-  const [vocabSource, setVocabSource] = useState<AviatorVocabSource>('hsk3');
+  const [vocabSource, setVocabSource] = useState<AviatorVocabSource>(initialVocabSource);
   const [reflexMode, setReflexMode] = useState<AviatorReflexMode>('vn_to_cn');
-  const [showPinyin, setShowPinyin] = useState<boolean>(true);
-  const [speakOnCorrect, setSpeakOnCorrect] = useState<boolean>(true);
+  const [showPinyin, setShowPinyin] = useState<boolean>(initialShowPinyin);
+  const [speakOnCorrect, setSpeakOnCorrect] = useState<boolean>(initialSpeakOnCorrect);
   const [muted, setMuted] = useState<boolean>(false);
 
   // Game phase & run end state

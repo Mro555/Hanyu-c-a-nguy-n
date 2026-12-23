@@ -16,6 +16,7 @@ export type ClickSoundType =
 
 export const CLICK_SOUND_STORAGE_KEY = 'click_sound_type';
 export const CLICK_SOUND_DEBOUNCE_MS = 35;
+export const MOBILE_CLICK_DEDUPE_MS = 50;
 
 export const CLICK_SOUND_INTERACTIVE_SELECTOR =
   'button, [role="button"], a, input[type="checkbox"], input[type="radio"], select, summary, [data-clickable="true"]';
@@ -221,6 +222,7 @@ type WebkitWindow = Window & {
 
 let sharedAudioContext: AudioContext | null = null;
 let cachedNoiseBuffer: AudioBuffer | null = null;
+let audioContextUnlocked = false;
 let lastPlayedAtMs = -1;
 
 function getAudioContext(): AudioContext | null {
@@ -234,10 +236,50 @@ function getAudioContext(): AudioContext | null {
   try {
     sharedAudioContext = new Ctor();
     cachedNoiseBuffer = null;
+    audioContextUnlocked = false;
     return sharedAudioContext;
   } catch {
     return null;
   }
+}
+
+/**
+ * Unlocks Web Audio API on iOS Safari & Android Chrome inside the first user gesture
+ * by calling ctx.resume() synchronously and playing a 1-sample silent buffer.
+ */
+export function unlockClickAudioContext(): boolean {
+  const ctx = getAudioContext();
+  if (!ctx) return false;
+
+  try {
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {
+        // ignore browser autoplay restriction rejections
+      });
+    }
+
+    if (!audioContextUnlocked) {
+      const silentBuffer = ctx.createBuffer(1, 1, 22050);
+      const source = ctx.createBufferSource();
+      source.buffer = silentBuffer;
+      source.connect(ctx.destination);
+      source.onended = () => safeDisconnect(source);
+      source.start(0);
+      audioContextUnlocked = true;
+    }
+
+    return ctx.state === 'running';
+  } catch {
+    return false;
+  }
+}
+
+export function isClickAudioUnlocked(): boolean {
+  return (
+    audioContextUnlocked &&
+    sharedAudioContext !== null &&
+    sharedAudioContext.state === 'running'
+  );
 }
 
 function getShortNoiseBuffer(ctx: AudioContext): AudioBuffer {
@@ -487,17 +529,19 @@ function scheduleSound(
 }
 
 /**
- * Plays the selected click sound profile with built-in 35ms debounce.
+ * Plays the selected click sound profile with built-in debounce (35ms default, 50ms mobile dedupe).
+ * Automatically unlocks iOS Safari / Android Chrome AudioContext on the active touch gesture.
  */
 export function playClickSound(
   type: ClickSoundType,
-  options?: { force?: boolean }
+  options?: { force?: boolean; debounceMs?: number }
 ): boolean {
   if (type === 'off') return false;
 
   const nowMs =
     typeof performance !== 'undefined' ? performance.now() : Date.now();
-  if (!options?.force && !shouldPlayClickSound(nowMs, lastPlayedAtMs)) {
+  const debounceMs = options?.debounceMs ?? CLICK_SOUND_DEBOUNCE_MS;
+  if (!options?.force && !shouldPlayClickSound(nowMs, lastPlayedAtMs, debounceMs)) {
     return false;
   }
 
@@ -507,6 +551,9 @@ export function playClickSound(
   lastPlayedAtMs = nowMs;
 
   try {
+    // Synchronously unlock iOS/Android Web Audio inside the active touch/pointer gesture
+    unlockClickAudioContext();
+
     if (ctx.state === 'suspended') {
       void ctx
         .resume()

@@ -5,6 +5,7 @@ import {
   CLICK_SOUND_OPTIONS,
   computeClickSoundRecipe,
   GUZHENG_PENTATONIC_HZ,
+  MOBILE_CLICK_DEDUPE_MS,
   resolveClickSoundType,
   shouldPlayClickSound,
 } from './clickSounds';
@@ -58,10 +59,14 @@ describe('clickSounds — 6 profiles, persistence resolution & debounce', () => 
     assert.deepEqual(picked, [...GUZHENG_PENTATONIC_HZ]);
   });
 
-  it('enforces 35ms debounce boundary between clicks', () => {
+  it('enforces 35ms default debounce and 50ms mobile pointerdown/click deduplication', () => {
     assert.equal(shouldPlayClickSound(100, -1), true);
     assert.equal(shouldPlayClickSound(120, 100), false);
     assert.equal(shouldPlayClickSound(100 + CLICK_SOUND_DEBOUNCE_MS - 1, 100), false);
     assert.equal(shouldPlayClickSound(100 + CLICK_SOUND_DEBOUNCE_MS, 100), true);
+
+    assert.equal(MOBILE_CLICK_DEDUPE_MS, 50);
+    assert.equal(shouldPlayClickSound(149, 100, MOBILE_CLICK_DEDUPE_MS), false);
+    assert.equal(shouldPlayClickSound(150, 100, MOBILE_CLICK_DEDUPE_MS), true);
   });
 });

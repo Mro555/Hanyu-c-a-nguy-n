@@ -1,22 +1,26 @@
 import { useEffect, useRef } from 'react';
-import { computeRubberBandOffset, lerpValue } from '../../utils/liquidPhysics';
+import { lerpValue } from '../../utils/liquidPhysics';
+import {
+  computeElasticDragState,
+  ElasticPressVariant,
+  findElasticPressTarget,
+} from '../../utils/mobileElasticTouch';
 import {
   spawnLuminousRipple,
   triggerWaterDropReleaseOverflow,
 } from '../../hooks/useLiquidPress';
 
 const LUMINOUS_SELECTOR =
-  'button:not(:disabled):not([role="switch"]):not(.ios-no-press), .ios-card-press, .liquid-surface, [data-testid="settings-popover"], [data-testid="slide-nav-footer"]';
-
-const PRESS_SELECTOR =
-  'button:not(:disabled):not([role="switch"]):not(.ios-no-press):not([data-liquid-managed="true"]), .ios-card-press:not([data-liquid-managed="true"])';
+  'button:not(:disabled):not([role="switch"]):not(.ios-no-press), [role="button"]:not([aria-disabled="true"]):not(.ios-no-press), .ios-card-press, .liquid-surface, [data-testid="settings-popover"], [data-testid="slide-nav-footer"]';
 
 /**
- * Global 60fps GPU-driven ColorOS 17 Luminous Glass & OPPO Aquamorphic controller:
- * 1. Ambient cursor glow spotlight (smooth rAF lerp damping, auto-sleeps when idle).
- * 2. Local --mouse-x / --mouse-y luminous border & surface reflections on hover/proximity.
- * 3. Unified press compression, rubber-band drag pull, radial touch glow ripple,
- *    and Water-Drop Release Overflow bloom + outer glass wave on pointerup.
+ * Global 60fps GPU-driven ColorOS 17 Luminous Glass & Touch/Pointer Elastic controller:
+ * 1. Desktop ambient cursor spotlight & hover border specular reflection (fine pointer only).
+ * 2. Universal Mobile + Desktop elastic jelly press (scale 0.95 / 1.04), directional drag
+ *    rubber-band pull (±6px via translate3d), 450ms translucent liquid-glass water-drop ring
+ *    at exact (clientX, clientY), and 0.42s spring rebound on release.
+ * 3. Strictly `{ passive: true }` listeners + auto-release on vertical scroll/pointercancel
+ *    so mobile scrolling and Canvas games are never impeded.
  */
 export function LiquidPhysicsLayer() {
   const glowRef = useRef<HTMLDivElement | null>(null);
@@ -38,8 +42,10 @@ export function LiquidPhysicsLayer() {
     let activeLuminousEl: HTMLElement | null = null;
     let pointerMoveQueued = false;
 
-    // Active press/rubber-band state for delegated buttons & cards
+    // Active press & directional pull state for touch + mouse buttons/cards
     let pressedEl: HTMLElement | null = null;
+    let pressedVariant: ElasticPressVariant = 'button';
+    let activePointerId: number | null = null;
     let pressStartX = 0;
     let pressStartY = 0;
 
@@ -106,13 +112,14 @@ export function LiquidPhysicsLayer() {
     const resetPressed = (shouldTriggerReleaseWave = false) => {
       if (!pressedEl) return;
       const el = pressedEl;
-      const isCard = el.classList.contains('ios-card-press');
+      const variant = pressedVariant;
       el.removeAttribute('data-liquid-pressed');
       el.style.setProperty('--pull-x', '0px');
       el.style.setProperty('--pull-y', '0px');
       el.style.setProperty('--pull-sx', '1');
       el.style.setProperty('--pull-sy', '1');
       pressedEl = null;
+      activePointerId = null;
 
       if (
         shouldTriggerReleaseWave &&
@@ -120,12 +127,12 @@ export function LiquidPhysicsLayer() {
         !el.hasAttribute('data-no-ripple') &&
         !el.classList.contains('group')
       ) {
-        triggerWaterDropReleaseOverflow(el, isCard ? 'card' : 'button');
+        triggerWaterDropReleaseOverflow(el, variant);
       }
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      // 1. Desktop ambient spotlight & local luminous reflection
+      // 1. Desktop ambient spotlight & local luminous reflection (hover-capable fine pointers)
       if (hasFinePointer && !reducedMotion && e.pointerType !== 'touch') {
         targetX = e.clientX;
         targetY = e.clientY;
@@ -141,32 +148,52 @@ export function LiquidPhysicsLayer() {
         }
       }
 
-      // 2. Active hold-drag rubber-band stretch
+      // 2. Universal Touch + Mouse directional elastic rubber-band stretch
       if (pressedEl && !reducedMotion) {
+        if (activePointerId !== null && e.pointerId !== activePointerId) {
+          return;
+        }
         const dx = e.clientX - pressStartX;
         const dy = e.clientY - pressStartY;
-        const maxPull = pressedEl.classList.contains('ios-card-press') ? 5 : 6;
-        const { x, y, scaleX, scaleY } = computeRubberBandOffset(dx, dy, maxPull);
-        pressedEl.style.setProperty('--pull-x', `${x}px`);
-        pressedEl.style.setProperty('--pull-y', `${y}px`);
-        pressedEl.style.setProperty('--pull-sx', String(scaleX));
-        pressedEl.style.setProperty('--pull-sy', String(scaleY));
+        const drag = computeElasticDragState(
+          dx,
+          dy,
+          pressedVariant,
+          e.pointerType
+        );
+
+        // If user starts a vertical mobile scroll, release immediately so scroll stays 100% native
+        if (drag.shouldCancelForScroll) {
+          resetPressed(false);
+          return;
+        }
+
+        pressedEl.style.setProperty('--pull-x', `${drag.x}px`);
+        pressedEl.style.setProperty('--pull-y', `${drag.y}px`);
+        pressedEl.style.setProperty('--pull-sx', String(drag.pullScaleX));
+        pressedEl.style.setProperty('--pull-sy', String(drag.pullScaleY));
       }
     };
 
     const onPointerDown = (e: PointerEvent) => {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
-      const node = e.target instanceof Element ? e.target : null;
-      const target = node?.closest<HTMLElement>(PRESS_SELECTOR) ?? null;
+      const target = findElasticPressTarget(e.target);
       if (!target) return;
 
       resetPressed(false);
       pressedEl = target;
+      pressedVariant = target.classList.contains('ios-card-press')
+        ? 'card'
+        : 'button';
+      activePointerId = e.pointerId;
       pressStartX = e.clientX;
       pressStartY = e.clientY;
 
-      const isCard = target.classList.contains('ios-card-press');
-      target.setAttribute('data-liquid-pressed', isCard ? 'card' : 'button');
+      target.style.setProperty('--pull-x', '0px');
+      target.style.setProperty('--pull-y', '0px');
+      target.style.setProperty('--pull-sx', '1');
+      target.style.setProperty('--pull-sy', '1');
+      target.setAttribute('data-liquid-pressed', pressedVariant);
 
       if (!target.hasAttribute('data-no-ripple')) {
         spawnLuminousRipple(target, e.clientX, e.clientY);
@@ -175,18 +202,25 @@ export function LiquidPhysicsLayer() {
 
     const onPointerUp = (e: PointerEvent) => {
       if (!pressedEl) return;
+      if (activePointerId !== null && e.pointerId !== activePointerId) return;
       const rect = pressedEl.getBoundingClientRect();
-      // Only bloom overflow if pointer released near/within the button bounds
+      // Only emit outer water-drop overflow wave if released near/within button bounds
       const withinBounds =
-        e.clientX >= rect.left - 24 &&
-        e.clientX <= rect.right + 24 &&
-        e.clientY >= rect.top - 24 &&
-        e.clientY <= rect.bottom + 24;
+        e.clientX >= rect.left - 28 &&
+        e.clientX <= rect.right + 28 &&
+        e.clientY >= rect.top - 28 &&
+        e.clientY <= rect.bottom + 28;
       resetPressed(withinBounds);
     };
 
     const onPointerCancel = () => {
       resetPressed(false);
+    };
+
+    const onPassiveScrollOrBlur = () => {
+      if (pressedEl) {
+        resetPressed(false);
+      }
     };
 
     const onMouseLeaveWindow = () => {
@@ -202,6 +236,11 @@ export function LiquidPhysicsLayer() {
     window.addEventListener('pointerdown', onPointerDown, { passive: true });
     window.addEventListener('pointerup', onPointerUp, { passive: true });
     window.addEventListener('pointercancel', onPointerCancel, { passive: true });
+    window.addEventListener('scroll', onPassiveScrollOrBlur, {
+      passive: true,
+      capture: true,
+    });
+    window.addEventListener('blur', onPassiveScrollOrBlur, { passive: true });
     document.addEventListener('mouseleave', onMouseLeaveWindow, { passive: true });
 
     return () => {
@@ -212,6 +251,10 @@ export function LiquidPhysicsLayer() {
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerCancel);
+      window.removeEventListener('scroll', onPassiveScrollOrBlur, {
+        capture: true,
+      });
+      window.removeEventListener('blur', onPassiveScrollOrBlur);
       document.removeEventListener('mouseleave', onMouseLeaveWindow);
     };
   }, []);

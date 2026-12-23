@@ -120,6 +120,10 @@ export const MANAGED_PROFILE_EXACT_KEYS: readonly string[] = [
   'hsk3_gate_smash_best_v1',
   'hsk3_desert_best_score_v1',
   'hanyu_aviator_best_distance_v1',
+  'hanyu_game_lantern_best',
+  'hanyu_game_drift_best',
+  'hanyu_game_meteor_best',
+  'hanyu_arcade_lives_v1',
 
   // Personal UI, reading, sound, & YouTube/MP3 BGM settings
   'click_sound_type',
