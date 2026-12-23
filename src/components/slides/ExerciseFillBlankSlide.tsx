@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { hapticError, hapticSuccess } from '../../utils/haptics';
 import { CheckCircle2, RotateCcw, XCircle } from 'lucide-react';
 import {
   DictionaryEntry,
@@ -67,6 +68,11 @@ export function ExerciseFillBlankSlide({
   const handleCheck = () => {
     setChecked(true);
     const res = gradeFillBlank(items, answers);
+    if (res.total > 0 && res.correct === res.total) {
+      hapticSuccess();
+    } else {
+      hapticError();
+    }
     onRecordScore?.(`fillblank-${pageLabel}`, res.correct, res.total);
   };
 

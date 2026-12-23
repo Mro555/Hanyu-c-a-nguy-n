@@ -16,6 +16,7 @@ import {
   Sparkles,
   Sun,
   Type,
+  Vibrate,
   Volume2,
   X,
 } from 'lucide-react';
@@ -36,6 +37,10 @@ import {
   PrismCursorMode,
 } from '../../utils/prismCursorMode';
 import {
+  TOUCH_EFFECT_OPTIONS,
+  TouchEffectMode,
+} from '../../utils/touchEffects';
+import {
   computeStaggerDelayMs,
   SPRING_PRESETS,
 } from '../../utils/liquidPhysics';
@@ -50,6 +55,9 @@ interface SettingsPopoverProps {
   themeMode: ThemeMode;
   slideFontSize: SlideFontSize;
   prismCursorMode: PrismCursorMode;
+  touchEffectMode: TouchEffectMode;
+  hapticEnabled: boolean;
+  card3dFxEnabled: boolean;
   autoPronounce: boolean;
   isFullscreen: boolean;
   isAdmin?: boolean;
@@ -60,9 +68,12 @@ interface SettingsPopoverProps {
   onUpdateSettings: (patch: Partial<ReadingSettings>) => void;
   onSetAutoPronounce: (enabled: boolean) => void;
   onSetViewMode: (mode: SlideViewMode) => void;
-  onSetThemeMode: (mode: ThemeMode) => void;
+  onSetThemeMode: (mode: ThemeMode, event?: React.MouseEvent<HTMLElement>) => void;
   onSetSlideFontSize: (size: SlideFontSize) => void;
   onSetPrismCursorMode: (mode: PrismCursorMode) => void;
+  onSetTouchEffectMode: (mode: TouchEffectMode) => void;
+  onSetHapticEnabled: (enabled: boolean) => void;
+  onSetCard3dFxEnabled: (enabled: boolean) => void;
   onToggleFullscreen: () => void;
   onClose: () => void;
   anchorRef?: React.RefObject<HTMLElement | null>;
@@ -82,7 +93,7 @@ const FONT_SIZE_OPTIONS: { key: SlideFontSize; label: string }[] = [
   { key: 'large', label: 'To' },
 ];
 
-const TOTAL_SETTING_ROWS = 9;
+const TOTAL_SETTING_ROWS = 12;
 
 function rowMotionProps(index: number) {
   const delaySec = computeStaggerDelayMs(index, 30, 260, TOTAL_SETTING_ROWS) / 1000;
@@ -120,6 +131,9 @@ export function SettingsPopover({
   themeMode,
   slideFontSize,
   prismCursorMode,
+  touchEffectMode,
+  hapticEnabled,
+  card3dFxEnabled,
   autoPronounce,
   isFullscreen,
   isAdmin = false,
@@ -133,6 +147,9 @@ export function SettingsPopover({
   onSetThemeMode,
   onSetSlideFontSize,
   onSetPrismCursorMode,
+  onSetTouchEffectMode,
+  onSetHapticEnabled,
+  onSetCard3dFxEnabled,
   onToggleFullscreen,
   onClose,
   anchorRef,
@@ -539,7 +556,7 @@ export function SettingsPopover({
                   data-testid="theme-toggle-light"
                   aria-pressed={themeMode === 'light'}
                   data-tab-active={themeMode === 'light' ? 'true' : 'false'}
-                  onClick={() => onSetThemeMode('light')}
+                  onClick={(e) => onSetThemeMode('light', e)}
                   className={`ios-no-press relative z-10 inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-bold transition-colors duration-200 cursor-pointer whitespace-nowrap ${
                     themeMode === 'light'
                       ? 'text-white'
@@ -556,7 +573,7 @@ export function SettingsPopover({
                   data-testid="theme-toggle-dark"
                   aria-pressed={themeMode === 'dark'}
                   data-tab-active={themeMode === 'dark' ? 'true' : 'false'}
-                  onClick={() => onSetThemeMode('dark')}
+                  onClick={(e) => onSetThemeMode('dark', e)}
                   className={`ios-no-press relative z-10 inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-bold transition-colors duration-200 cursor-pointer whitespace-nowrap ${
                     themeMode === 'dark'
                       ? 'text-white'
@@ -766,6 +783,179 @@ export function SettingsPopover({
                   );
                 })}
               </div>
+            </motion.div>
+
+            {/* 9. ✨ Hiệu ứng điểm chạm — 4-Mode Selector (💧 Giọt nước | 🌸 Cánh hoa đào | 🖋️ Mực thủy mặc | Tắt) */}
+            <motion.div
+              {...rowMotionProps(8)}
+              data-testid="touch-fx-settings-section"
+              className={`rounded-xl border px-3 py-2.5 space-y-2 ${
+                isDark
+                  ? 'bg-[#0F172A]/70 border-[#334155]'
+                  : 'bg-slate-50/85 border-slate-200/90'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Sparkles
+                  className={`w-4 h-4 shrink-0 ${
+                    touchEffectMode === 'sakura'
+                      ? 'text-pink-400'
+                      : touchEffectMode === 'ink'
+                        ? isDark
+                          ? 'text-emerald-300'
+                          : 'text-slate-700'
+                        : touchEffectMode === 'water'
+                          ? isDark
+                            ? 'text-cyan-300'
+                            : 'text-[#0288D1]'
+                          : 'text-slate-400'
+                  }`}
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold">9. ✨ Hiệu ứng điểm chạm</p>
+                  <p
+                    className={`text-[11px] truncate ${
+                      isDark ? 'text-slate-400' : 'text-slate-500'
+                    }`}
+                  >
+                    {
+                      TOUCH_EFFECT_OPTIONS.find((opt) => opt.key === touchEffectMode)
+                        ?.description
+                    }
+                  </p>
+                </div>
+              </div>
+
+              <div
+                role="group"
+                aria-label="Chọn hiệu ứng điểm chạm"
+                data-testid="touch-fx-mode-group"
+                className="grid grid-cols-2 gap-1.5"
+              >
+                {TOUCH_EFFECT_OPTIONS.map((opt) => {
+                  const active = touchEffectMode === opt.key;
+                  const activeClasses =
+                    opt.key === 'sakura'
+                      ? 'bg-gradient-to-r from-pink-500 to-rose-400 text-white border-pink-400/70 shadow-sm'
+                      : opt.key === 'ink'
+                        ? isDark
+                          ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white border-emerald-400/60 shadow-sm'
+                          : 'bg-gradient-to-r from-slate-800 to-slate-700 text-white border-slate-700 shadow-sm'
+                        : opt.key === 'water'
+                          ? 'bg-gradient-to-r from-sky-500 to-cyan-500 text-white border-sky-400/70 shadow-sm'
+                          : 'bg-slate-600 text-white border-slate-500 shadow-sm';
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      aria-pressed={active}
+                      data-testid={`touch-fx-mode-${opt.key}`}
+                      onClick={() => onSetTouchEffectMode(opt.key)}
+                      className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold transition-all duration-150 cursor-pointer whitespace-nowrap truncate ${
+                        active
+                          ? activeClasses
+                          : isDark
+                            ? 'bg-[#0B1220]/80 border-[#334155] text-slate-300 hover:text-white hover:border-slate-500'
+                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.div>
+
+            {/* 10. 📳 Rung phản hồi (Haptic) — Micro-Haptic Feedback Toggle */}
+            <motion.div
+              {...rowMotionProps(9)}
+              data-testid="haptic-settings-section"
+              className={`rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2.5 ${
+                isDark
+                  ? 'bg-[#0F172A]/70 border-[#334155]'
+                  : 'bg-slate-50/85 border-slate-200/90'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Vibrate
+                  className={`w-4 h-4 shrink-0 ${
+                    hapticEnabled
+                      ? isDark
+                        ? 'text-emerald-300'
+                        : 'text-[#2E7D32]'
+                      : 'text-slate-400'
+                  }`}
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold">10. 📳 Rung phản hồi (Haptic)</p>
+                  <p
+                    className={`text-[11px] truncate ${
+                      isDark ? 'text-slate-400' : 'text-slate-500'
+                    }`}
+                  >
+                    {hapticEnabled
+                      ? 'Rung nhẹ khi bấm nút, đúng/sai & chơi game'
+                      : 'Đang tắt rung phản hồi trên điện thoại'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                data-testid="settings-haptic-switch"
+                aria-checked={hapticEnabled}
+                aria-label="Bật hoặc tắt Rung phản hồi Haptic"
+                onClick={() => onSetHapticEnabled(!hapticEnabled)}
+                className="ios-switch shrink-0"
+              >
+                <span className="ios-switch-thumb" />
+              </button>
+            </motion.div>
+
+            {/* 11. ✨ Hiệu ứng 3D & Ánh sáng thẻ — Holo 3D Tilt, Spotlight Border & Hero Parallax Toggle */}
+            <motion.div
+              {...rowMotionProps(10)}
+              data-testid="card3d-settings-section"
+              className={`rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2.5 ${
+                isDark
+                  ? 'bg-[#0F172A]/70 border-[#334155]'
+                  : 'bg-slate-50/85 border-slate-200/90'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Sparkles
+                  className={`w-4 h-4 shrink-0 ${
+                    card3dFxEnabled
+                      ? isDark
+                        ? 'text-cyan-300'
+                        : 'text-[#0288D1]'
+                      : 'text-slate-400'
+                  }`}
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold">11. ✨ Hiệu ứng 3D &amp; Ánh sáng thẻ</p>
+                  <p
+                    className={`text-[11px] truncate ${
+                      isDark ? 'text-slate-400' : 'text-slate-500'
+                    }`}
+                  >
+                    {card3dFxEnabled
+                      ? 'Thẻ nghiêng 3D Hologram, viền sáng & cửa sổ nghiêng'
+                      : 'Đã tắt để tiết kiệm pin và hiệu năng'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                data-testid="settings-card3d-switch"
+                aria-checked={card3dFxEnabled}
+                aria-label="Bật hoặc tắt Hiệu ứng 3D và Ánh sáng thẻ"
+                onClick={() => onSetCard3dFxEnabled(!card3dFxEnabled)}
+                className="ios-switch shrink-0"
+              >
+                <span className="ios-switch-thumb" />
+              </button>
             </motion.div>
 
             {/* Admin Pro #10: Exclusive VIP Themes & Effects */}

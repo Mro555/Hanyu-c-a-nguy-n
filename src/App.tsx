@@ -79,6 +79,25 @@ import {
   PrismCursorMode,
   savePrismCursorMode,
 } from './utils/prismCursorMode';
+import {
+  extractThemeRevealOrigin,
+  runCircularThemeTransition,
+} from './utils/themeTransition';
+import {
+  loadTouchEffectMode,
+  saveTouchEffectMode,
+  TouchEffectMode,
+} from './utils/touchEffects';
+import {
+  hapticError,
+  hapticSuccess,
+  loadHapticEnabled,
+  saveHapticEnabled,
+} from './utils/haptics';
+import {
+  loadCard3dFxEnabled,
+  saveCard3dFxEnabled,
+} from './utils/card3dEffects';
 import { MorphingTabIndicator } from './components/shared/MorphingTabIndicator';
 import { CoverSlide } from './components/slides/CoverSlide';
 import { WarmupSlide } from './components/slides/WarmupSlide';
@@ -798,6 +817,7 @@ export default function App() {
 
   const handleFlashcardWordWrong = useCallback(
     (card: FlashcardItem) => {
+      hapticError();
       const cardCur = card.curriculum ?? curriculum;
       const cardLesson = card.lessonId ?? currentLessonId;
       setWrongWordsMap((prev) => {
@@ -823,6 +843,7 @@ export default function App() {
 
   const handleFlashcardWordCorrect = useCallback(
     (card: FlashcardItem) => {
+      hapticSuccess();
       const cardCur = card.curriculum ?? curriculum;
       const cardLesson = card.lessonId ?? currentLessonId;
       const key = makeWrongWordKey(cardCur, cardLesson, card.hanzi);
@@ -846,6 +867,7 @@ export default function App() {
 
   const handleFlashcardWordMastered = useCallback(
     (card: FlashcardItem) => {
+      hapticSuccess();
       const cardCur = card.curriculum ?? curriculum;
       const cardLesson = card.lessonId ?? currentLessonId;
       const key = makeWrongWordKey(cardCur, cardLesson, card.hanzi);
@@ -1064,6 +1086,29 @@ export default function App() {
     loadPrismCursorMode()
   );
 
+  const [touchEffectMode, setTouchEffectMode] = useState<TouchEffectMode>(() =>
+    loadTouchEffectMode()
+  );
+
+  const [hapticEnabled, setHapticEnabled] = useState<boolean>(() =>
+    loadHapticEnabled()
+  );
+
+  const [card3dFxEnabled, setCard3dFxEnabled] = useState<boolean>(() =>
+    loadCard3dFxEnabled()
+  );
+
+  const handleSetThemeMode = useCallback(
+    (nextMode: ThemeMode, event?: React.MouseEvent<HTMLElement>) => {
+      if (nextMode === themeMode) return;
+      const origin = extractThemeRevealOrigin(event);
+      runCircularThemeTransition(nextMode, origin, () => {
+        setThemeMode(nextMode);
+      });
+    },
+    [themeMode]
+  );
+
   const [autoPronounce, setAutoPronounce] = useState<boolean>(() => {
     try {
       return resolveInitialAutoPronounce(
@@ -1217,6 +1262,18 @@ export default function App() {
       // ignore storage quota errors
     }
   }, [themeMode]);
+
+  useEffect(() => {
+    saveTouchEffectMode(touchEffectMode);
+  }, [touchEffectMode]);
+
+  useEffect(() => {
+    saveHapticEnabled(hapticEnabled);
+  }, [hapticEnabled]);
+
+  useEffect(() => {
+    saveCard3dFxEnabled(card3dFxEnabled);
+  }, [card3dFxEnabled]);
 
   useEffect(() => {
     try {
@@ -1710,6 +1767,9 @@ export default function App() {
       setThemeMode(resolveInitialTheme(savedThemeRaw));
       setSlideFontSize(resolveInitialSlideFontSize(savedFontRaw));
       setPrismCursorMode(loadPrismCursorMode());
+      setTouchEffectMode(loadTouchEffectMode());
+      setHapticEnabled(loadHapticEnabled());
+      setCard3dFxEnabled(loadCard3dFxEnabled());
       try {
         setAutoPronounce(
           resolveInitialAutoPronounce(
@@ -2663,6 +2723,9 @@ export default function App() {
               themeMode={themeMode}
               slideFontSize={slideFontSize}
               prismCursorMode={prismCursorMode}
+              touchEffectMode={touchEffectMode}
+              hapticEnabled={hapticEnabled}
+              card3dFxEnabled={card3dFxEnabled}
               autoPronounce={autoPronounce}
               isFullscreen={isFullscreen}
               isAdmin={isAdmin}
@@ -2674,9 +2737,12 @@ export default function App() {
               onUpdateSettings={handleUpdateSettings}
               onSetAutoPronounce={setAutoPronounce}
               onSetViewMode={handleSetViewMode}
-              onSetThemeMode={setThemeMode}
+              onSetThemeMode={handleSetThemeMode}
               onSetSlideFontSize={setSlideFontSize}
               onSetPrismCursorMode={setPrismCursorMode}
+              onSetTouchEffectMode={setTouchEffectMode}
+              onSetHapticEnabled={setHapticEnabled}
+              onSetCard3dFxEnabled={setCard3dFxEnabled}
               onToggleFullscreen={handleToggleFullscreen}
               onClose={() => setSettingsOpen(false)}
             />

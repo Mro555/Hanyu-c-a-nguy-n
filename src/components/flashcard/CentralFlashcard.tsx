@@ -43,6 +43,7 @@ import {
 } from '../../utils/speechPractice';
 import { TonePinyin } from '../shared/TonePinyin';
 import { HanziStrokeBox } from '../shared/HanziStrokeBox';
+import { HoloTiltCard } from '../HoloTiltCard';
 
 interface CentralFlashcardProps {
   deck: FlashcardItem[];
@@ -646,7 +647,12 @@ export function CentralFlashcard({
 
   return (
     <div className="w-full max-w-3xl mx-auto">
-      {/* Main Central Flashcard Frame */}
+      {/* Main Central Flashcard Frame — Outer 3D Holo Tilt wrapper isolated from inner rotateY(180deg) flip */}
+      <HoloTiltCard
+        data-testid="flashcard-holo-tilt"
+        disabled={showWritePad || showNoteEditor || showCustomize}
+        foilRoundedClass="rounded-2xl"
+      >
       <div className="relative rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm transition-colors">
         {/* Card Top Bar: Left Customize + Personal Note | Right Write Pad */}
         <div className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-2 border-b border-slate-100 dark:border-slate-700/70">
@@ -1028,6 +1034,7 @@ export function CentralFlashcard({
           </div>
         </div>
       </div>
+      </HoloTiltCard>
 
       {/* Navigation & Self-Rating Bar Below Card (Standard vs Anki SM-2 SRS Pro) */}
       {isSrsActive ? (

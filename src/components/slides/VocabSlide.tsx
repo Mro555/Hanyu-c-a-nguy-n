@@ -35,6 +35,7 @@ import {
   shouldAutoSpeakVocabExpand,
   speakAutoChinese,
 } from '../../utils/autoPronounce';
+import { useSpotlightGrid } from '../../hooks/useSpotlightGrid';
 
 interface VocabSlideProps {
   items: VocabItem[];
@@ -82,6 +83,8 @@ export function VocabSlide({
 }: VocabSlideProps) {
   // -1 = initial stacked overview (all cards neatly stacked); 0..N-1 = card i expanded
   const [activeIdx, setActiveIdx] = useState<number>(-1);
+  const { containerRef: vocabSpotlightRef, spotlightEnabled } =
+    useSpotlightGrid<HTMLDivElement>();
 
   const bodyScrollRefsRef = useRef<Record<number, HTMLDivElement | null>>({});
   const wheelStateRef = useRef<DeckWheelState>(createInitialDeckWheelState());
@@ -363,6 +366,7 @@ export function VocabSlide({
 
         {/* Stacked Accordion Deck (Mobile 9:16 — Sliding Window) */}
         <div
+          ref={vocabSpotlightRef}
           data-testid="vocab-accordion-deck"
           className="flex-1 min-h-0 flex flex-col overflow-hidden"
         >
@@ -399,6 +403,8 @@ export function VocabSlide({
                   zIndex: offset + 1,
                 }}
                 className={`vocab-deck-card relative flex flex-col min-h-0 overflow-hidden rounded-t-xl rounded-b-lg border ${
+                  spotlightEnabled ? 'spotlight-card' : ''
+                } ${
                   offset > 0 ? '-mt-1' : ''
                 }`}
               >
@@ -715,6 +721,7 @@ export function VocabSlide({
 
       {/* Scroll-Driven Stacked Accordion Deck (16:9 Desktop — Sliding Window) */}
       <div
+        ref={vocabSpotlightRef}
         data-testid="vocab-accordion-deck"
         className="flex-1 min-h-0 flex flex-col overflow-hidden"
       >
@@ -750,6 +757,8 @@ export function VocabSlide({
                 zIndex: offset + 1,
               }}
               className={`vocab-deck-card relative flex flex-col min-h-0 overflow-hidden rounded-t-xl rounded-b-lg border ${
+                spotlightEnabled ? 'spotlight-card' : ''
+              } ${
                 offset > 0 ? '-mt-1' : ''
               }`}
             >

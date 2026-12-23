@@ -3,6 +3,8 @@
  * Zero external audio assets — works 100% offline.
  */
 
+import { hapticError, hapticSuccess } from './haptics';
+
 export type MeteorSfxType =
   | 'laser'
   | 'explode_correct'
@@ -38,6 +40,11 @@ export function playMeteorSfx(
   muted = false,
   combo = 1
 ): void {
+  if (type === 'explode_correct' || type === 'levelup') {
+    hapticSuccess();
+  } else if (type === 'wrong' || type === 'impact' || type === 'gameover') {
+    hapticError();
+  }
   if (muted) return;
   const ctx = getAudioContext();
   if (!ctx) return;

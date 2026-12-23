@@ -3,6 +3,8 @@
  * Zero external audio assets required; respects user Mute toggle and fails silently.
  */
 
+import { hapticError, hapticSuccess } from './haptics';
+
 export type DriftSfxKind =
   | 'lane_shift'
   | 'correct'
@@ -39,6 +41,11 @@ export function playDriftSfx(
   muted: boolean,
   combo = 1
 ): void {
+  if (kind === 'correct' || kind === 'nitro' || kind === 'levelup') {
+    hapticSuccess();
+  } else if (kind === 'wrong' || kind === 'gameover') {
+    hapticError();
+  }
   if (muted) return;
   const ctx = getAudioContext();
   if (!ctx) return;

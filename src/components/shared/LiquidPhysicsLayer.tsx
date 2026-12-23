@@ -9,6 +9,7 @@ import {
   spawnLuminousRipple,
   triggerWaterDropReleaseOverflow,
 } from '../../hooks/useLiquidPress';
+import { hapticTap } from '../../utils/haptics';
 
 const LUMINOUS_SELECTOR =
   'button:not(:disabled):not([role="switch"]):not(.ios-no-press), [role="button"]:not([aria-disabled="true"]):not(.ios-no-press), .ios-card-press, .liquid-surface, [data-testid="settings-popover"], [data-testid="slide-nav-footer"]';
@@ -194,6 +195,7 @@ export function LiquidPhysicsLayer() {
       target.style.setProperty('--pull-sx', '1');
       target.style.setProperty('--pull-sy', '1');
       target.setAttribute('data-liquid-pressed', pressedVariant);
+      hapticTap();
 
       if (!target.hasAttribute('data-no-ripple')) {
         spawnLuminousRipple(target, e.clientX, e.clientY);

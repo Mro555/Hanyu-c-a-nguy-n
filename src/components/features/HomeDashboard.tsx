@@ -40,6 +40,8 @@ import { AdminVipThemeId } from '../../utils/adminVipTheme';
 import { speakChinese } from '../../utils/speech';
 import { TonePinyin } from '../shared/TonePinyin';
 import { AirplaneWindowHero } from '../AirplaneWindowHero';
+import { HoloTiltCard } from '../HoloTiltCard';
+import { useSpotlightGrid } from '../../hooks/useSpotlightGrid';
 
 interface HomeDashboardProps {
   curriculum: HskCurriculum;
@@ -140,6 +142,8 @@ export function HomeDashboard({
   const [selectedLessonIds, setSelectedLessonIds] = useState<number[]>([]);
   const [hoveredCell, setHoveredCell] = useState<HeatmapCell | null>(null);
   const [showAllWrongWords, setShowAllWrongWords] = useState(false);
+  const { containerRef: lessonSpotlightRef, spotlightEnabled } =
+    useSpotlightGrid<HTMLDivElement>();
 
   const now = useMemo(() => new Date(), []);
   const formattedToday = useMemo(() => formatVietnameseFullDate(now), [now]);
@@ -277,6 +281,8 @@ export function HomeDashboard({
           }
         }}
         className={`group relative rounded-xl border p-3.5 text-left transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${
+          spotlightEnabled ? 'spotlight-card' : ''
+        } ${
           isSelected
             ? isDark
               ? 'bg-emerald-950/35 border-emerald-500/75'
@@ -609,10 +615,15 @@ export function HomeDashboard({
             }`}
           >
             {/* Card A1: Streak + Auto Streak Freeze */}
+            <HoloTiltCard
+              foilRoundedClass="rounded-2xl"
+              className="h-full"
+              data-testid="home-holo-streak"
+            >
             <div
               data-testid="home-streak-card"
               title="Học từ 10 từ trở lên mỗi ngày để giữ chuỗi nha"
-              className={`group relative rounded-2xl border p-4 sm:p-5 flex flex-col justify-between gap-4 transition-colors ${
+              className={`group relative h-full rounded-2xl border p-4 sm:p-5 flex flex-col justify-between gap-4 transition-colors ${
                 isDark
                   ? 'bg-[#131D2E] border-slate-800'
                   : 'bg-white border-slate-200/90'
@@ -686,12 +697,18 @@ export function HomeDashboard({
                 </div>
               </div>
             </div>
+            </HoloTiltCard>
 
             {/* Card A2: Circular Progress Ring — Today's Words + Goal Switcher */}
+            <HoloTiltCard
+              foilRoundedClass="rounded-2xl"
+              className="h-full"
+              data-testid="home-holo-daily-goal"
+            >
             <div
               data-testid="home-daily-goal-card"
               title={`Bạn đã học ${streakStats.todayCount} từ trong số ${dailyGoal} từ mục tiêu hôm nay`}
-              className={`rounded-2xl border p-4 sm:p-5 flex flex-col justify-between gap-3 transition-colors ${
+              className={`h-full rounded-2xl border p-4 sm:p-5 flex flex-col justify-between gap-3 transition-colors ${
                 isDark
                   ? 'bg-[#131D2E] border-slate-800'
                   : 'bg-white border-slate-200/90'
@@ -791,6 +808,7 @@ export function HomeDashboard({
                 </div>
               </div>
             </div>
+            </HoloTiltCard>
           </div>
 
           {/* Right 7 Cols: GitHub-Style Activity Heatmap */}
@@ -963,6 +981,7 @@ export function HomeDashboard({
             KHỐI PRO ADMIN #4: LỊCH ÔN TẬP SRS CHUẨN ANKI (HSK 3 + HSK 4)
             ============================================================ */}
         {isAdmin && srsSummary && (
+          <HoloTiltCard foilRoundedClass="rounded-2xl" data-testid="home-holo-srs">
           <section
             data-testid="home-admin-srs-card"
             aria-label="Lịch ôn tập SRS chuẩn Anki dành cho Admin"
@@ -1067,12 +1086,14 @@ export function HomeDashboard({
               </div>
             </div>
           </section>
+          </HoloTiltCard>
         )}
 
         {/* ============================================================
             KHỐI PRO ADMIN #9: PHÒNG THI THỬ HSK BẤM GIỜ & PHÂN TÍCH NĂNG LỰC
             ============================================================ */}
         {isAdmin && onOpenMockTestStudio && (
+          <HoloTiltCard foilRoundedClass="rounded-2xl" data-testid="home-holo-mock">
           <section
             data-testid="home-admin-mock-card"
             aria-label="Phòng Thi thử HSK bấm giờ và Phân tích năng lực dành cho Admin"
@@ -1130,6 +1151,7 @@ export function HomeDashboard({
               </div>
             </div>
           </section>
+          </HoloTiltCard>
         )}
 
         {/* ============================================================
@@ -1471,7 +1493,8 @@ export function HomeDashboard({
             </div>
           </div>
 
-          {/* Lesson Cards Grid */}
+          {/* Lesson Cards Grid — Wrapped with passive Spotlight Border Glow tracker (#3) */}
+          <div ref={lessonSpotlightRef} data-testid="home-lessons-spotlight-grid">
           {curriculum === 'hsk3' ? (
             <div
               className={`grid gap-3 ${
@@ -1535,6 +1558,7 @@ export function HomeDashboard({
               </div>
             </div>
           )}
+          </div>
         </section>
       </div>
     </div>

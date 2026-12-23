@@ -2464,3 +2464,213 @@ html.dark[data-vip-theme="midnight"] [data-testid="slide-canvas"] {
   will-change: transform, opacity;
 }
 
+/* ============================================================================
+   14. UI EFFECTS BATCH 1/4:
+   - #1 Circular Theme Reveal (View Transitions API)
+   - #5 Touch Point Effects (Sakura Petals 650ms & Chinese Sumi-e Ink Wash 550ms)
+   ============================================================================ */
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+@keyframes sakuraPetalFlutter {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.45) rotate(var(--petal-rot-start, 0deg));
+    opacity: 0;
+  }
+  18% {
+    transform: translate3d(
+        calc(var(--petal-dx, 24px) * 0.28),
+        calc(var(--petal-dy, -18px) * 0.28 - 4px),
+        0
+      )
+      scale(1.06)
+      rotate(calc((var(--petal-rot-start, 0deg) + var(--petal-rot-end, 120deg)) * 0.4));
+    opacity: 0.96;
+  }
+  72% {
+    transform: translate3d(
+        calc(var(--petal-dx, 24px) * 0.85),
+        calc(var(--petal-dy, -18px) * 0.85 + 2px),
+        0
+      )
+      scale(0.95)
+      rotate(calc(var(--petal-rot-end, 120deg) * 0.88));
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(var(--petal-dx, 24px), var(--petal-dy, -18px), 0)
+      scale(0.62)
+      rotate(var(--petal-rot-end, 120deg));
+    opacity: 0;
+  }
+}
+
+.sakura-petal-fx {
+  position: fixed;
+  pointer-events: none;
+  z-index: 99999;
+  transform-origin: center;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 2px 5px rgba(244, 114, 182, 0.32));
+  animation: sakuraPetalFlutter 650ms cubic-bezier(0.22, 1, 0.36, 1) var(--petal-delay, 0ms) forwards;
+}
+
+@keyframes inkWashBleed {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.2) rotate(var(--ink-rot, 0deg));
+    opacity: 0.88;
+  }
+  38% {
+    transform: translate3d(0, 0, 0) scale(0.82) rotate(calc(var(--ink-rot, 0deg) + 8deg));
+    opacity: 0.62;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1.24) rotate(calc(var(--ink-rot, 0deg) + 16deg));
+    opacity: 0;
+  }
+}
+
+.ink-wash-fx {
+  position: fixed;
+  pointer-events: none;
+  z-index: 99999;
+  transform-origin: center;
+  will-change: transform, opacity;
+  color: rgba(30, 41, 59, 0.56);
+  filter: drop-shadow(0 0 6px rgba(15, 23, 42, 0.16));
+  animation: inkWashBleed 550ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.dark .ink-wash-fx {
+  color: rgba(167, 243, 208, 0.46);
+  filter: drop-shadow(0 0 10px rgba(94, 234, 212, 0.32));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sakura-petal-fx,
+  .ink-wash-fx {
+    display: none !important;
+  }
+}
+
+/* ============================================================================
+   15. UI EFFECTS BATCH 2/4:
+   - #2 3D Hologram Tilt Card (.holo-tilt-card + .holo-foil-sheen)
+   - #3 Spotlight Border Glow (.spotlight-card::before)
+   ============================================================================ */
+
+.holo-tilt-card {
+  --holo-rx: 0deg;
+  --holo-ry: 0deg;
+  --holo-angle: 118deg;
+  --holo-x: 50%;
+  --holo-y: 50%;
+  --holo-opacity: 0;
+  transform: perspective(900px) rotateX(var(--holo-rx)) rotateY(var(--holo-ry));
+  transform-style: flat;
+  transition: transform 440ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.holo-tilt-card[data-holo-active="true"] {
+  transition: transform 90ms linear;
+}
+
+.holo-foil-sheen {
+  opacity: calc(var(--holo-opacity, 0) * 0.56);
+  mix-blend-mode: soft-light;
+  background-image:
+    radial-gradient(
+      260px circle at var(--holo-x, 50%) var(--holo-y, 50%),
+      rgba(255, 255, 255, 0.72) 0%,
+      rgba(167, 243, 208, 0.36) 28%,
+      rgba(147, 197, 253, 0.24) 52%,
+      rgba(244, 114, 182, 0.16) 72%,
+      transparent 100%
+    ),
+    linear-gradient(
+      var(--holo-angle, 118deg),
+      rgba(255, 255, 255, 0) 14%,
+      rgba(167, 243, 208, 0.42) 34%,
+      rgba(196, 181, 253, 0.36) 50%,
+      rgba(251, 207, 232, 0.34) 64%,
+      rgba(255, 255, 255, 0) 84%
+    );
+  transition: opacity 280ms ease-out;
+}
+
+.dark .holo-foil-sheen {
+  opacity: calc(var(--holo-opacity, 0) * 0.68);
+}
+
+/* #3 Spotlight Border Glow — luminous liquid-glass edge ring tracking --spot-x / --spot-y */
+.spotlight-card {
+  position: relative;
+}
+
+.spotlight-card::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1.75px;
+  pointer-events: none;
+  z-index: 15;
+  opacity: 0;
+  background: radial-gradient(
+    220px circle at var(--spot-x, -999px) var(--spot-y, -999px),
+    rgba(16, 185, 129, 0.88) 0%,
+    rgba(56, 189, 248, 0.62) 36%,
+    rgba(255, 255, 255, 0.52) 60%,
+    transparent 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  transition: opacity 220ms ease-out;
+}
+
+.spotlight-card[data-spot-active="true"]::before,
+.spotlight-card[data-holo-active="true"]::before {
+  opacity: 1;
+}
+
+.dark .spotlight-card::before {
+  background: radial-gradient(
+    220px circle at var(--spot-x, -999px) var(--spot-y, -999px),
+    rgba(110, 231, 183, 0.96) 0%,
+    rgba(125, 211, 252, 0.72) 38%,
+    rgba(255, 255, 255, 0.56) 62%,
+    transparent 100%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .holo-tilt-card {
+    transform: none !important;
+    transition: none !important;
+  }
+  .holo-foil-sheen,
+  .spotlight-card::before {
+    display: none !important;
+  }
+}
+
+

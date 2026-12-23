@@ -13,6 +13,7 @@ import { BookmarkedWord, VocabItem } from '../../types/lesson';
 import { formatPartOfSpeech } from '../../utils/chinese';
 import { speakChinese } from '../../utils/speech';
 import { TonePinyin } from '../shared/TonePinyin';
+import { HoloTiltCard } from '../HoloTiltCard';
 
 interface FlashcardModalProps {
   open: boolean;
@@ -224,7 +225,8 @@ export function FlashcardModal({
                 <span>Đã thuộc: {mastered.size} từ</span>
               </div>
 
-              {/* 3D Flip Card */}
+              {/* 3D Flip Card — Outer Holo Tilt isolated from inner rotateY(180deg) flip */}
+              <HoloTiltCard foilRoundedClass="rounded-xl">
               <div className="perspective-1000 w-full h-64">
                 <div
                   className={`relative w-full h-full transition-transform duration-500 preserve-3d ${
@@ -320,6 +322,7 @@ export function FlashcardModal({
                   </div>
                 </div>
               </div>
+              </HoloTiltCard>
 
               {/* Navigation Controls */}
               <div className="mt-4 flex items-center justify-between gap-2">

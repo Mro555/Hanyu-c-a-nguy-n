@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { hapticError, hapticSuccess } from '../../utils/haptics';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -179,6 +180,11 @@ export function MockTestStudio({
       )
     );
     const graded = gradeMockExam(paper, answers, elapsedSeconds);
+    if (graded.score100 >= 60) {
+      hapticSuccess();
+    } else {
+      hapticError();
+    }
     setActiveResult(graded);
     setReviewFilter(graded.reviews.some((r) => !r.isCorrect) ? 'wrong' : 'all');
     setPushFeedback(null);

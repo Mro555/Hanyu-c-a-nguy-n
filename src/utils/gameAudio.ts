@@ -3,6 +3,8 @@
  * Gracefully degrades to silent no-op when Web Audio API is unavailable or muted.
  */
 
+import { hapticError, hapticSuccess } from './haptics';
+
 let sharedCtx: AudioContext | null = null;
 
 function getAudioContext(): AudioContext | null {
@@ -29,6 +31,11 @@ export function playGameSfx(
   kind: 'correct' | 'wrong' | 'smash' | 'win' | 'lose',
   muted = false
 ): void {
+  if (kind === 'correct' || kind === 'smash' || kind === 'win') {
+    hapticSuccess();
+  } else if (kind === 'wrong' || kind === 'lose') {
+    hapticError();
+  }
   if (muted) return;
   const ctx = getAudioContext();
   if (!ctx) return;

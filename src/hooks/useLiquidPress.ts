@@ -3,6 +3,13 @@ import {
   computeElasticDragState,
   WATER_DROP_RIPPLE_DURATION_MS,
 } from '../utils/mobileElasticTouch';
+import {
+  computeSakuraPetals,
+  getActiveTouchEffectMode,
+  INK_FX_DURATION_MS,
+  SAKURA_FX_DURATION_MS,
+} from '../utils/touchEffects';
+import { hapticTap } from '../utils/haptics';
 
 export interface UseLiquidPressOptions {
   /** Max rubber-band displacement in pixels when holding and dragging (default 6px) */
@@ -15,6 +22,12 @@ export interface UseLiquidPressOptions {
   variant?: 'button' | 'card';
 }
 
+const SAKURA_PETAL_PALETTE = [
+  { fill: '#F9A8D4', highlight: '#FCE7F3', stroke: 'rgba(236, 72, 153, 0.28)' },
+  { fill: '#FBCFE8', highlight: '#FFF1F2', stroke: 'rgba(244, 114, 182, 0.28)' },
+  { fill: '#F472B6', highlight: '#FBCFE8', stroke: 'rgba(219, 39, 119, 0.24)' },
+] as const;
+
 function getOrCreateWaveLayer(): HTMLElement | null {
   if (typeof document === 'undefined') return null;
   let layer = document.querySelector<HTMLElement>('.oppo-drop-wave-layer');
@@ -25,6 +38,171 @@ function getOrCreateWaveLayer(): HTMLElement | null {
     document.body.appendChild(layer);
   }
   return layer;
+}
+
+/**
+ * Spawns 3–4 delicate pink SVG cherry blossom petals fluttering and fading in 650ms
+ * right at the exact viewport coordinates (clientX, clientY).
+ */
+export function spawnSakuraPetalsAtPoint(
+  clientX: number,
+  clientY: number
+): void {
+  if (
+    typeof window === 'undefined' ||
+    typeof document === 'undefined' ||
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  ) {
+    return;
+  }
+
+  if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return;
+  const layer = getOrCreateWaveLayer();
+  if (!layer) return;
+
+  const petals = computeSakuraPetals();
+
+  for (const petal of petals) {
+    const colors = SAKURA_PETAL_PALETTE[petal.variant];
+    const node = document.createElement('span');
+    node.className = 'sakura-petal-fx';
+    node.setAttribute('data-touch-fx', 'sakura');
+    node.style.left = `${clientX - petal.sizePx / 2}px`;
+    node.style.top = `${clientY - petal.sizePx / 2}px`;
+    node.style.width = `${petal.sizePx}px`;
+    node.style.height = `${petal.sizePx}px`;
+    node.style.setProperty('--petal-dx', `${petal.dx}px`);
+    node.style.setProperty('--petal-dy', `${petal.dy}px`);
+    node.style.setProperty('--petal-rot-start', `${petal.rotStartDeg}deg`);
+    node.style.setProperty('--petal-rot-end', `${petal.rotEndDeg}deg`);
+    node.style.setProperty('--petal-delay', `${petal.delayMs}ms`);
+
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '100%');
+    svg.setAttribute('height', '100%');
+    svg.setAttribute('aria-hidden', 'true');
+
+    const path = document.createElementNS(svgNS, 'path');
+    path.setAttribute(
+      'd',
+      'M12 21C12 21 4.5 16.2 4.5 9.6C4.5 5.6 7.4 3.2 10.1 4.4C11.1 4.8 11.7 5.8 12 6.7C12.3 5.8 12.9 4.8 13.9 4.4C16.6 3.2 19.5 5.6 19.5 9.6C19.5 16.2 12 21 12 21Z'
+    );
+    path.setAttribute('fill', colors.fill);
+    path.setAttribute('stroke', colors.stroke);
+    path.setAttribute('stroke-width', '0.9');
+
+    const vein = document.createElementNS(svgNS, 'path');
+    vein.setAttribute('d', 'M12 18.8C11.7 14.5 11.8 11.2 12 8.2');
+    vein.setAttribute('stroke', colors.highlight);
+    vein.setAttribute('stroke-width', '1.1');
+    vein.setAttribute('stroke-linecap', 'round');
+    vein.setAttribute('fill', 'none');
+
+    svg.appendChild(path);
+    svg.appendChild(vein);
+    node.appendChild(svg);
+    layer.appendChild(node);
+
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      node.remove();
+    };
+
+    node.addEventListener('animationend', cleanup, { once: true });
+    window.setTimeout(cleanup, SAKURA_FX_DURATION_MS + petal.delayMs + 100);
+  }
+}
+
+/**
+ * Spawns a soft Chinese sumi-e ink-wash radial bleed right at (clientX, clientY),
+ * adapting automatically to Light Mode (charcoal ink) and Dark Mode (silver-jade ink) in 550ms.
+ */
+export function spawnInkWashAtPoint(
+  clientX: number,
+  clientY: number,
+  diameterPx = 88
+): void {
+  if (
+    typeof window === 'undefined' ||
+    typeof document === 'undefined' ||
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  ) {
+    return;
+  }
+
+  if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return;
+  const layer = getOrCreateWaveLayer();
+  if (!layer) return;
+
+  const node = document.createElement('span');
+  node.className = 'ink-wash-fx';
+  node.setAttribute('data-touch-fx', 'ink');
+  node.style.width = `${diameterPx}px`;
+  node.style.height = `${diameterPx}px`;
+  node.style.left = `${clientX - diameterPx / 2}px`;
+  node.style.top = `${clientY - diameterPx / 2}px`;
+  node.style.setProperty('--ink-rot', `${Math.round(Math.random() * 360)}deg`);
+
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('viewBox', '0 0 100 100');
+  svg.setAttribute('width', '100%');
+  svg.setAttribute('height', '100%');
+  svg.setAttribute('aria-hidden', 'true');
+
+  // Outer soft sumi-e bleed halo
+  const halo = document.createElementNS(svgNS, 'path');
+  halo.setAttribute(
+    'd',
+    'M50 10C63 9 76 17 83 29C90 41 91 57 83 70C75 83 61 91 46 90C31 89 17 80 12 66C7 52 11 35 20 24C29 13 38 11 50 10Z'
+  );
+  halo.setAttribute('fill', 'currentColor');
+  halo.setAttribute('fill-opacity', '0.28');
+
+  // Inner organic brush blot
+  const core = document.createElementNS(svgNS, 'path');
+  core.setAttribute(
+    'd',
+    'M50 22C60 21 71 29 74 39C77 50 74 63 65 70C56 77 42 79 33 72C24 65 21 51 25 40C29 29 40 23 50 22Z'
+  );
+  core.setAttribute('fill', 'currentColor');
+  core.setAttribute('fill-opacity', '0.52');
+
+  // Delicate ink droplets around the edge
+  const droplets: Array<[number, number, number]> = [
+    [86, 22, 3.2],
+    [16, 78, 2.8],
+    [80, 79, 2.2],
+    [22, 18, 2.0],
+  ];
+  for (const [cx, cy, r] of droplets) {
+    const dot = document.createElementNS(svgNS, 'circle');
+    dot.setAttribute('cx', String(cx));
+    dot.setAttribute('cy', String(cy));
+    dot.setAttribute('r', String(r));
+    dot.setAttribute('fill', 'currentColor');
+    dot.setAttribute('fill-opacity', '0.55');
+    svg.appendChild(dot);
+  }
+
+  svg.appendChild(halo);
+  svg.appendChild(core);
+  node.appendChild(svg);
+  layer.appendChild(node);
+
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    node.remove();
+  };
+
+  node.addEventListener('animationend', cleanup, { once: true });
+  window.setTimeout(cleanup, INK_FX_DURATION_MS + 100);
 }
 
 /**
@@ -51,6 +229,7 @@ export function spawnWaterDropRingAtPoint(
   const ring = document.createElement('span');
   ring.className = 'water-drop-touch-ring';
   ring.setAttribute('data-water-drop-ripple', 'true');
+  ring.setAttribute('data-touch-fx', 'water');
   ring.style.width = `${diameterPx}px`;
   ring.style.height = `${diameterPx}px`;
   ring.style.left = `${clientX - diameterPx / 2}px`;
@@ -70,10 +249,8 @@ export function spawnWaterDropRingAtPoint(
 }
 
 /**
- * Spawns both:
- * 1. An internal clipped liquid-glass ripple inside the pressed button/card at (clientX, clientY),
- * 2. A translucent liquid-glass water-drop ring right at the fingertip coordinates (450ms).
- * Strictly pointer-events: none and self-cleaning from DOM.
+ * Spawns the configured Touch Point Effect ('water' | 'sakura' | 'ink' | 'off')
+ * at exact (clientX, clientY). Strictly pointer-events: none and self-cleaning from DOM.
  */
 export function spawnLuminousRipple(
   el: HTMLElement,
@@ -87,10 +264,23 @@ export function spawnLuminousRipple(
     return;
   }
 
+  const fxMode = getActiveTouchEffectMode();
+  if (fxMode === 'off') return;
+
+  if (fxMode === 'sakura') {
+    spawnSakuraPetalsAtPoint(clientX, clientY);
+    return;
+  }
+
+  if (fxMode === 'ink') {
+    spawnInkWashAtPoint(clientX, clientY);
+    return;
+  }
+
   const rect = el.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return;
 
-  // Always emit the translucent liquid-glass fingertip ring right at (clientX, clientY)
+  // Water-drop mode: translucent liquid-glass fingertip ring right at (clientX, clientY)
   const ringDiameter = Math.max(58, Math.min(92, Math.max(rect.width, rect.height) * 0.95));
   spawnWaterDropRingAtPoint(clientX, clientY, ringDiameter);
 
@@ -137,9 +327,8 @@ export function spawnLuminousRipple(
 }
 
 /**
- * Triggers the translucent liquid-glass overflow wave on pointerup around the button frame.
- * The button itself springs smoothly back via CSS transition
- * `transform 0.42s cubic-bezier(0.34, 1.56, 0.64, 1)` without snapping directional drag offsets.
+ * Triggers the translucent liquid-glass overflow wave on pointerup around the button frame
+ * (only when the active touch point mode is 'water').
  */
 export function triggerWaterDropReleaseOverflow(
   el: HTMLElement,
@@ -148,7 +337,8 @@ export function triggerWaterDropReleaseOverflow(
   if (
     typeof window === 'undefined' ||
     typeof document === 'undefined' ||
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
+    getActiveTouchEffectMode() !== 'water'
   ) {
     return;
   }
@@ -230,6 +420,7 @@ export function useLiquidPress<T extends HTMLElement = HTMLButtonElement>(
         active: true,
       };
       el.setAttribute('data-liquid-pressed', variant);
+      hapticTap();
       el.style.setProperty('--pull-x', '0px');
       el.style.setProperty('--pull-y', '0px');
       el.style.setProperty('--pull-sx', '1');

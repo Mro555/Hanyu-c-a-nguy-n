@@ -14,6 +14,14 @@ import {
   SKY_SCENES,
   SkySceneConfig,
 } from '../utils/airplaneWindowEngine';
+import {
+  computeGyroParallaxTarget,
+  computeMouseParallaxTarget,
+  HeroParallaxTarget,
+  isCard3dFxEnabled,
+  needsIosDeviceOrientationPermission,
+  subscribeCard3dFxEnabled,
+} from '../utils/card3dEffects';
 
 interface AirplaneWindowHeroProps {
   curriculum?: HskCurriculum;
@@ -504,10 +512,32 @@ export function AirplaneWindowHero({
   const [headingDeg, setHeadingDeg] = useState<number>(270);
   const [isInView, setIsInView] = useState<boolean>(true);
   const [isPageVisible, setIsPageVisible] = useState<boolean>(true);
+  const [card3dFxEnabled, setCard3dFxEnabled] = useState<boolean>(() =>
+    isCard3dFxEnabled()
+  );
+  const [needsIosGyroPerm, setNeedsIosGyroPerm] = useState<boolean>(() =>
+    needsIosDeviceOrientationPermission()
+  );
+  const [gyroPermissionGranted, setGyroPermissionGranted] = useState<boolean>(false);
 
   const heroRef = useRef<HTMLElement | null>(null);
   const windowFrameRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const skyParallaxRef = useRef<HTMLDivElement | null>(null);
+  const hanParallaxRef = useRef<HTMLSpanElement | null>(null);
+  const yuParallaxRef = useRef<HTMLSpanElement | null>(null);
+  const parallaxTargetRef = useRef<HeroParallaxTarget>({
+    skyX: 0,
+    skyY: 0,
+    textX: 0,
+    textY: 0,
+  });
+  const parallaxCurrentRef = useRef<HeroParallaxTarget>({
+    skyX: 0,
+    skyY: 0,
+    textX: 0,
+    textY: 0,
+  });
 
   const openRatioRef = useRef<number>(1);
   const springRafRef = useRef<number | null>(null);
@@ -784,6 +814,145 @@ export function AirplaneWindowHero({
   // Cleanup spring/cycle timers on unmount
   useEffect(() => cancelAnimations, [cancelAnimations]);
 
+  // Subscribe to global `✨ Hiệu ứng 3D & Ánh sáng thẻ` toggle & re-check iOS gyro capability
+  useEffect(() => {
+    setCard3dFxEnabled(isCard3dFxEnabled());
+    setNeedsIosGyroPerm(needsIosDeviceOrientationPermission());
+    return subscribeCard3dFxEnabled(setCard3dFxEnabled);
+  }, []);
+
+  // iOS Safari explicit DeviceOrientation permission handler
+  const handleRequestIosGyroPermission = useCallback(async () => {
+    try {
+      const ctor = (
+        window as unknown as {
+          DeviceOrientationEvent?: { requestPermission?: () => Promise<string> };
+        }
+      ).DeviceOrientationEvent;
+      if (ctor && typeof ctor.requestPermission === 'function') {
+        const res = await ctor.requestPermission();
+        if (res === 'granted') {
+          setGyroPermissionGranted(true);
+        }
+      } else {
+        setGyroPermissionGranted(true);
+      }
+    } catch {
+      // Gracefully ignore denied / unsupported permission calls
+    }
+  }, []);
+
+  // Effect #4: Gyroscope (Android auto / iOS after permission) + Desktop Mouse 3D Parallax
+  // Auto-pauses when tab is hidden, scrolled out of view, disabled in Settings, or reduced motion
+  useEffect(() => {
+    const resetParallaxTransforms = () => {
+      parallaxTargetRef.current = { skyX: 0, skyY: 0, textX: 0, textY: 0 };
+      parallaxCurrentRef.current = { skyX: 0, skyY: 0, textX: 0, textY: 0 };
+      if (skyParallaxRef.current) {
+        skyParallaxRef.current.style.transform = 'translate3d(0px, 0px, 0) scale(1.12)';
+      }
+      if (hanParallaxRef.current) {
+        hanParallaxRef.current.style.transform = 'translate3d(0px, 0px, 0)';
+      }
+      if (yuParallaxRef.current) {
+        yuParallaxRef.current.style.transform = 'translate3d(0px, 0px, 0)';
+      }
+    };
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    if (!card3dFxEnabled || !isPageVisible || !isInView || prefersReduced) {
+      resetParallaxTransforms();
+      return;
+    }
+
+    let parallaxRafId: number | null = null;
+    const LERP_FACTOR = 0.11;
+
+    const tickParallax = () => {
+      parallaxRafId = null;
+      const cur = parallaxCurrentRef.current;
+      const tgt = parallaxTargetRef.current;
+
+      cur.skyX += (tgt.skyX - cur.skyX) * LERP_FACTOR;
+      cur.skyY += (tgt.skyY - cur.skyY) * LERP_FACTOR;
+      cur.textX += (tgt.textX - cur.textX) * LERP_FACTOR;
+      cur.textY += (tgt.textY - cur.textY) * LERP_FACTOR;
+
+      if (skyParallaxRef.current) {
+        skyParallaxRef.current.style.transform = `translate3d(${cur.skyX.toFixed(2)}px, ${cur.skyY.toFixed(2)}px, 0) scale(1.12)`;
+      }
+      if (hanParallaxRef.current) {
+        hanParallaxRef.current.style.transform = `translate3d(${cur.textX.toFixed(2)}px, ${cur.textY.toFixed(2)}px, 0)`;
+      }
+      if (yuParallaxRef.current) {
+        yuParallaxRef.current.style.transform = `translate3d(${cur.textX.toFixed(2)}px, ${cur.textY.toFixed(2)}px, 0)`;
+      }
+
+      const delta =
+        Math.abs(tgt.skyX - cur.skyX) +
+        Math.abs(tgt.skyY - cur.skyY) +
+        Math.abs(tgt.textX - cur.textX) +
+        Math.abs(tgt.textY - cur.textY);
+
+      if (delta > 0.08) {
+        parallaxRafId = window.requestAnimationFrame(tickParallax);
+      }
+    };
+
+    const scheduleParallax = () => {
+      if (parallaxRafId === null) {
+        parallaxRafId = window.requestAnimationFrame(tickParallax);
+      }
+    };
+
+    const onDeviceOrientation = (e: DeviceOrientationEvent) => {
+      if (e.gamma === null && e.beta === null) return;
+      parallaxTargetRef.current = computeGyroParallaxTarget(e.gamma, e.beta);
+      scheduleParallax();
+    };
+
+    const heroEl = heroRef.current;
+    const onHeroPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' || !heroEl) return;
+      const rect = heroEl.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const normX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      const normY = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+      parallaxTargetRef.current = computeMouseParallaxTarget(normX, normY);
+      scheduleParallax();
+    };
+
+    const onHeroPointerLeave = () => {
+      parallaxTargetRef.current = { skyX: 0, skyY: 0, textX: 0, textY: 0 };
+      scheduleParallax();
+    };
+
+    const canListenGyro = !needsIosGyroPerm || gyroPermissionGranted;
+    if (canListenGyro && typeof window !== 'undefined') {
+      window.addEventListener('deviceorientation', onDeviceOrientation, {
+        passive: true,
+      });
+    }
+    if (heroEl) {
+      heroEl.addEventListener('pointermove', onHeroPointerMove, { passive: true });
+      heroEl.addEventListener('pointerleave', onHeroPointerLeave, { passive: true });
+    }
+
+    return () => {
+      if (parallaxRafId !== null) window.cancelAnimationFrame(parallaxRafId);
+      if (canListenGyro && typeof window !== 'undefined') {
+        window.removeEventListener('deviceorientation', onDeviceOrientation);
+      }
+      if (heroEl) {
+        heroEl.removeEventListener('pointermove', onHeroPointerMove);
+        heroEl.removeEventListener('pointerleave', onHeroPointerLeave);
+      }
+    };
+  }, [card3dFxEnabled, isPageVisible, isInView, needsIosGyroPerm, gyroPermissionGranted]);
+
   // 60fps Canvas Sky + Wing animation loop (auto-pauses when hidden/offscreen/reduced-motion)
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -935,8 +1104,8 @@ export function AirplaneWindowHero({
       />
 
       {/* 3. Top Header Row: Quiet Scene Indicator + Expand/Collapse Button */}
-      <div className="relative z-20 flex items-center justify-between gap-3 px-4 sm:px-6 pt-3.5 sm:pt-4">
-        <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold text-white/80 tracking-wide min-w-0">
+      <div className="relative z-20 flex items-start sm:items-center justify-between gap-2.5 sm:gap-3 px-4 sm:px-6 pt-3.5 sm:pt-4">
+        <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold text-white/80 tracking-wide min-w-0 pt-1 sm:pt-0">
           <span className="font-mono tabular-nums text-white/60 shrink-0">
             0{sceneIndex + 1} / 0{SKY_SCENES.length}
           </span>
@@ -951,35 +1120,49 @@ export function AirplaneWindowHero({
           </span>
         </div>
 
-        <button
-          type="button"
-          data-testid="airplane-hero-expand-btn"
-          aria-expanded={isExpanded}
-          onClick={() => setIsExpanded((prev) => !prev)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/35 hover:bg-black/55 border border-white/15 text-[11px] sm:text-xs font-bold text-white/90 backdrop-blur-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
-        >
-          {isExpanded ? (
-            <>
-              <Minimize2 className="w-3.5 h-3.5 shrink-0" />
-              <span>Thu gọn</span>
-            </>
-          ) : (
-            <>
-              <Maximize2 className="w-3.5 h-3.5 shrink-0" />
-              <span>Phóng to</span>
-            </>
+        <div className="flex flex-col-reverse sm:flex-row items-end sm:items-center gap-1.5 sm:gap-2 shrink-0">
+          {card3dFxEnabled && needsIosGyroPerm && !gyroPermissionGranted && (
+            <button
+              type="button"
+              data-testid="hero-gyro-permission-btn"
+              onClick={handleRequestIosGyroPermission}
+              className="inline-flex items-center gap-1 px-2.5 py-1 sm:py-1.5 rounded-full bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-300/40 text-[11px] sm:text-xs font-bold text-emerald-100 backdrop-blur-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <span aria-hidden="true">📱</span>
+              <span>Bật 3D nghiêng</span>
+            </button>
           )}
-        </button>
+          <button
+            type="button"
+            data-testid="airplane-hero-expand-btn"
+            aria-expanded={isExpanded}
+            onClick={() => setIsExpanded((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/35 hover:bg-black/55 border border-white/15 text-[11px] sm:text-xs font-bold text-white/90 backdrop-blur-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            {isExpanded ? (
+              <>
+                <Minimize2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Thu gọn</span>
+              </>
+            ) : (
+              <>
+                <Maximize2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Phóng to</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       {/* 4. Centerpiece: Giant 3D Embossed 汉 + 3D Oval Airplane Window + 语 */}
       <div className="absolute inset-0 z-10 flex items-center justify-center px-3 sm:px-8 pointer-events-none">
         <div className="flex items-center justify-center gap-3 sm:gap-8 md:gap-12 lg:gap-16 -translate-y-2 sm:-translate-y-1">
-          {/* Left 3D Embossed Hanzi: 汉 */}
+          {/* Left 3D Embossed Hanzi: 汉 (Parallax foreground layer ±4px opposite sky) */}
           <span
+            ref={hanParallaxRef}
             aria-hidden="true"
             data-testid="airplane-embossed-han"
-            className={`font-cn font-black leading-none select-none transition-transform duration-500 ${
+            className={`font-cn font-black leading-none select-none will-change-transform ${
               isMobileMode
                 ? 'text-[5.2rem]'
                 : isExpanded
@@ -1037,12 +1220,19 @@ export function AirplaneWindowHero({
                   'inset 0 10px 22px rgba(0, 0, 0, 0.72), inset 0 -6px 14px rgba(0, 0, 0, 0.52), 0 0 0 2.5px rgba(15, 13, 18, 0.85)',
               }}
             >
-              {/* 60fps Canvas Sky + Bobbing Aircraft Wing */}
-              <canvas
-                ref={canvasRef}
-                data-testid="airplane-sky-canvas"
-                className="block w-full h-full"
-              />
+              {/* 60fps Canvas Sky + Bobbing Aircraft Wing (Parallax background layer ±10px) */}
+              <div
+                ref={skyParallaxRef}
+                data-testid="airplane-sky-parallax-layer"
+                className="w-full h-full will-change-transform"
+                style={{ transform: 'translate3d(0px, 0px, 0) scale(1.12)' }}
+              >
+                <canvas
+                  ref={canvasRef}
+                  data-testid="airplane-sky-canvas"
+                  className="block w-full h-full"
+                />
+              </div>
 
               {/* Curved Acrylic Pane Specular Reflection & Tiny Breather Hole */}
               <div
@@ -1094,11 +1284,12 @@ export function AirplaneWindowHero({
             </div>
           </div>
 
-          {/* Right 3D Embossed Hanzi: 语 */}
+          {/* Right 3D Embossed Hanzi: 语 (Parallax foreground layer ±4px opposite sky) */}
           <span
+            ref={yuParallaxRef}
             aria-hidden="true"
             data-testid="airplane-embossed-yu"
-            className={`font-cn font-black leading-none select-none transition-transform duration-500 ${
+            className={`font-cn font-black leading-none select-none will-change-transform ${
               isMobileMode
                 ? 'text-[5.2rem]'
                 : isExpanded

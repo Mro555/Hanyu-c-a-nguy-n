@@ -3,6 +3,8 @@
  * Respects mute toggle and cleanly degrades if Web Audio API is unavailable.
  */
 
+import { hapticError, hapticSuccess } from './haptics';
+
 let aviatorAudioCtx: AudioContext | null = null;
 
 function getAviatorAudioContext(): AudioContext | null {
@@ -38,6 +40,11 @@ export function playAviatorSfx(
   muted: boolean,
   combo = 1
 ): void {
+  if (kind === 'collect' || kind === 'levelup') {
+    hapticSuccess();
+  } else if (kind === 'wrong' || kind === 'splash') {
+    hapticError();
+  }
   if (muted) return;
   const ctx = getAviatorAudioContext();
   if (!ctx) return;

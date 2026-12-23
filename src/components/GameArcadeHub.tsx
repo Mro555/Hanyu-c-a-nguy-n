@@ -32,6 +32,8 @@ import { AviatorChineseGame } from './AviatorChineseGame';
 import { LanternNinjaGame } from './LanternNinjaGame';
 import { MeteorDefenseGame } from './MeteorDefenseGame';
 import { NeonDriftGame } from './NeonDriftGame';
+import { HoloTiltCard } from './HoloTiltCard';
+import { useSpotlightGrid } from '../hooks/useSpotlightGrid';
 
 export interface GameArcadeHubProps {
   hsk3LessonsMap: Record<number, LessonData>;
@@ -52,6 +54,7 @@ export function GameArcadeHub({
   isDark = false,
   onClose,
 }: GameArcadeHubProps) {
+  const { containerRef: arcadeGridRef } = useSpotlightGrid<HTMLDivElement>();
   const [activeGame, setActiveGame] = useState<ActiveMiniGame>('hub');
   const [vocabSource, setVocabSource] = useState<AviatorVocabSource>('hsk3');
   const [showPinyin, setShowPinyin] = useState<boolean>(true);
@@ -410,11 +413,21 @@ export function GameArcadeHub({
 
           {/* 4-Card Mini-Game Grid */}
           <section aria-label="Danh sách 4 trò chơi luyện từ vựng">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div
+              ref={arcadeGridRef}
+              data-testid="arcade-cards-grid"
+              className="grid grid-cols-1 sm:grid-cols-2 gap-4"
+            >
               {/* Game #1: Aviator Chinese Game (100% preserved) */}
+              <HoloTiltCard
+                enableSpotlight
+                foilRoundedClass="rounded-2xl"
+                className="h-full"
+                data-testid="arcade-holo-aviator"
+              >
               <article
                 data-testid="arcade-card-aviator"
-                className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-colors ${
+                className={`h-full rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-colors ${
                   isDark
                     ? 'bg-[#162036] border-slate-700/90 hover:border-sky-500/60'
                     : 'bg-white border-slate-200 hover:border-sky-400'
@@ -461,11 +474,18 @@ export function GameArcadeHub({
                   <span>Chơi ngay</span>
                 </button>
               </article>
+              </HoloTiltCard>
 
-              {/* Game #2: Lantern Ninja Game (NEW) */}
+              {/* Game #2: Lantern Ninja Game */}
+              <HoloTiltCard
+                enableSpotlight
+                foilRoundedClass="rounded-2xl"
+                className="h-full"
+                data-testid="arcade-holo-lantern"
+              >
               <article
                 data-testid="arcade-card-lantern"
-                className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-colors ${
+                className={`h-full rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-colors ${
                   isDark
                     ? 'bg-[#1D1638] border-amber-500/40 hover:border-amber-400'
                     : 'bg-white border-amber-300 hover:border-amber-500'
@@ -514,11 +534,18 @@ export function GameArcadeHub({
                   <span>Chơi ngay</span>
                 </button>
               </article>
+              </HoloTiltCard>
 
-              {/* Game #3: Neon Drift 3-Lane Racer (UNLOCKED Batch 2) */}
+              {/* Game #3: Neon Drift 3-Lane Racer */}
+              <HoloTiltCard
+                enableSpotlight
+                foilRoundedClass="rounded-2xl"
+                className="h-full"
+                data-testid="arcade-holo-racer"
+              >
               <article
                 data-testid="arcade-card-racer"
-                className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-colors ${
+                className={`h-full rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-colors ${
                   isDark
                     ? 'bg-[#101C36] border-cyan-500/45 hover:border-cyan-400'
                     : 'bg-white border-cyan-300 hover:border-cyan-500'
@@ -567,11 +594,18 @@ export function GameArcadeHub({
                   <span>Chơi ngay</span>
                 </button>
               </article>
+              </HoloTiltCard>
 
-              {/* Game #4: Meteor Defense Cosmic Laser Game (UNLOCKED Batch 3) */}
+              {/* Game #4: Meteor Defense Cosmic Laser Game */}
+              <HoloTiltCard
+                enableSpotlight
+                foilRoundedClass="rounded-2xl"
+                className="h-full"
+                data-testid="arcade-holo-meteor"
+              >
               <article
                 data-testid="arcade-card-meteor"
-                className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-colors ${
+                className={`h-full rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-colors ${
                   isDark
                     ? 'bg-[#1A1336] border-purple-500/45 hover:border-purple-400'
                     : 'bg-white border-purple-300 hover:border-purple-500'
@@ -620,6 +654,7 @@ export function GameArcadeHub({
                   <span>Chơi ngay</span>
                 </button>
               </article>
+              </HoloTiltCard>
             </div>
           </section>
         </div>

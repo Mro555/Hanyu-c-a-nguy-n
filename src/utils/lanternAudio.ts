@@ -3,6 +3,8 @@
  * Zero external audio assets; pitch-varied sword swoosh, crystal chime, wrong thud, bomb blast, and temple bell.
  */
 
+import { hapticError, hapticSuccess } from './haptics';
+
 export type LanternSfxType =
   | 'swoosh'
   | 'correct'
@@ -39,6 +41,11 @@ export function playLanternSfx(
   muted: boolean,
   combo = 1
 ): void {
+  if (type === 'correct' || type === 'levelup') {
+    hapticSuccess();
+  } else if (type === 'wrong' || type === 'bomb' || type === 'gameover') {
+    hapticError();
+  }
   if (muted) return;
   const ctx = getAudioContext();
   if (!ctx) return;
