@@ -119,6 +119,7 @@ export const MANAGED_PROFILE_EXACT_KEYS: readonly string[] = [
   'hsk3_match_best_ms_v1',
   'hsk3_gate_smash_best_v1',
   'hsk3_desert_best_score_v1',
+  'hanyu_aviator_best_distance_v1',
 
   // Personal UI, reading, sound, & YouTube/MP3 BGM settings
   'click_sound_type',
@@ -135,6 +136,7 @@ export const MANAGED_PROFILE_EXACT_KEYS: readonly string[] = [
   'hsk3_reading_settings_v1',
   'prismCursorEnabled',
   'prismCursorMode',
+  'hanyu_auto_pronounce_v1',
 ] as const;
 
 export const MANAGED_PROFILE_KEY_PREFIXES: readonly string[] = [

@@ -33,6 +33,11 @@ import {
 } from '../../utils/srsEngine';
 import { speakChinese, stopSpeaking } from '../../utils/speech';
 import {
+  shouldAutoSpeakFlashcardOnCardChange,
+  shouldAutoSpeakFlashcardOnFlip,
+  speakAutoChinese,
+} from '../../utils/autoPronounce';
+import {
   RecognitionController,
   startChineseRecognition,
 } from '../../utils/speechPractice';
@@ -42,6 +47,8 @@ import { HanziStrokeBox } from '../shared/HanziStrokeBox';
 interface CentralFlashcardProps {
   deck: FlashcardItem[];
   speechRate: number;
+  autoPronounce?: boolean;
+  onSetAutoPronounce?: (enabled: boolean) => void;
   vocabNotes: Record<string, string>;
   curriculum?: HskCurriculum;
   lessonId?: number;
@@ -60,6 +67,8 @@ interface CentralFlashcardProps {
 export function CentralFlashcard({
   deck,
   speechRate,
+  autoPronounce = true,
+  onSetAutoPronounce,
   vocabNotes,
   curriculum = 'hsk3',
   lessonId = 1,
@@ -79,7 +88,19 @@ export function CentralFlashcard({
   const [flipped, setFlipped] = useState(false);
   const [reverseSides, setReverseSides] = useState(false);
   const [showPinyin, setShowPinyin] = useState(true);
-  const [autoSpeak, setAutoSpeak] = useState(false);
+  const [localAutoSpeak, setLocalAutoSpeak] = useState(autoPronounce);
+  const prevFlippedRef = useRef<boolean>(false);
+  const prevCardKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    setLocalAutoSpeak(autoPronounce);
+  }, [autoPronounce]);
+
+  const autoSpeak = onSetAutoPronounce ? autoPronounce : localAutoSpeak;
+  const handleToggleAutoSpeak = (checked: boolean) => {
+    setLocalAutoSpeak(checked);
+    onSetAutoPronounce?.(checked);
+  };
 
   // Overlays inside card
   const [showCustomize, setShowCustomize] = useState(false);
@@ -200,12 +221,59 @@ export function CentralFlashcard({
     ]
   );
 
-  // Auto-speak on card change when enabled
+  // Auto-speak on card arrival when front face displays Hanzi (Normal & SRS Pro)
   useEffect(() => {
-    if (autoSpeak && activeCard) {
-      speakChinese(activeCard.hanzi, speechRate);
+    if (!activeCard) return;
+    if (shouldAutoSpeakFlashcardOnCardChange(autoSpeak, reverseSides, activeCard.hanzi)) {
+      speakAutoChinese(activeCard.hanzi, speechRate);
     }
-  }, [autoSpeak, activeCard?.hanzi, currentIndex, srsQueue.length, speechRate]);
+  }, [
+    autoSpeak,
+    reverseSides,
+    activeCard?.hanzi,
+    currentIndex,
+    srsQueue.length,
+    isSrsActive,
+    speechRate,
+  ]);
+
+  // Auto-speak immediately when flipping a Vietnamese-front card to reveal Hanzi
+  useEffect(() => {
+    const cardKey = activeCard
+      ? `${isSrsActive ? 'srs' : 'normal'}:${currentIndex}:${srsQueue.length}:${activeCard.hanzi}`
+      : null;
+
+    if (prevCardKeyRef.current !== cardKey) {
+      prevCardKeyRef.current = cardKey;
+      prevFlippedRef.current = flipped;
+      return;
+    }
+
+    const prevFlipped = prevFlippedRef.current;
+    prevFlippedRef.current = flipped;
+
+    if (
+      activeCard &&
+      shouldAutoSpeakFlashcardOnFlip(
+        autoSpeak,
+        reverseSides,
+        prevFlipped,
+        flipped,
+        activeCard.hanzi
+      )
+    ) {
+      speakAutoChinese(activeCard.hanzi, speechRate);
+    }
+  }, [
+    flipped,
+    autoSpeak,
+    reverseSides,
+    activeCard,
+    currentIndex,
+    srsQueue.length,
+    isSrsActive,
+    speechRate,
+  ]);
 
   // Stop speech/recognition on unmount or card switch
   useEffect(() => {
@@ -922,8 +990,9 @@ export function CentralFlashcard({
             <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer select-none">
               <input
                 type="checkbox"
+                data-testid="flashcard-auto-speak-checkbox"
                 checked={autoSpeak}
-                onChange={(e) => setAutoSpeak(e.target.checked)}
+                onChange={(e) => handleToggleAutoSpeak(e.target.checked)}
                 className="accent-[#559E2D] rounded cursor-pointer"
               />
               <span>Tự đọc</span>

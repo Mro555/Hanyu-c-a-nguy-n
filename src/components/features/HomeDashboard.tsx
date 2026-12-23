@@ -70,6 +70,7 @@ interface HomeDashboardProps {
   activeProfileName?: string | null;
   isAdmin?: boolean;
   onOpenProfileModal?: () => void;
+  onOpenAviatorGame?: () => void;
 }
 
 const HEATMAP_DAY_LABELS: Record<number, string> = {
@@ -134,6 +135,7 @@ export function HomeDashboard({
   activeProfileName = null,
   isAdmin = false,
   onOpenProfileModal,
+  onOpenAviatorGame,
 }: HomeDashboardProps) {
   const [selectedLessonIds, setSelectedLessonIds] = useState<number[]>([]);
   const [hoveredCell, setHoveredCell] = useState<HeatmapCell | null>(null);
@@ -553,6 +555,23 @@ export function HomeDashboard({
                 <span className="truncate">
                   {activeProfileName || 'Nhập tên'}
                 </span>
+              </button>
+            )}
+
+            {onOpenAviatorGame && (
+              <button
+                type="button"
+                data-testid="home-aviator-game-btn"
+                onClick={onOpenAviatorGame}
+                title="Mở game lái máy bay luyện phản xạ từ vựng tiếng Trung"
+                className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-black transition-all cursor-pointer shrink-0 whitespace-nowrap shadow-sm ${
+                  isDark
+                    ? 'bg-sky-600 hover:bg-sky-500 border-sky-400/60 text-white shadow-sky-900/40'
+                    : 'bg-[#0284C7] hover:bg-[#0369A1] border-sky-700/30 text-white shadow-sky-600/20'
+                }`}
+              >
+                <span aria-hidden="true">🎮</span>
+                <span>Giải trí cùng Nguyên</span>
               </button>
             )}
 

@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#064e3b" />
+      <stop offset="48%" stop-color="#0f766e" />
+      <stop offset="100%" stop-color="#0f172a" />
+    </linearGradient>
+    <linearGradient id="glass-tile" x1="12%" y1="6%" x2="88%" y2="94%">
+      <stop offset="0%" stop-color="#6ee7b7" stop-opacity="0.48" />
+      <stop offset="42%" stop-color="#10b981" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#047857" stop-opacity="0.62" />
+    </linearGradient>
+    <linearGradient id="specular-arc" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.58" />
+      <stop offset="55%" stop-color="#d1fae5" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="rim-stroke" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ecfdf5" stop-opacity="0.88" />
+      <stop offset="45%" stop-color="#34d399" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#065f46" stop-opacity="0.45" />
+    </linearGradient>
+    <radialGradient id="jade-glow" cx="50%" cy="44%" r="48%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.55" />
+      <stop offset="65%" stop-color="#10b981" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0" />
+    </radialGradient>
+    <filter id="text-shadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#022c22" flood-opacity="0.48" />
+    </filter>
+  </defs>
+
+  <!-- Deep emerald-slate backdrop (safe for maskable & rounded app icons) -->
+  <rect width="512" height="512" rx="112" fill="url(#bg-grad)" />
+  <circle cx="256" cy="238" r="224" fill="url(#jade-glow)" />
+
+  <!-- Subtle refractive water droplets -->
+  <circle cx="116" cy="110" r="46" fill="#6ee7b7" opacity="0.18" />
+  <circle cx="408" cy="402" r="58" fill="#10b981" opacity="0.22" />
+
+  <!-- Liquid-glass inner tile -->
+  <rect
+    x="56"
+    y="56"
+    width="400"
+    height="400"
+    rx="92"
+    fill="url(#glass-tile)"
+    stroke="url(#rim-stroke)"
+    stroke-width="6"
+  />
+
+  <!-- Top curved liquid glass specular highlight -->
+  <path
+    d="M116 74 H396 C420 74 438 92 438 116 V196 C376 238 184 246 74 184 V116 C74 92 92 74 116 74 Z"
+    fill="url(#specular-arc)"
+  />
+
+  <!-- Bottom refractive caustic rim -->
+  <path
+    d="M118 424 Q256 446 394 424"
+    fill="none"
+    stroke="#a7f3d0"
+    stroke-width="5"
+    stroke-linecap="round"
+    opacity="0.6"
+  />
+
+  <!-- Crisp bold "汉" glyph matching app brand -->
+  <text
+    x="256"
+    y="344"
+    text-anchor="middle"
+    font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Hiragino Sans GB', sans-serif"
+    font-size="258"
+    font-weight="900"
+    fill="#f8fafc"
+    filter="url(#text-shadow)"
+  >汉</text>
+</svg>

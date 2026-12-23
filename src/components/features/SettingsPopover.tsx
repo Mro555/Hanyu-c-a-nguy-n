@@ -16,6 +16,7 @@ import {
   Sparkles,
   Sun,
   Type,
+  Volume2,
   X,
 } from 'lucide-react';
 import {
@@ -39,6 +40,7 @@ import {
   SPRING_PRESETS,
 } from '../../utils/liquidPhysics';
 import { MorphingTabIndicator } from '../shared/MorphingTabIndicator';
+import { PwaInstallSettingsSection } from '../shared/PwaStatusAndInstall';
 
 interface SettingsPopoverProps {
   open: boolean;
@@ -47,6 +49,7 @@ interface SettingsPopoverProps {
   themeMode: ThemeMode;
   slideFontSize: SlideFontSize;
   prismCursorMode: PrismCursorMode;
+  autoPronounce: boolean;
   isFullscreen: boolean;
   isAdmin?: boolean;
   vipThemeConfig?: AdminVipThemeConfig;
@@ -54,6 +57,7 @@ interface SettingsPopoverProps {
   onToggleHomeAmbientBg?: () => void;
   onToggleVipCelebration?: () => void;
   onUpdateSettings: (patch: Partial<ReadingSettings>) => void;
+  onSetAutoPronounce: (enabled: boolean) => void;
   onSetViewMode: (mode: SlideViewMode) => void;
   onSetThemeMode: (mode: ThemeMode) => void;
   onSetSlideFontSize: (size: SlideFontSize) => void;
@@ -115,6 +119,7 @@ export function SettingsPopover({
   themeMode,
   slideFontSize,
   prismCursorMode,
+  autoPronounce,
   isFullscreen,
   isAdmin = false,
   vipThemeConfig,
@@ -122,6 +127,7 @@ export function SettingsPopover({
   onToggleHomeAmbientBg,
   onToggleVipCelebration,
   onUpdateSettings,
+  onSetAutoPronounce,
   onSetViewMode,
   onSetThemeMode,
   onSetSlideFontSize,
@@ -363,6 +369,47 @@ export function SettingsPopover({
                   );
                 })}
               </div>
+            </motion.div>
+
+            {/* 🔊 Auto phát âm — Liquid Acrylic Toggle Switch */}
+            <motion.div
+              {...rowMotionProps(3)}
+              className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 ${
+                isDark
+                  ? 'bg-[#0F172A]/70 border-[#334155]'
+                  : 'bg-slate-50/85 border-slate-200/90'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Volume2
+                  className={`w-4 h-4 shrink-0 ${
+                    autoPronounce
+                      ? isDark
+                        ? 'text-emerald-400'
+                        : 'text-emerald-600'
+                      : 'text-slate-400'
+                  }`}
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold">🔊 Auto phát âm</p>
+                  <p className={`text-[11px] leading-snug ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                    {autoPronounce
+                      ? 'Tự đọc khi chọn từ, mở thẻ Từ mới & lật Flashcard'
+                      : 'Tắt · Chỉ đọc thủ công khi bấm biểu tượng loa 🔊'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                data-testid="settings-auto-pronounce-switch"
+                aria-checked={autoPronounce}
+                aria-label="Bật hoặc tắt Auto phát âm"
+                onClick={() => onSetAutoPronounce(!autoPronounce)}
+                className="ios-switch shrink-0"
+              >
+                <span className="ios-switch-thumb" />
+              </button>
             </motion.div>
 
             {/* 4. Chế độ Giáo viên — Liquid Acrylic Toggle Switch */}
@@ -820,6 +867,11 @@ export function SettingsPopover({
                 </div>
               </motion.div>
             )}
+
+            {/* PWA Offline & Install Card */}
+            <motion.div {...rowMotionProps(8)}>
+              <PwaInstallSettingsSection />
+            </motion.div>
 
             {/* Optional Quick Fullscreen Toggle */}
             <motion.div

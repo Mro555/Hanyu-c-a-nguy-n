@@ -29,6 +29,10 @@ import {
   resolveTextAudioUrl,
 } from '../../utils/textAudioPlayer';
 import { speakChinese, stopSpeaking } from '../../utils/speech';
+import {
+  shouldAutoSpeakWordLookup,
+  speakAutoChinese,
+} from '../../utils/autoPronounce';
 import { InteractiveChineseText } from '../shared/InteractiveChineseText';
 import { TonePinyin } from '../shared/TonePinyin';
 import { AudioSourceMode, TextAudioBar } from './TextAudioBar';
@@ -53,6 +57,7 @@ interface TextDialogueSlideProps {
   pinyinMode: PinyinDisplayMode;
   showTranslation: boolean;
   speechRate: number;
+  autoPronounce?: boolean;
   overlaysOpen?: boolean;
   onTogglePinyin: () => void;
   onToggleTranslation: () => void;
@@ -83,6 +88,7 @@ export function TextDialogueSlide({
   pinyinMode,
   showTranslation,
   speechRate,
+  autoPronounce = true,
   overlaysOpen = false,
   onTogglePinyin,
   onToggleTranslation,
@@ -582,6 +588,21 @@ export function TextDialogueSlide({
     [cancelHoverClose]
   );
 
+  const handleImmersionWordClick = useCallback(
+    (
+      word: string,
+      entry: DictionaryEntry,
+      rect: { top: number; left: number; width: number; height: number }
+    ) => {
+      cancelHoverClose();
+      setHoveredWord({ word, entry, rect });
+      if (shouldAutoSpeakWordLookup(autoPronounce, word)) {
+        speakAutoChinese(word, speechRate);
+      }
+    },
+    [autoPronounce, cancelHoverClose, speechRate]
+  );
+
   const renderProModeToolbar = (compact = false) => {
     if (!isAdmin) {
       return (
@@ -725,7 +746,7 @@ export function TextDialogueSlide({
                     immersionMode={true}
                     baseColorClass="text-slate-900 dark:text-slate-100"
                     textSizeClass="text-[21px] sm:text-[24px] font-medium tracking-[0.03em]"
-                    onWordClick={handleImmersionWordHover}
+                    onWordClick={handleImmersionWordClick}
                     onWordHover={handleImmersionWordHover}
                     onWordLeave={scheduleHoverClose}
                   />

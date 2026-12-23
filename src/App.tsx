@@ -113,6 +113,14 @@ import { UserProfileModal } from './components/features/UserProfileModal';
 import { SelectionAiTutorButton } from './components/features/SelectionAiTutorButton';
 import { AiTutorDrawer } from './components/features/AiTutorDrawer';
 import { MockTestStudio, MockStudioTab } from './components/mocktest/MockTestStudio';
+import { AviatorChineseGame } from './components/AviatorChineseGame';
+import { OfflineStatusBadge } from './components/shared/PwaStatusAndInstall';
+import {
+  resolveInitialAutoPronounce,
+  shouldAutoSpeakWordLookup,
+  speakAutoChinese,
+  STORAGE_AUTO_PRONOUNCE_KEY,
+} from './utils/autoPronounce';
 import {
   AdminFocusStatsStore,
   AmbientChannelId,
@@ -868,6 +876,7 @@ export default function App() {
   );
   const [mockTestOpen, setMockTestOpen] = useState(false);
   const [mockTestInitialTab, setMockTestInitialTab] = useState<MockStudioTab>('exam');
+  const [aviatorGameOpen, setAviatorGameOpen] = useState(false);
 
   const completedHsk3Ids = useMemo(
     () => (curriculum === 'hsk3' ? completedLessons : loadCompletedLessons('hsk3')),
@@ -1052,6 +1061,16 @@ export default function App() {
     loadPrismCursorMode()
   );
 
+  const [autoPronounce, setAutoPronounce] = useState<boolean>(() => {
+    try {
+      return resolveInitialAutoPronounce(
+        window.localStorage.getItem(STORAGE_AUTO_PRONOUNCE_KEY)
+      );
+    } catch {
+      return true;
+    }
+  });
+
   const [clickSoundType, setClickSoundType] = useState<ClickSoundType>(() =>
     loadClickSoundType()
   );
@@ -1122,6 +1141,17 @@ export default function App() {
   useEffect(() => {
     savePrismCursorMode(prismCursorMode);
   }, [prismCursorMode]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        STORAGE_AUTO_PRONOUNCE_KEY,
+        autoPronounce ? 'true' : 'false'
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [autoPronounce]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -1309,6 +1339,7 @@ export default function App() {
     themeMode,
     slideFontSize,
     prismCursorMode,
+    autoPronounce,
     clickSoundType,
     bgmState.volume,
     bgmState.loopMode,
@@ -1453,6 +1484,9 @@ export default function App() {
       entry: DictionaryEntry,
       rect: { top: number; left: number; width: number; height: number }
     ) => {
+      if (shouldAutoSpeakWordLookup(autoPronounce, word)) {
+        speakAutoChinese(word, readingSettings.speechRate);
+      }
       const vocabMatch = currentLesson.vocabulary.find((v) => v.hanzi === word);
       scheduleWaterDropAction(() => {
         setActiveLookup({
@@ -1463,7 +1497,7 @@ export default function App() {
         });
       }, 90);
     },
-    [currentLesson.vocabulary]
+    [autoPronounce, currentLesson.vocabulary, readingSettings.speechRate]
   );
 
   const toggleBookmarkEntry = useCallback(
@@ -1627,6 +1661,15 @@ export default function App() {
       setThemeMode(resolveInitialTheme(savedThemeRaw));
       setSlideFontSize(resolveInitialSlideFontSize(savedFontRaw));
       setPrismCursorMode(loadPrismCursorMode());
+      try {
+        setAutoPronounce(
+          resolveInitialAutoPronounce(
+            window.localStorage.getItem(STORAGE_AUTO_PRONOUNCE_KEY)
+          )
+        );
+      } catch {
+        setAutoPronounce(true);
+      }
       setClickSoundType(loadClickSoundType());
       setExerciseScores({});
       setVisitedSlides(new Set());
@@ -1947,6 +1990,7 @@ export default function App() {
             pinyinMode={readingSettings.pinyinMode}
             showTranslation={readingSettings.showTranslation}
             speechRate={readingSettings.speechRate}
+            autoPronounce={autoPronounce}
             bookmarkedSet={bookmarkedSet}
             isAdmin={isAdmin}
             showVisuals={isAdmin && adminVocabVisualsEnabled}
@@ -2007,6 +2051,7 @@ export default function App() {
             pinyinMode={readingSettings.pinyinMode}
             showTranslation={readingSettings.showTranslation}
             speechRate={readingSettings.speechRate}
+            autoPronounce={autoPronounce}
             overlaysOpen={
               sidebarOpen ||
               flashcardOpen ||
@@ -2156,8 +2201,8 @@ export default function App() {
     >
       {/* Global ColorOS 17 Luminous Glass & Liquid Physics Layer */}
       <LiquidPhysicsLayer />
-      <LiquidPrismCursor enabled={prismCursorMode === 'lens'} />
-      <FluidPrismCursor enabled={prismCursorMode === 'fluid'} isDark={isDark} />
+      <LiquidPrismCursor enabled={!aviatorGameOpen && prismCursorMode === 'lens'} />
+      <FluidPrismCursor enabled={!aviatorGameOpen && prismCursorMode === 'fluid'} isDark={isDark} />
 
       {/* Ultra-Clean Single-Row Top Header (~52px) */}
       <header
@@ -2585,6 +2630,7 @@ export default function App() {
               themeMode={themeMode}
               slideFontSize={slideFontSize}
               prismCursorMode={prismCursorMode}
+              autoPronounce={autoPronounce}
               isFullscreen={isFullscreen}
               isAdmin={isAdmin}
               vipThemeConfig={isAdmin ? adminVipTheme : undefined}
@@ -2593,6 +2639,7 @@ export default function App() {
               onToggleVipCelebration={handleToggleVipCelebration}
               anchorRef={settingsBtnRef}
               onUpdateSettings={handleUpdateSettings}
+              onSetAutoPronounce={setAutoPronounce}
               onSetViewMode={handleSetViewMode}
               onSetThemeMode={setThemeMode}
               onSetSlideFontSize={setSlideFontSize}
@@ -2641,6 +2688,8 @@ export default function App() {
               pinyinMode={readingSettings.pinyinMode}
               showTranslation={readingSettings.showTranslation}
               speechRate={readingSettings.speechRate}
+              autoPronounce={autoPronounce}
+              onSetAutoPronounce={setAutoPronounce}
               vocabNotes={vocabNotes}
               isAdmin={isAdmin}
               initialCardMode={customFlashcardSession?.initialCardMode ?? 'normal'}
@@ -2735,6 +2784,13 @@ export default function App() {
               activeProfileName={isAdmin ? ADMIN_DISPLAY_NAME : (activeProfile?.name ?? null)}
               isAdmin={isAdmin}
               onOpenProfileModal={() => setProfileModalOpen(true)}
+              onOpenAviatorGame={() => {
+                stopSpeaking();
+                setActiveLookup(null);
+                setSettingsOpen(false);
+                setSoundCenterOpen(false);
+                setAviatorGameOpen(true);
+              }}
             />
           </div>
         ) : (
@@ -2923,6 +2979,19 @@ export default function App() {
         onImportAdminVault={handleImportAdminVault}
         onClose={() => setProfileModalOpen(false)}
       />
+
+      {/* On-demand Aviator Vocabulary Reflex Game Overlay (never runs in background) */}
+      {aviatorGameOpen && (
+        <AviatorChineseGame
+          hsk3LessonsMap={hsk3AllLessonsMap}
+          hsk4LessonsMap={hsk4AllLessonsMap}
+          wrongWords={sortedWrongWords}
+          speechRate={readingSettings.speechRate}
+          onClose={() => setAviatorGameOpen(false)}
+        />
+      )}
+      {/* Subtle Offline Status Indicator Badge (visible only when offline) */}
+      <OfflineStatusBadge />
     </div>
     </MotionConfig>
   );

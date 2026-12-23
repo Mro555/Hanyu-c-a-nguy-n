@@ -59,6 +59,8 @@ interface FlashcardStudioProps {
   pinyinMode: PinyinDisplayMode;
   showTranslation: boolean;
   speechRate: number;
+  autoPronounce?: boolean;
+  onSetAutoPronounce?: (enabled: boolean) => void;
   vocabNotes: Record<string, string>;
   isAdmin?: boolean;
   initialCardMode?: 'normal' | 'srs';
@@ -164,6 +166,8 @@ export function FlashcardStudio({
   pinyinMode,
   showTranslation,
   speechRate,
+  autoPronounce = true,
+  onSetAutoPronounce,
   vocabNotes,
   isAdmin = false,
   initialCardMode = 'normal',
@@ -546,6 +550,8 @@ export function FlashcardStudio({
             <CentralFlashcard
               deck={deck}
               speechRate={speechRate}
+              autoPronounce={autoPronounce}
+              onSetAutoPronounce={onSetAutoPronounce}
               vocabNotes={vocabNotes}
               curriculum={curriculum}
               lessonId={currentLesson.id}

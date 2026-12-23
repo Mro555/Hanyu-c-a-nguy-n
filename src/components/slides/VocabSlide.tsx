@@ -31,6 +31,10 @@ import {
   toggleDeckCard,
 } from '../../utils/vocabAccordionDeck';
 import { speakChinese } from '../../utils/speech';
+import {
+  shouldAutoSpeakVocabExpand,
+  speakAutoChinese,
+} from '../../utils/autoPronounce';
 
 interface VocabSlideProps {
   items: VocabItem[];
@@ -40,6 +44,7 @@ interface VocabSlideProps {
   pinyinMode: PinyinDisplayMode;
   showTranslation: boolean;
   speechRate: number;
+  autoPronounce?: boolean;
   bookmarkedSet: Set<string>;
   isAdmin?: boolean;
   showVisuals?: boolean;
@@ -65,6 +70,7 @@ export function VocabSlide({
   pinyinMode,
   showTranslation,
   speechRate,
+  autoPronounce = true,
   bookmarkedSet,
   isAdmin = false,
   showVisuals = false,
@@ -124,15 +130,16 @@ export function VocabSlide({
         lastInnerScrollAtMs: -1000,
         innerScrollLock: false,
       };
-      setActiveIdx((prev) => {
-        const nextIdx = toggleDeckCard(prev, clickedIdx, items.length);
-        if (nextIdx >= 0 && items[nextIdx]) {
-          onWordStudied?.(items[nextIdx]);
+      const nextIdx = toggleDeckCard(activeIdx, clickedIdx, items.length);
+      if (nextIdx >= 0 && items[nextIdx]) {
+        onWordStudied?.(items[nextIdx]);
+        if (shouldAutoSpeakVocabExpand(autoPronounce, nextIdx, items[nextIdx].hanzi)) {
+          speakAutoChinese(items[nextIdx].hanzi, speechRate);
         }
-        return nextIdx;
-      });
+      }
+      setActiveIdx(nextIdx);
     },
-    [items, onWordStudied]
+    [activeIdx, autoPronounce, items, onWordStudied, speechRate]
   );
 
   const handleWheel = useCallback(
@@ -161,10 +168,18 @@ export function VocabSlide({
 
       wheelStateRef.current = result.nextState;
       if (result.didChange) {
+        const nextItem = items[result.nextActiveIdx];
+        if (
+          result.nextActiveIdx >= 0 &&
+          nextItem &&
+          shouldAutoSpeakVocabExpand(autoPronounce, result.nextActiveIdx, nextItem.hanzi)
+        ) {
+          speakAutoChinese(nextItem.hanzi, speechRate);
+        }
         setActiveIdx(result.nextActiveIdx);
       }
     },
-    [activeIdx, getActiveBodyEl, items.length]
+    [activeIdx, autoPronounce, getActiveBodyEl, items, speechRate]
   );
 
   const handleTouchStart = useCallback(
@@ -234,10 +249,18 @@ export function VocabSlide({
       if (result.didChange) {
         wheelStateRef.current.lastInnerScrollAtMs = -1000;
         wheelStateRef.current.innerScrollLock = false;
+        const nextItem = items[result.nextActiveIdx];
+        if (
+          result.nextActiveIdx >= 0 &&
+          nextItem &&
+          shouldAutoSpeakVocabExpand(autoPronounce, result.nextActiveIdx, nextItem.hanzi)
+        ) {
+          speakAutoChinese(nextItem.hanzi, speechRate);
+        }
         setActiveIdx(result.nextActiveIdx);
       }
     },
-    [activeIdx, getActiveBodyEl, items.length]
+    [activeIdx, autoPronounce, getActiveBodyEl, items, speechRate]
   );
 
   const handleJumpCard = useCallback(
@@ -250,9 +273,17 @@ export function VocabSlide({
         lastInnerScrollAtMs: -1000,
         innerScrollLock: false,
       };
+      if (
+        targetIdx >= 0 &&
+        targetIdx !== activeIdx &&
+        items[targetIdx] &&
+        shouldAutoSpeakVocabExpand(autoPronounce, targetIdx, items[targetIdx].hanzi)
+      ) {
+        speakAutoChinese(items[targetIdx].hanzi, speechRate);
+      }
       setActiveIdx(targetIdx);
     },
-    [items.length]
+    [activeIdx, autoPronounce, items, speechRate]
   );
 
   if (items.length === 0) return null;
