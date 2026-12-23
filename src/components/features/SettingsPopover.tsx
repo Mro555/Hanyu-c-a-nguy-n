@@ -39,6 +39,7 @@ import {
   computeStaggerDelayMs,
   SPRING_PRESETS,
 } from '../../utils/liquidPhysics';
+import { SLIDE_FONT_SCALE_MAP } from '../../utils/layoutMode';
 import { MorphingTabIndicator } from '../shared/MorphingTabIndicator';
 import { PwaInstallSettingsSection } from '../shared/PwaStatusAndInstall';
 
@@ -618,6 +619,58 @@ export function SettingsPopover({
                     </button>
                   );
                 })}
+              </div>
+
+              {/* Live Mini Preview for Nhỏ (0.85x) / Vừa (1x) / To (1.25x) */}
+              <div
+                data-testid="slide-font-size-preview"
+                data-preview-scale={String(SLIDE_FONT_SCALE_MAP[slideFontSize])}
+                style={
+                  {
+                    '--slide-font-scale': String(SLIDE_FONT_SCALE_MAP[slideFontSize]),
+                  } as React.CSSProperties
+                }
+                className={`rounded-xl border px-3 py-2 flex items-baseline justify-center gap-1.5 flex-wrap text-center transition-colors ${
+                  isDark
+                    ? 'bg-[#0F172A]/65 border-[#334155]/90 text-slate-100'
+                    : 'bg-emerald-50/60 border-emerald-200/80 text-slate-800'
+                }`}
+              >
+                <span
+                  data-testid="slide-font-preview-hanzi"
+                  style={{ fontSize: 'calc(1.125rem * var(--slide-font-scale, 1))' }}
+                  className="font-cn font-extrabold leading-snug transition-[font-size] duration-200"
+                >
+                  你好
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="text-slate-400 text-xs select-none"
+                >
+                  ·
+                </span>
+                <span
+                  style={{ fontSize: 'calc(0.8125rem * var(--slide-font-scale, 1))' }}
+                  className={`font-semibold leading-snug transition-[font-size] duration-200 ${
+                    isDark ? 'text-emerald-300' : 'text-[#2E7D32]'
+                  }`}
+                >
+                  nǐ hǎo
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="text-slate-400 text-xs select-none"
+                >
+                  ·
+                </span>
+                <span
+                  style={{ fontSize: 'calc(0.8125rem * var(--slide-font-scale, 1))' }}
+                  className={`font-medium leading-snug transition-[font-size] duration-200 ${
+                    isDark ? 'text-slate-300' : 'text-slate-600'
+                  }`}
+                >
+                  Xin chào
+                </span>
               </div>
             </motion.div>
 

@@ -1080,11 +1080,12 @@ button:not(:disabled):not([role="switch"]):not(.ios-no-press):not(.ios-card-pres
   will-change: transform;
 }
 
-/* 10. Slide Content Font Size Scaling (Nhỏ 1.15x · Vừa 1.40x · To 1.65x)
-   Strictly scoped inside [data-testid="slide-transition-stage"] so top header,
-   Settings popover, Flashcards, and bottom < Trước / Sau > footer stay untouched. */
+/* 10. Slide & Flashcard Content Font Size Scaling (Nhỏ 0.85x · Vừa 1x · To 1.25x)
+   Applies uniformly to both mobile (< 768px) and desktop (>= 768px) across all lesson slides
+   and Flashcard studio while keeping top header, Settings popover, and bottom footer crisp. */
 [data-slide-font-size] {
-  font-size: calc(1rem * var(--slide-font-scale, 1.4));
+  font-size: calc(1rem * var(--slide-font-scale, 1));
+  overflow-x: hidden;
 }
 
 [data-slide-font-size] p,
@@ -1100,138 +1101,161 @@ button:not(:disabled):not([role="switch"]):not(.ios-no-press):not(.ios-card-pres
 }
 
 [data-slide-font-size="small"] {
-  --slide-font-scale: 1.15;
-  --slide-display-scale: 1.1;
+  --slide-font-scale: 0.85;
+  --slide-display-scale: 0.85;
 }
 
 [data-slide-font-size="medium"] {
-  --slide-font-scale: 1.4;
-  --slide-display-scale: 1.24;
+  --slide-font-scale: 1;
+  --slide-display-scale: 1;
 }
 
 [data-slide-font-size="large"] {
-  --slide-font-scale: 1.65;
-  --slide-display-scale: 1.36;
+  --slide-font-scale: 1.25;
+  --slide-display-scale: 1.2;
 }
 
-/* Uniformly scale every Tailwind text-* class used across all slide types (all 3 tiers) */
+/* Uniformly scale every Tailwind text-* & arbitrary px class used across all slide types and Flashcard (mobile + desktop) */
 [data-slide-font-size] .text-\[9px\] {
-  font-size: calc(9px * var(--slide-font-scale));
+  font-size: calc(9px * var(--slide-font-scale, 1));
 }
 [data-slide-font-size] .text-\[10px\] {
-  font-size: calc(10px * var(--slide-font-scale));
+  font-size: calc(10px * var(--slide-font-scale, 1));
 }
 [data-slide-font-size] .text-\[11px\] {
-  font-size: calc(11px * var(--slide-font-scale));
+  font-size: calc(11px * var(--slide-font-scale, 1));
 }
-[data-slide-font-size] .text-xs {
-  font-size: calc(0.75rem * var(--slide-font-scale));
+[data-slide-font-size] .text-xs,
+[data-slide-font-size] .text-\[12px\] {
+  font-size: calc(0.75rem * var(--slide-font-scale, 1));
 }
 [data-slide-font-size] .text-\[13px\] {
-  font-size: calc(13px * var(--slide-font-scale));
+  font-size: calc(13px * var(--slide-font-scale, 1));
 }
-[data-slide-font-size] .text-sm {
-  font-size: calc(0.875rem * var(--slide-font-scale));
+[data-slide-font-size] .text-sm,
+[data-slide-font-size] .text-\[14px\] {
+  font-size: calc(0.875rem * var(--slide-font-scale, 1));
 }
 [data-slide-font-size] .text-\[15px\] {
-  font-size: calc(15px * var(--slide-font-scale));
+  font-size: calc(15px * var(--slide-font-scale, 1));
 }
 [data-slide-font-size] .text-base,
 [data-slide-font-size] .text-\[16px\] {
-  font-size: calc(1rem * var(--slide-font-scale));
+  font-size: calc(1rem * var(--slide-font-scale, 1));
 }
 [data-slide-font-size] .text-\[17px\] {
-  font-size: calc(17px * var(--slide-font-scale));
+  font-size: calc(17px * var(--slide-font-scale, 1));
 }
 [data-slide-font-size] .text-lg,
 [data-slide-font-size] .text-\[18px\] {
-  font-size: calc(1.125rem * var(--slide-font-scale));
+  font-size: calc(1.125rem * var(--slide-font-scale, 1));
 }
 [data-slide-font-size] .text-\[19px\] {
-  font-size: calc(19px * var(--slide-font-scale));
+  font-size: calc(19px * var(--slide-font-scale, 1));
 }
-[data-slide-font-size] .text-xl {
-  font-size: calc(1.25rem * var(--slide-font-scale));
+[data-slide-font-size] .text-xl,
+[data-slide-font-size] .text-\[20px\] {
+  font-size: calc(1.25rem * var(--slide-font-scale, 1));
 }
-[data-slide-font-size] .text-2xl {
-  font-size: calc(1.5rem * var(--slide-font-scale));
+[data-slide-font-size] .text-\[21px\] {
+  font-size: calc(21px * var(--slide-font-scale, 1));
+}
+[data-slide-font-size] .text-\[22px\] {
+  font-size: calc(22px * var(--slide-font-scale, 1));
+}
+[data-slide-font-size] .text-2xl,
+[data-slide-font-size] .text-\[24px\] {
+  font-size: calc(1.5rem * var(--slide-font-scale, 1));
+}
+[data-slide-font-size] .text-\[26px\] {
+  font-size: calc(26px * var(--slide-font-scale, 1));
+}
+[data-slide-font-size] .text-\[28px\] {
+  font-size: calc(28px * var(--slide-font-scale, 1));
 }
 [data-slide-font-size] .text-3xl,
 [data-slide-font-size] .text-\[30px\] {
-  font-size: calc(1.875rem * var(--slide-font-scale));
+  font-size: calc(1.875rem * var(--slide-font-scale, 1));
 }
 [data-slide-font-size] .text-4xl {
-  font-size: calc(2.25rem * var(--slide-font-scale));
+  font-size: calc(2.25rem * var(--slide-font-scale, 1));
 }
 [data-slide-font-size] .text-\[42px\] {
-  font-size: calc(42px * var(--slide-font-scale));
+  font-size: calc(42px * var(--slide-font-scale, 1));
 }
 [data-slide-font-size] .text-5xl {
-  font-size: calc(3rem * var(--slide-display-scale));
+  font-size: calc(3rem * var(--slide-display-scale, var(--slide-font-scale, 1)));
 }
 [data-slide-font-size] .text-6xl {
-  font-size: calc(3.75rem * var(--slide-display-scale));
+  font-size: calc(3.75rem * var(--slide-display-scale, var(--slide-font-scale, 1)));
+}
+[data-slide-font-size] .text-7xl {
+  font-size: calc(4.5rem * var(--slide-display-scale, var(--slide-font-scale, 1)));
 }
 
 @media (min-width: 640px) {
   [data-slide-font-size] .sm\:text-\[11px\] {
-    font-size: calc(11px * var(--slide-font-scale));
+    font-size: calc(11px * var(--slide-font-scale, 1));
   }
   [data-slide-font-size] .sm\:text-xs {
-    font-size: calc(0.75rem * var(--slide-font-scale));
+    font-size: calc(0.75rem * var(--slide-font-scale, 1));
   }
   [data-slide-font-size] .sm\:text-\[13px\] {
-    font-size: calc(13px * var(--slide-font-scale));
+    font-size: calc(13px * var(--slide-font-scale, 1));
   }
   [data-slide-font-size] .sm\:text-sm {
-    font-size: calc(0.875rem * var(--slide-font-scale));
+    font-size: calc(0.875rem * var(--slide-font-scale, 1));
   }
   [data-slide-font-size] .sm\:text-\[15px\] {
-    font-size: calc(15px * var(--slide-font-scale));
+    font-size: calc(15px * var(--slide-font-scale, 1));
   }
   [data-slide-font-size] .sm\:text-base {
-    font-size: calc(1rem * var(--slide-font-scale));
+    font-size: calc(1rem * var(--slide-font-scale, 1));
   }
   [data-slide-font-size] .sm\:text-\[17px\] {
-    font-size: calc(17px * var(--slide-font-scale));
+    font-size: calc(17px * var(--slide-font-scale, 1));
   }
   [data-slide-font-size] .sm\:text-lg {
-    font-size: calc(1.125rem * var(--slide-font-scale));
+    font-size: calc(1.125rem * var(--slide-font-scale, 1));
   }
   [data-slide-font-size] .sm\:text-xl {
-    font-size: calc(1.25rem * var(--slide-font-scale));
+    font-size: calc(1.25rem * var(--slide-font-scale, 1));
   }
+  [data-slide-font-size] .sm\:text-\[24px\],
   [data-slide-font-size] .sm\:text-2xl {
-    font-size: calc(1.5rem * var(--slide-font-scale));
+    font-size: calc(1.5rem * var(--slide-font-scale, 1));
   }
   [data-slide-font-size] .sm\:text-3xl {
-    font-size: calc(1.875rem * var(--slide-font-scale));
+    font-size: calc(1.875rem * var(--slide-font-scale, 1));
   }
   [data-slide-font-size] .sm\:text-\[42px\] {
-    font-size: calc(42px * var(--slide-font-scale));
+    font-size: calc(42px * var(--slide-font-scale, 1));
   }
   [data-slide-font-size] .sm\:text-5xl {
-    font-size: calc(3rem * var(--slide-display-scale));
+    font-size: calc(3rem * var(--slide-display-scale, var(--slide-font-scale, 1)));
   }
   [data-slide-font-size] .sm\:text-6xl {
-    font-size: calc(3.75rem * var(--slide-display-scale));
+    font-size: calc(3.75rem * var(--slide-display-scale, var(--slide-font-scale, 1)));
+  }
+  [data-slide-font-size] .sm\:text-7xl {
+    font-size: calc(4.5rem * var(--slide-display-scale, var(--slide-font-scale, 1)));
   }
 }
 
-/* Crisp Pinyin/Hanzi vertical rhythm & spacing protection across all 3 tiers */
+/* Crisp Pinyin/Hanzi vertical rhythm & mobile word-wrap protection (zero horizontal overflow at "To" on 360px-430px) */
 [data-slide-font-size="small"] .font-cn.inline-flex {
-  row-gap: 0.3rem;
-  line-height: 1.38;
+  row-gap: 0.25rem;
+  line-height: 1.35;
 }
 
 [data-slide-font-size="medium"] .font-cn.inline-flex {
-  row-gap: 0.42rem;
-  line-height: 1.44;
+  row-gap: 0.36rem;
+  line-height: 1.42;
 }
 
 [data-slide-font-size="large"] .font-cn.inline-flex {
-  row-gap: 0.55rem;
-  line-height: 1.5;
+  row-gap: 0.48rem;
+  line-height: 1.48;
 }
 
 [data-slide-font-size] .font-cn.inline-flex > button > span:first-child:not(:last-child) {
@@ -1239,16 +1263,33 @@ button:not(:disabled):not([role="switch"]):not(.ios-no-press):not(.ios-card-pres
   margin-bottom: 0.18em;
 }
 
+[data-slide-font-size] .slide-scroll,
+[data-slide-font-size] [data-testid="vocab-deck-body"] {
+  overflow-x: hidden;
+  max-width: 100%;
+}
+
+[data-slide-font-size="large"] p,
+[data-slide-font-size="large"] h1,
+[data-slide-font-size="large"] h2,
+[data-slide-font-size="large"] h3,
+[data-slide-font-size="large"] td,
+[data-slide-font-size="large"] li,
+[data-slide-font-size="large"] .font-cn {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 [data-slide-font-size="small"] p,
 [data-slide-font-size="small"] td,
 [data-slide-font-size="small"] li {
-  line-height: 1.42;
+  line-height: 1.4;
 }
 
 [data-slide-font-size="medium"] p,
 [data-slide-font-size="medium"] td,
 [data-slide-font-size="medium"] li {
-  line-height: 1.46;
+  line-height: 1.45;
 }
 
 [data-slide-font-size="large"] p,

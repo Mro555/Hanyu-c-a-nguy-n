@@ -14,9 +14,9 @@ export const STORAGE_PRISM_CURSOR_KEY = 'prismCursorEnabled';
 export const MOBILE_AUTO_BREAKPOINT = 768;
 
 export const SLIDE_FONT_SCALE_MAP: Record<SlideFontSize, number> = {
-  small: 1.15,
-  medium: 1.4,
-  large: 1.65,
+  small: 0.85,
+  medium: 1,
+  large: 1.25,
 };
 
 export const DEFAULT_READING_SETTINGS: ReadingSettings = {

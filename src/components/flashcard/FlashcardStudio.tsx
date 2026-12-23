@@ -510,20 +510,22 @@ export function FlashcardStudio({
                     onClick={() => handleSelectMode(mode.id)}
                     className="oppo-water-card ios-card-press relative group text-left rounded-xl border px-3.5 py-3 flex items-center gap-3 cursor-pointer hover:border-[#8CC63F] dark:hover:border-emerald-500/70"
                   >
-                    {mode.recommended && (
-                      <span className="absolute top-1.5 right-2 text-[10px] font-extrabold text-[#2E7D32] dark:text-emerald-300 bg-[#E8F5E9] dark:bg-emerald-900/70 px-1.5 py-0.5 rounded-md">
-                        Đề xuất
-                      </span>
-                    )}
                     <span
                       className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${mode.iconColorClass}`}
                     >
                       <Icon className="w-4.5 h-4.5" />
                     </span>
-                    <div className="min-w-0">
-                      <p className="text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-tight truncate">
-                        {mode.label}
-                      </p>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                        <p className="text-sm font-extrabold text-slate-900 dark:text-slate-50 leading-tight truncate">
+                          {mode.label}
+                        </p>
+                        {mode.recommended && (
+                          <span className="shrink-0 text-[10px] font-extrabold text-[#2E7D32] dark:text-emerald-300 bg-[#E8F5E9] dark:bg-emerald-900/70 px-1.5 py-0.5 rounded-md leading-none">
+                            Đề xuất
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                         {mode.subLabel}
                       </p>

@@ -605,7 +605,7 @@ test('resolveInitialTheme defaults to light and honors saved dark mode', () => {
   assert.equal(resolveInitialTheme('unknown'), 'light');
 });
 
-test('resolveInitialSlideFontSize defaults to medium (1.40x), honors saved values, and maps exact scale ratios', () => {
+test('resolveInitialSlideFontSize defaults to medium (1x), honors saved values, and maps exact scale ratios', () => {
   assert.equal(STORAGE_SLIDE_FONT_SIZE_KEY, 'slideFontSize');
   assert.equal(resolveInitialSlideFontSize(null), 'medium');
   assert.equal(resolveInitialSlideFontSize(''), 'medium');
@@ -614,9 +614,9 @@ test('resolveInitialSlideFontSize defaults to medium (1.40x), honors saved value
   assert.equal(resolveInitialSlideFontSize('medium'), 'medium');
   assert.equal(resolveInitialSlideFontSize('large'), 'large');
   assert.deepEqual(SLIDE_FONT_SCALE_MAP, {
-    small: 1.15,
-    medium: 1.4,
-    large: 1.65,
+    small: 0.85,
+    medium: 1,
+    large: 1.25,
   });
 });
 
