@@ -4,7 +4,9 @@ import {
   ChevronDown,
   Home,
   Layers,
+  Maximize2,
   Menu,
+  Minimize2,
   Music,
   Settings,
   Sparkles,
@@ -49,6 +51,11 @@ import {
   STORAGE_VIEW_MODE_KEY,
 } from './utils/layoutMode';
 import { applySystemThemeColor } from './utils/themeColorSync';
+import {
+  isFullscreenActive,
+  subscribeFullscreenChange,
+  toggleDocumentFullscreen,
+} from './utils/fullscreen';
 import { scheduleWaterDropAction } from './utils/liquidPhysics';
 import { buildLessonSlides, getSectionStartIndices } from './utils/slideBuilder';
 import { stopSpeaking } from './utils/speech';
@@ -596,6 +603,50 @@ export default function App() {
     () => getSortedWrongWords(wrongWordsMap),
     [wrongWordsMap]
   );
+
+  const wrongWordHanziSet = useMemo(() => {
+    const set = new Set<string>();
+    Object.values(wrongWordsMap).forEach((entry) => {
+      if (entry.curriculum === curriculum && entry.lessonId === currentLessonId) {
+        set.add(entry.hanzi);
+      }
+    });
+    return set;
+  }, [wrongWordsMap, curriculum, currentLessonId]);
+
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(() => isFullscreenActive());
+  const [fullscreenNotice, setFullscreenNotice] = useState<string | null>(null);
+  const fullscreenNoticeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setIsFullscreen(isFullscreenActive());
+    return subscribeFullscreenChange((active) => {
+      setIsFullscreen(active);
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (fullscreenNoticeTimerRef.current !== null) {
+        window.clearTimeout(fullscreenNoticeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleToggleFullscreen = useCallback(async () => {
+    const res = await toggleDocumentFullscreen();
+    setIsFullscreen(res.isFullscreen);
+    if (!res.ok && res.message) {
+      setFullscreenNotice(res.message);
+      if (fullscreenNoticeTimerRef.current !== null) {
+        window.clearTimeout(fullscreenNoticeTimerRef.current);
+      }
+      fullscreenNoticeTimerRef.current = window.setTimeout(() => {
+        setFullscreenNotice(null);
+        fullscreenNoticeTimerRef.current = null;
+      }, 3200);
+    }
+  }, []);
 
   const handleChangeDailyGoal = useCallback((nextGoal: DailyGoalOption) => {
     setDailyGoal(nextGoal);
@@ -1581,14 +1632,12 @@ export default function App() {
         speakAutoChinese(word, readingSettings.speechRate);
       }
       const vocabMatch = currentLesson.vocabulary.find((v) => v.hanzi === word);
-      scheduleWaterDropAction(() => {
-        setActiveLookup({
-          word,
-          entry,
-          example: vocabMatch?.examples[0],
-          rect,
-        });
-      }, 90);
+      setActiveLookup({
+        word,
+        entry,
+        example: vocabMatch?.examples[0],
+        rect,
+      });
     },
     [autoPronounce, currentLesson.vocabulary, readingSettings.speechRate]
   );
@@ -1640,6 +1689,32 @@ export default function App() {
       );
     },
     [toggleBookmarkEntry, activeMeta.defaultHskLevel]
+  );
+
+  const handleToggleVocabWrongWord = useCallback(
+    (vocab: VocabItem) => {
+      const key = makeWrongWordKey(curriculum, currentLesson.id, vocab.hanzi);
+      setWrongWordsMap((prev) => {
+        const next = prev[key]
+          ? markWrongWordMastered(prev, key)
+          : recordWrongWord(prev, {
+              curriculum,
+              lessonId: currentLesson.id,
+              hanzi: vocab.hanzi,
+              pinyin: vocab.pinyin,
+              pos: vocab.pos,
+              meaning: vocab.meaning,
+              hanViet: vocab.hanViet,
+              hskLevel: vocab.hskLevel ?? activeMeta.defaultHskLevel,
+              exampleCn: vocab.examples[0]?.cn,
+              examplePinyin: vocab.examples[0]?.pinyin,
+              exampleVn: vocab.examples[0]?.vn,
+            });
+        saveWrongWordsMap(next);
+        return next;
+      });
+    },
+    [curriculum, currentLesson.id, activeMeta.defaultHskLevel]
   );
 
   const handleLessonCreated = (newLesson: LessonData) => {
@@ -2088,10 +2163,14 @@ export default function App() {
             speechRate={readingSettings.speechRate}
             autoPronounce={autoPronounce}
             bookmarkedSet={bookmarkedSet}
+            wrongWordSet={wrongWordHanziSet}
+            vocabNotes={vocabNotes}
             isAdmin={isAdmin}
             showVisuals={isAdmin && adminVocabVisualsEnabled}
             onToggleVisuals={handleToggleAdminVocabVisuals}
             onToggleBookmark={handleToggleVocabBookmark}
+            onToggleWrongWord={handleToggleVocabWrongWord}
+            onSaveNote={handleSaveVocabNote}
             onWordStudied={(v) =>
               handleTrackWordStudied(curriculum, currentLesson.id, v.hanzi)
             }
@@ -2627,6 +2706,32 @@ export default function App() {
             </span>
           </button>
 
+          {/* User-Initiated Fullscreen Toggle (Desktop icon + Mobile pill beside Settings) */}
+          <button
+            type="button"
+            data-testid="fullscreen-toggle-btn"
+            aria-pressed={isFullscreen}
+            aria-label={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
+            title={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
+            onClick={handleToggleFullscreen}
+            className={`inline-flex items-center justify-center h-[28px] px-2.5 gap-1 rounded-full md:w-8 md:h-8 md:p-0 md:rounded-xl border text-[11px] md:text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              isFullscreen
+                ? 'oppo-water-btn-green text-white'
+                : isDark
+                  ? 'oppo-water-btn text-slate-100'
+                  : 'oppo-water-btn text-slate-800'
+            }`}
+          >
+            {isFullscreen ? (
+              <Minimize2 className="w-3.5 h-3.5 md:w-4 md:h-4 shrink-0" />
+            ) : (
+              <Maximize2 className="w-3.5 h-3.5 md:w-4 md:h-4 shrink-0" />
+            )}
+            <span className="md:hidden">
+              {isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
+            </span>
+          </button>
+
           {/* Settings Popover Anchor & Trigger */}
           <div className="relative shrink-0">
             <button
@@ -2690,6 +2795,17 @@ export default function App() {
         </div>
         </div>
       </header>
+
+      {/* Gentle Toast Notice when Fullscreen API is unsupported (e.g. iOS Safari) */}
+      {fullscreenNotice && (
+        <div
+          role="status"
+          data-testid="fullscreen-notice-toast"
+          className="fixed top-[46px] md:top-[60px] left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-full bg-slate-900/95 text-white border border-slate-700/80 shadow-lg text-xs font-semibold whitespace-nowrap max-w-[92vw] truncate pointer-events-none"
+        >
+          {fullscreenNotice}
+        </div>
+      )}
 
       {/* Slim Mobile-Only In-Lesson Section Jump Strip (< 768px) — keeps Top Navbar 100% pure 6 square icons */}
       {activeView === 'lesson' && !flashcardOpen && (

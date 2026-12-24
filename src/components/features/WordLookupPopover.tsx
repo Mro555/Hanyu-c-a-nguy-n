@@ -78,12 +78,19 @@ export function WordLookupPopover({
   const [draftNote, setDraftNote] = useState('');
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const openedAtRef = useRef<number>(0);
 
   useEffect(() => {
     setShowStrokes(false);
     setIsEditingNote(false);
     setDraftNote(note);
   }, [lookup?.word, note]);
+
+  useEffect(() => {
+    if (lookup) {
+      openedAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    }
+  }, [lookup]);
 
   useEffect(() => {
     if (isEditingNote && textareaRef.current) {
@@ -93,9 +100,22 @@ export function WordLookupPopover({
     }
   }, [isEditingNote]);
 
+  const handleSafeBackdropClose = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - openedAtRef.current < 180) return;
+    onClose();
+  };
+
   useEffect(() => {
     if (!lookup) return;
     const handleOutside = (e: MouseEvent) => {
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (now - openedAtRef.current < 180) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest?.('[data-cn-word], [data-lookup-trigger="true"]')) {
+        return;
+      }
       if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
         onClose();
       }
@@ -111,10 +131,17 @@ export function WordLookupPopover({
         }
       }
     };
-    document.addEventListener('mousedown', handleOutside);
+    let attached = false;
+    const rafId = window.requestAnimationFrame(() => {
+      attached = true;
+      document.addEventListener('mousedown', handleOutside);
+    });
     document.addEventListener('keydown', handleEsc);
     return () => {
-      document.removeEventListener('mousedown', handleOutside);
+      window.cancelAnimationFrame(rafId);
+      if (attached) {
+        document.removeEventListener('mousedown', handleOutside);
+      }
       document.removeEventListener('keydown', handleEsc);
     };
   }, [lookup, onClose, isEditingNote, note]);
@@ -283,7 +310,7 @@ export function WordLookupPopover({
           animate={{ opacity: 1, transition: { duration: 0.24, ease: 'easeOut' } }}
           exit={{ opacity: 0, transition: { duration: LIQUID_MODAL_CLOSE_DURATION_S, ease: 'easeIn' } }}
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/35 backdrop-blur-sm"
-          onClick={onClose}
+          onClick={handleSafeBackdropClose}
         >
           <motion.div
             key={entry.hanzi}
@@ -293,6 +320,7 @@ export function WordLookupPopover({
             data-testid="word-lookup-bottom-sheet"
             data-liquid-origin={modalOrigin}
             onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
             initial={{ y: 24, scale: 0.84, opacity: 0 }}
             animate={{
               y: 0,
@@ -473,7 +501,7 @@ export function WordLookupPopover({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1, transition: { duration: 0.22, ease: 'easeOut' } }}
           exit={{ opacity: 0, transition: { duration: LIQUID_MODAL_CLOSE_DURATION_S, ease: 'easeIn' } }}
-          onClick={onClose}
+          onClick={handleSafeBackdropClose}
           className="fixed inset-0 z-40 bg-slate-900/12 dark:bg-slate-950/28 backdrop-blur-[1.5px]"
         />
       )}
@@ -485,6 +513,8 @@ export function WordLookupPopover({
           aria-label={`Tra từ ${entry.hanzi}`}
           data-testid="word-lookup-popover"
           data-liquid-origin={modalOrigin}
+          onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
           initial={{ opacity: 0, scale: 0.84 }}
           animate={{
             opacity: 1,
