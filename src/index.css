@@ -2737,5 +2737,177 @@ html.dark[data-vip-theme="midnight"] [data-testid="slide-canvas"] {
   box-shadow: inset 0 -2px 8px rgba(167, 243, 208, 0.45);
 }
 
+/* ============================================================================
+   17. UI EFFECTS BATCH 4/4: ACTIVE VOICE AURA (#10) & 3-BAR SOUND WAVE
+   ============================================================================ */
+@keyframes voiceAuraBreath {
+  0%, 100% {
+    box-shadow:
+      0 0 0 2px rgba(16, 185, 129, 0.34),
+      0 0 18px rgba(16, 185, 129, 0.24),
+      0 0 28px rgba(245, 158, 11, 0.16);
+  }
+  50% {
+    box-shadow:
+      0 0 0 3px rgba(245, 158, 11, 0.44),
+      0 0 24px rgba(16, 185, 129, 0.36),
+      0 0 36px rgba(251, 191, 36, 0.28);
+  }
+}
+
+.voice-aura-active {
+  transform: scale(1.025) translateZ(0);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+  animation: voiceAuraBreath 1.35s ease-in-out infinite;
+  border-color: rgba(16, 185, 129, 0.72) !important;
+  will-change: transform;
+}
+
+.dark .voice-aura-active {
+  border-color: rgba(52, 211, 153, 0.78) !important;
+  box-shadow:
+    0 0 0 2px rgba(52, 211, 153, 0.4),
+    0 0 22px rgba(16, 185, 129, 0.3),
+    0 0 32px rgba(251, 191, 36, 0.22);
+}
+
+@keyframes voiceWavePulseA {
+  0%, 100% { transform: scaleY(0.32); }
+  50% { transform: scaleY(1); }
+}
+
+@keyframes voiceWavePulseB {
+  0%, 100% { transform: scaleY(0.92); }
+  45% { transform: scaleY(0.28); }
+  80% { transform: scaleY(0.76); }
+}
+
+@keyframes voiceWavePulseC {
+  0%, 100% { transform: scaleY(0.45); }
+  35% { transform: scaleY(1); }
+  75% { transform: scaleY(0.34); }
+}
+
+.voice-wave-bar {
+  display: inline-block;
+  width: 2.5px;
+  height: 100%;
+  border-radius: 999px;
+  transform-origin: center bottom;
+  will-change: transform;
+}
+
+.voice-wave-bar-1 {
+  animation: voiceWavePulseA 640ms ease-in-out infinite;
+}
+
+.voice-wave-bar-2 {
+  animation: voiceWavePulseB 540ms ease-in-out infinite 90ms;
+}
+
+.voice-wave-bar-3 {
+  animation: voiceWavePulseC 680ms ease-in-out infinite 160ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-aura-active {
+    transform: none !important;
+    animation: none !important;
+  }
+  .voice-wave-bar {
+    animation: none !important;
+    transform: scaleY(0.7) !important;
+  }
+}
+
+/* ============================================================================
+   18. IMMUTABLE GREEN/RED ANSWER FEEDBACK (MOBILE & DESKTOP, VIP-THEME IMMUNE)
+   ============================================================================ */
+html .answer-opt-correct,
+html[data-vip-theme] .answer-opt-correct,
+html[data-vip-theme] [data-testid="slide-canvas"] .answer-opt-correct {
+  background-color: rgba(16, 185, 129, 0.16) !important;
+  border-color: #16a34a !important;
+  color: #065f46 !important;
+  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.35) !important;
+}
+
+html.dark .answer-opt-correct,
+html.dark[data-vip-theme] .answer-opt-correct,
+html.dark [data-testid="slide-canvas"] .answer-opt-correct,
+html.dark[data-vip-theme] [data-testid="slide-canvas"] .answer-opt-correct {
+  background-color: rgba(16, 185, 129, 0.22) !important;
+  border-color: #22c55e !important;
+  color: #86efac !important;
+  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.45) !important;
+}
+
+html .answer-opt-correct-badge,
+html.dark .answer-opt-correct-badge,
+html[data-vip-theme] .answer-opt-correct-badge,
+html.dark[data-vip-theme] .answer-opt-correct-badge,
+html.dark [data-testid="slide-canvas"] .answer-opt-correct-badge,
+html.dark[data-vip-theme] [data-testid="slide-canvas"] .answer-opt-correct-badge {
+  background-color: #16a34a !important;
+  border-color: #15803d !important;
+  color: #ffffff !important;
+}
+
+html .answer-opt-wrong,
+html[data-vip-theme] .answer-opt-wrong,
+html[data-vip-theme] [data-testid="slide-canvas"] .answer-opt-wrong {
+  background-color: rgba(239, 68, 68, 0.14) !important;
+  border-color: #ef4444 !important;
+  color: #b91c1c !important;
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.32) !important;
+}
+
+html.dark .answer-opt-wrong,
+html.dark[data-vip-theme] .answer-opt-wrong,
+html.dark [data-testid="slide-canvas"] .answer-opt-wrong,
+html.dark[data-vip-theme] [data-testid="slide-canvas"] .answer-opt-wrong {
+  background-color: rgba(239, 68, 68, 0.22) !important;
+  border-color: #ef4444 !important;
+  color: #fca5a5 !important;
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.45) !important;
+}
+
+html .answer-opt-wrong-badge,
+html.dark .answer-opt-wrong-badge,
+html[data-vip-theme] .answer-opt-wrong-badge,
+html.dark[data-vip-theme] .answer-opt-wrong-badge,
+html.dark [data-testid="slide-canvas"] .answer-opt-wrong-badge,
+html.dark[data-vip-theme] [data-testid="slide-canvas"] .answer-opt-wrong-badge {
+  background-color: #ef4444 !important;
+  border-color: #dc2626 !important;
+  color: #ffffff !important;
+}
+
+html .answer-text-correct,
+html[data-vip-theme] .answer-text-correct,
+html[data-vip-theme] [data-testid="slide-canvas"] .answer-text-correct {
+  color: #15803d !important;
+}
+
+html.dark .answer-text-correct,
+html.dark[data-vip-theme] .answer-text-correct,
+html.dark [data-testid="slide-canvas"] .answer-text-correct,
+html.dark[data-vip-theme] [data-testid="slide-canvas"] .answer-text-correct {
+  color: #4ade80 !important;
+}
+
+html .answer-text-wrong,
+html[data-vip-theme] .answer-text-wrong,
+html[data-vip-theme] [data-testid="slide-canvas"] .answer-text-wrong {
+  color: #dc2626 !important;
+}
+
+html.dark .answer-text-wrong,
+html.dark[data-vip-theme] .answer-text-wrong,
+html.dark [data-testid="slide-canvas"] .answer-text-wrong,
+html.dark[data-vip-theme] [data-testid="slide-canvas"] .answer-text-wrong {
+  color: #f87171 !important;
+}
+
 
 

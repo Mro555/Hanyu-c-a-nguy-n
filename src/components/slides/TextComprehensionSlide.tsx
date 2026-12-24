@@ -7,6 +7,10 @@ import {
 } from '../../types/lesson';
 import { gradeChoiceQuiz } from '../../utils/chinese';
 import { speakChinese, stopSpeaking } from '../../utils/speech';
+import {
+  getAnswerOptionClassName,
+  resolveOptionFeedbackState,
+} from '../../utils/answerFeedback';
 import { InteractiveChineseText } from '../shared/InteractiveChineseText';
 
 interface TextComprehensionSlideProps {
@@ -151,23 +155,22 @@ export function TextComprehensionSlide({
                     {q.options.map((opt) => {
                       const isPicked = selected === opt.key;
                       const isCorrectOpt = opt.key === q.correctKey;
-
-                      let cardCls =
-                        'bg-slate-50 border-slate-200 hover:border-[#4FC3F7] text-slate-800';
-                      if (showResult && isCorrectOpt) {
-                        cardCls =
-                          'bg-red-50 border-[#D32F2F] text-[#D32F2F] ring-1 ring-[#D32F2F]/30';
-                      } else if (checked && isPicked && !isCorrectOpt) {
-                        cardCls = 'bg-rose-50 border-rose-400 text-rose-700';
-                      } else if (isPicked) {
-                        cardCls =
-                          'bg-[#E1F5FE] border-[#0288D1] text-[#01579B] ring-1 ring-[#0288D1]/30';
-                      }
+                      const feedbackState = resolveOptionFeedbackState({
+                        revealed: showResult,
+                        isCorrectOption: isCorrectOpt,
+                        isSelected: isPicked,
+                      });
+                      const cardCls = getAnswerOptionClassName(
+                        feedbackState,
+                        'bg-slate-50 border-slate-200 hover:border-[#4FC3F7] text-slate-800',
+                        'bg-[#E1F5FE] border-[#0288D1] text-[#01579B] ring-1 ring-[#0288D1]/30'
+                      );
 
                       return (
                         <button
                           key={opt.key}
                           type="button"
+                          data-answer-state={feedbackState}
                           onClick={() => {
                             setAnswers((prev) => ({ ...prev, [q.id]: opt.key }));
                             setChecked(false);
@@ -269,11 +272,11 @@ export function TextComprehensionSlide({
                       {isShown ? 'Ẩn gợi ý' : 'Xem đáp án gợi ý'}
                     </button>
                     {isShown && (
-                      <div className="rounded-lg bg-red-50/85 border border-red-200 px-3 py-2">
-                        <p className="font-cn text-[16px] font-bold text-[#D32F2F] leading-relaxed">
+                      <div className="rounded-lg border px-3 py-2 answer-opt-correct">
+                        <p className="font-cn text-[16px] font-bold leading-relaxed answer-text-correct">
                           {oq.answerCn}
                         </p>
-                        <p className="text-xs text-slate-700 mt-0.5">{oq.answerVn}</p>
+                        <p className="text-xs opacity-85 mt-0.5">{oq.answerVn}</p>
                       </div>
                     )}
                   </div>
@@ -365,23 +368,22 @@ export function TextComprehensionSlide({
                   {q.options.map((opt) => {
                     const isPicked = selected === opt.key;
                     const isCorrectOpt = opt.key === q.correctKey;
-
-                    let cardCls =
-                      'bg-slate-50 border-slate-200 hover:border-[#4FC3F7] text-slate-800';
-                    if (showResult && isCorrectOpt) {
-                      cardCls =
-                        'bg-red-50 border-[#D32F2F] text-[#D32F2F] ring-1 ring-[#D32F2F]/30';
-                    } else if (checked && isPicked && !isCorrectOpt) {
-                      cardCls = 'bg-rose-50 border-rose-400 text-rose-700';
-                    } else if (isPicked) {
-                      cardCls =
-                        'bg-[#E1F5FE] border-[#0288D1] text-[#01579B] ring-1 ring-[#0288D1]/30';
-                    }
+                    const feedbackState = resolveOptionFeedbackState({
+                      revealed: showResult,
+                      isCorrectOption: isCorrectOpt,
+                      isSelected: isPicked,
+                    });
+                    const cardCls = getAnswerOptionClassName(
+                      feedbackState,
+                      'bg-slate-50 border-slate-200 hover:border-[#4FC3F7] text-slate-800',
+                      'bg-[#E1F5FE] border-[#0288D1] text-[#01579B] ring-1 ring-[#0288D1]/30'
+                    );
 
                     return (
                       <button
                         key={opt.key}
                         type="button"
+                        data-answer-state={feedbackState}
                         onClick={() => {
                           setAnswers((prev) => ({ ...prev, [q.id]: opt.key }));
                           setChecked(false);
@@ -488,11 +490,11 @@ export function TextComprehensionSlide({
                       <p className="text-xs text-slate-500 pl-6">{oq.questionVn}</p>
                     )}
                     {isShown && (
-                      <div className="ml-6 mt-1 rounded bg-red-50/80 border border-red-200 px-3 py-1.5">
-                        <p className="font-cn text-sm font-bold text-[#D32F2F]">
+                      <div className="ml-6 mt-1 rounded border px-3 py-1.5 answer-opt-correct">
+                        <p className="font-cn text-sm font-bold answer-text-correct">
                           {oq.answerCn}
                         </p>
-                        <p className="text-xs text-slate-700 mt-0.5">{oq.answerVn}</p>
+                        <p className="text-xs opacity-85 mt-0.5">{oq.answerVn}</p>
                       </div>
                     )}
                   </div>

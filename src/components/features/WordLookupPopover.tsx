@@ -23,6 +23,8 @@ import {
 } from '../../utils/uiBatch3Motion';
 import { useLiquidModalOrigin } from '../../hooks/useLiquidModalOrigin';
 import { speakChinese } from '../../utils/speech';
+import { useIsSpeakingText } from '../../hooks/useActiveSpeech';
+import { VoiceWaveBars } from '../shared/VoiceWaveBars';
 import { TonePinyin } from '../shared/TonePinyin';
 import { HanziStrokeBox } from '../shared/HanziStrokeBox';
 import { VocabVisualBadge } from '../shared/VocabVisualBadge';
@@ -128,6 +130,7 @@ export function WordLookupPopover({
     anchorRect: rect ?? null,
     fallbackOrigin: isMobileMode ? '50% 100%' : '50% 0%',
   });
+  const isWordSpeaking = useIsSpeakingText(entry?.hanzi);
 
   const openNoteEditor = () => {
     setDraftNote(note);
@@ -331,7 +334,12 @@ export function WordLookupPopover({
                   />
                 )}
                 <div className="min-w-0">
-                  <div className="flex items-baseline gap-3 flex-wrap">
+                  <div
+                    data-voice-aura={isWordSpeaking ? 'true' : 'false'}
+                    className={`flex items-baseline gap-3 flex-wrap rounded-xl transition-all ${
+                      isWordSpeaking ? 'voice-aura-active px-2 py-1 border border-emerald-400/70 bg-emerald-50/55' : ''
+                    }`}
+                  >
                     <span className="font-cn text-3xl font-extrabold text-slate-900 leading-none">
                       {entry.hanzi}
                     </span>
@@ -399,6 +407,7 @@ export function WordLookupPopover({
                 className="oppo-water-btn-amber min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 rounded-xl border text-white text-xs font-bold transition-colors cursor-pointer"
               >
                 <Volume2 className="w-4 h-4 shrink-0" />
+                {isWordSpeaking && <VoiceWaveBars tone="white" />}
                 <span>Phát âm</span>
               </button>
 
@@ -518,7 +527,12 @@ export function WordLookupPopover({
                 />
               )}
               <div className="min-w-0">
-                <div className="flex items-baseline gap-2.5 flex-wrap">
+                <div
+                  data-voice-aura={isWordSpeaking ? 'true' : 'false'}
+                  className={`flex items-baseline gap-2.5 flex-wrap rounded-xl transition-all ${
+                    isWordSpeaking ? 'voice-aura-active px-2 py-1 border border-emerald-400/70 bg-emerald-50/55' : ''
+                  }`}
+                >
                   <span className="font-cn text-2xl font-extrabold text-slate-900 leading-none">
                     {entry.hanzi}
                   </span>
@@ -573,6 +587,7 @@ export function WordLookupPopover({
               className="oppo-water-btn-amber inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-white text-xs font-bold transition-colors cursor-pointer"
             >
               <Volume2 className="w-3.5 h-3.5 shrink-0" />
+              {isWordSpeaking && <VoiceWaveBars tone="white" />}
               <span>Phát âm</span>
             </button>
 

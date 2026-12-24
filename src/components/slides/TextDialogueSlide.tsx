@@ -33,8 +33,13 @@ import {
   shouldAutoSpeakWordLookup,
   speakAutoChinese,
 } from '../../utils/autoPronounce';
+import { useActiveSpeech } from '../../hooks/useActiveSpeech';
+import { matchesActiveSpeechText } from '../../utils/uiBatch4Motion';
+import { VoiceWaveBars } from '../shared/VoiceWaveBars';
 import { InteractiveChineseText } from '../shared/InteractiveChineseText';
 import { TonePinyin } from '../shared/TonePinyin';
+import { NhatTamBadge } from '../shared/NhatTamBadge';
+import { getTextDialogueLogoDotStatus } from '../../utils/answerFeedback';
 import { AudioSourceMode, TextAudioBar } from './TextAudioBar';
 import { TextGrammarPopup } from './TextGrammarPopup';
 import {
@@ -121,9 +126,31 @@ export function TextDialogueSlide({
   const [autoScroll, setAutoScroll] = useState(true);
   const [grammarPopupOpen, setGrammarPopupOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<'text' | 'vocab'>('text');
+  const [logoMenuOpen, setLogoMenuOpen] = useState(false);
+  const logoMenuRef = useRef<HTMLDivElement | null>(null);
+  const activeSpeech = useActiveSpeech();
   const [isNarrowViewport, setIsNarrowViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
   );
+
+  useEffect(() => {
+    if (!logoMenuOpen) return;
+    const handleOutside = (e: MouseEvent | TouchEvent) => {
+      if (logoMenuRef.current?.contains(e.target as Node)) return;
+      setLogoMenuOpen(false);
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLogoMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside, { passive: true });
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [logoMenuOpen]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -777,7 +804,10 @@ export function TextDialogueSlide({
       {activeText.lines.map((line, idx) => {
         const isRedSpeaker = line.speakerColor === 'red';
         const isActive = activeLineId === line.id;
-        const isSingleSpeaking = singleLineSpeakingId === line.id;
+        const isSingleSpeaking =
+          singleLineSpeakingId === line.id ||
+          matchesActiveSpeechText(activeSpeech.text, line.cn);
+        const isVoiceAuraOn = isSingleSpeaking || (isPlaying && isActive);
 
         return (
           <article
@@ -786,10 +816,13 @@ export function TextDialogueSlide({
               lineRefs.current[line.id] = el;
             }}
             data-testid={`dialogue-line-${idx}`}
-            data-speaking={isActive ? 'true' : 'false'}
+            data-speaking={isActive || isSingleSpeaking ? 'true' : 'false'}
+            data-voice-aura={isVoiceAuraOn ? 'true' : 'false'}
             onClick={() => handleClickLine(idx)}
             className={`group/line rounded-xl px-3.5 py-2.5 border transition-all cursor-pointer ${
-              isActive
+              isVoiceAuraOn ? 'voice-aura-active' : ''
+            } ${
+              isActive || isSingleSpeaking
                 ? 'bg-[#EAF6E3] border-[#559E2D] shadow-xs dark:bg-[#1B3527] dark:border-[#4ADE80]/70'
                 : 'bg-white border-slate-200/85 hover:border-[#8CC63F]/75 hover:bg-[#FAFDF8] dark:bg-[#1E293B] dark:border-slate-700/80 dark:hover:border-[#4ADE80]/45'
             }`}
@@ -846,15 +879,16 @@ export function TextDialogueSlide({
                 aria-label={`Đọc riêng câu ${idx + 1}`}
                 title="Đọc riêng câu này (TTS)"
                 data-testid={`line-tts-btn-${idx}`}
-                className={`shrink-0 w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                  isSingleSpeaking
+                className={`shrink-0 min-w-8 h-8 px-1.5 rounded-full inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                  isVoiceAuraOn
                     ? 'bg-[#FF8F00] text-white'
                     : isActive
                       ? 'bg-[#559E2D]/15 text-[#2E7D32] dark:text-[#86EFAC] hover:bg-[#FF8F00] hover:text-white'
                       : 'text-slate-400 hover:text-[#FF8F00] hover:bg-amber-50 dark:hover:bg-amber-950/40'
                 }`}
               >
-                <Volume2 className="w-3.5 h-3.5" />
+                <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                {isVoiceAuraOn && <VoiceWaveBars tone="white" />}
               </button>
             </div>
           </article>
@@ -873,13 +907,17 @@ export function TextDialogueSlide({
         textVocab.map((v) => {
           const isSaved = bookmarkedSet.has(v.hanzi);
           const isHighlighted = highlightedVocabSet.has(v.hanzi);
+          const isVocabSpeaking = matchesActiveSpeechText(activeSpeech.text, v.hanzi);
 
           return (
             <div
               key={`${v.stt}-${v.hanzi}`}
               data-testid={`text-vocab-card-${v.hanzi}`}
               data-vocab-highlighted={isHighlighted ? 'true' : 'false'}
+              data-voice-aura={isVocabSpeaking ? 'true' : 'false'}
               className={`rounded-xl p-2.5 border transition-all ${
+                isVocabSpeaking ? 'voice-aura-active' : ''
+              } ${
                 isHighlighted
                   ? 'bg-[#FFF8E1] border-[#F59E0B]/80 ring-1 ring-[#F59E0B]/25 dark:bg-[#2F2513] dark:border-[#FBBF24]/70'
                   : 'bg-white border-slate-200/85 hover:border-[#8CC63F]/70 dark:bg-[#1E293B] dark:border-slate-700/80'
@@ -929,9 +967,14 @@ export function TextDialogueSlide({
                     type="button"
                     onClick={(e) => handleSpeakVocab(e, v.hanzi)}
                     aria-label={`Nghe từ ${v.hanzi}`}
-                    className="w-7 h-7 rounded-lg flex items-center justify-center text-[#FF8F00] bg-amber-50/80 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors cursor-pointer"
+                    className={`min-w-7 h-7 px-1.5 rounded-lg inline-flex items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                      isVocabSpeaking
+                        ? 'bg-emerald-500 text-white'
+                        : 'text-[#FF8F00] bg-amber-50/80 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50'
+                    }`}
                   >
-                    <Volume2 className="w-3.5 h-3.5" />
+                    <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                    {isVocabSpeaking && <VoiceWaveBars tone="white" />}
                   </button>
                   <button
                     type="button"
@@ -998,83 +1041,228 @@ export function TextDialogueSlide({
         }}
       />
 
-      {/* Main Content Area: 2-Column on Desktop (68% / 32%) | Tabbed on Mobile (9:16) */}
+      {/* Main Content Area: 2-Column on Desktop (68% / 32%) | Ultra-Compact on Mobile (< 768px) */}
       {useCompactLayout ? (
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-          {/* Mobile Header: Title + Italic Context + Tab Switcher */}
-          <div className="shrink-0 bg-white dark:bg-[#181F26] border-b border-slate-200/90 dark:border-slate-700 px-3.5 pt-2.5 pb-2 pr-12 space-y-2">
-            <div className="flex items-baseline justify-between gap-2">
-              <div className="min-w-0">
-                <span className="font-kaiti text-lg font-extrabold text-[#D32F2F] dark:text-[#F87171] mr-2">
-                  {activeText.titleCn}
-                </span>
-                <span className="italic text-xs text-slate-600 dark:text-slate-300 font-cn">
-                  {activeText.subtitleCn}
-                </span>
-              </div>
+          {/* Ultra-Compact Mobile Header: Title + Chinese Context ONLY + Clickable Circular Logo Mode Menu */}
+          <div className="shrink-0 bg-white dark:bg-[#181F26] border-b border-slate-200/90 dark:border-slate-700 px-3 py-1.5 flex items-center justify-between gap-2 relative z-30">
+            <div className="min-w-0 flex items-baseline gap-1.5 truncate">
+              <span className="font-kaiti text-lg font-extrabold text-[#D32F2F] dark:text-[#F87171] shrink-0 leading-none">
+                {activeText.titleCn}
+              </span>
+              <span className="italic text-xs text-slate-600 dark:text-slate-300 font-cn truncate">
+                {activeText.subtitleCn}
+              </span>
             </div>
 
-            <p className="italic text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-              {activeText.subtitleVn}
-            </p>
-
-            {/* Mobile Tabs: Bài khóa | Từ mới + Auto-scroll */}
-            <div
-              data-no-slide-scale="true"
-              className="flex items-center justify-between gap-2"
-            >
-              <div
-                role="tablist"
-                aria-label="Chuyển giữa bài khóa và từ mới"
-                className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mobileTab === 'text'}
-                  onClick={() => setMobileTab('text')}
-                  className={`px-3 py-1 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                    mobileTab === 'text'
-                      ? 'bg-[#559E2D] text-white'
-                      : 'text-slate-600 dark:text-slate-300'
-                  }`}
+            {/* Interactive Circular "汉语 của Nguyên" Logo containing all 5 TextDialogue modes */}
+            {(() => {
+              const logoDot = getTextDialogueLogoDotStatus({
+                mobileTab,
+                autoScroll,
+                proMode:
+                  effectiveProMode === 'immersion'
+                    ? 'native'
+                    : effectiveProMode === 'dictation'
+                      ? 'dictation'
+                      : 'normal',
+              });
+              return (
+                <div
+                  ref={logoMenuRef}
+                  data-no-slide-scale="true"
+                  className="relative shrink-0"
                 >
-                  Bài khóa
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mobileTab === 'vocab'}
-                  onClick={() => setMobileTab('vocab')}
-                  className={`px-3 py-1 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                    mobileTab === 'vocab'
-                      ? 'bg-[#559E2D] text-white'
-                      : 'text-slate-600 dark:text-slate-300'
-                  }`}
-                >
-                  Từ mới ({textVocab.length})
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    data-testid="text-logo-menu-btn"
+                    aria-expanded={logoMenuOpen}
+                    aria-haspopup="menu"
+                    aria-label="Mở menu chế độ Bài khóa (Bài khóa, Từ mới, Auto-scroll, Bản xứ, Chính tả)"
+                    title="Chế độ Bài khóa & Tiện ích"
+                    onClick={() => setLogoMenuOpen((prev) => !prev)}
+                    className={`relative inline-flex items-center justify-center rounded-full p-0.5 transition-transform active:scale-95 cursor-pointer ${
+                      logoMenuOpen
+                        ? 'ring-2 ring-[#559E2D] dark:ring-emerald-400'
+                        : 'hover:scale-105'
+                    }`}
+                  >
+                    <div className="scale-[0.84] origin-center -m-1">
+                      <NhatTamBadge size="xs" curriculum={curriculum} />
+                    </div>
+                    {logoDot.active && (
+                      <span
+                        data-testid="text-logo-active-dot"
+                        data-dot-tone={logoDot.tone}
+                        aria-hidden="true"
+                        className={`absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-white dark:ring-[#181F26] shadow-xs ${
+                          logoDot.tone === 'amber'
+                            ? 'bg-amber-400 animate-pulse'
+                            : 'bg-emerald-500'
+                        }`}
+                      />
+                    )}
+                  </button>
 
-              <button
-                type="button"
-                aria-pressed={autoScroll}
-                onClick={() => setAutoScroll((prev) => !prev)}
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                  autoScroll
-                    ? 'bg-[#E8F5E9] border-[#8CC63F]/60 text-[#2E7D32] dark:bg-[#1A3327] dark:border-[#4ADE80]/40 dark:text-[#86EFAC]'
-                    : 'bg-slate-50 border-slate-200 text-slate-500 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400'
-                }`}
-              >
-                <ArrowDownToLine className="w-3 h-3" />
-                <span>Auto-scroll</span>
-              </button>
-            </div>
+                  {logoMenuOpen && (
+                    <div
+                      role="menu"
+                      aria-label="Tùy chọn chế độ Bài khóa"
+                      data-testid="text-logo-mode-popover"
+                      className="absolute right-0 top-full mt-1.5 z-50 w-56 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1E293B] shadow-2xl p-2 space-y-1 ios-pop-in"
+                    >
+                      <div className="px-2 py-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-400">
+                        Chế độ hiển thị Bài khóa
+                      </div>
 
-            {/* Mobile Admin Pro Modes Row */}
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {renderProModeToolbar(true)}
-            </div>
+                      {/* 1. Bài khóa */}
+                      <button
+                        type="button"
+                        role="menuitemradio"
+                        data-testid="logo-menu-tab-text"
+                        aria-checked={effectiveProMode === 'normal' && mobileTab === 'text'}
+                        onClick={() => {
+                          setProMode('normal');
+                          setMobileTab('text');
+                          setLogoMenuOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                          effectiveProMode === 'normal' && mobileTab === 'text'
+                            ? 'bg-[#559E2D] text-white'
+                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <span aria-hidden="true">📖</span>
+                          <span>Bài khóa</span>
+                        </span>
+                        {effectiveProMode === 'normal' && mobileTab === 'text' && (
+                          <Check className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                      </button>
+
+                      {/* 2. Từ mới (N) */}
+                      <button
+                        type="button"
+                        role="menuitemradio"
+                        data-testid="logo-menu-tab-vocab"
+                        aria-checked={effectiveProMode === 'normal' && mobileTab === 'vocab'}
+                        onClick={() => {
+                          setProMode('normal');
+                          setMobileTab('vocab');
+                          setLogoMenuOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                          effectiveProMode === 'normal' && mobileTab === 'vocab'
+                            ? 'bg-[#559E2D] text-white'
+                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <BookMarked className="w-3.5 h-3.5 shrink-0" />
+                          <span>Từ mới ({textVocab.length})</span>
+                        </span>
+                        {effectiveProMode === 'normal' && mobileTab === 'vocab' && (
+                          <Check className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                      </button>
+
+                      {/* 3. Auto-scroll */}
+                      <button
+                        type="button"
+                        role="menuitemcheckbox"
+                        data-testid="logo-menu-autoscroll"
+                        aria-checked={autoScroll}
+                        onClick={() => setAutoScroll((prev) => !prev)}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                          autoScroll
+                            ? 'bg-[#E8F5E9] dark:bg-emerald-950/60 text-[#2E7D32] dark:text-emerald-300 border border-[#8CC63F]/50 dark:border-emerald-700/60'
+                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <ArrowDownToLine className="w-3.5 h-3.5 shrink-0" />
+                          <span>Auto-scroll</span>
+                        </span>
+                        <span className="text-[10px] font-extrabold uppercase">
+                          {autoScroll ? 'Bật' : 'Tắt'}
+                        </span>
+                      </button>
+
+                      <div className="h-px bg-slate-200/80 dark:bg-slate-700/80 my-1" />
+
+                      {/* 4. 👁️ Bản xứ */}
+                      <button
+                        type="button"
+                        role="menuitemcheckbox"
+                        data-testid="pro-immersion-btn"
+                        aria-checked={effectiveProMode === 'immersion'}
+                        disabled={!isAdmin}
+                        onClick={() => {
+                          if (!isAdmin) return;
+                          setProMode((prev) =>
+                            prev === 'immersion' ? 'normal' : 'immersion'
+                          );
+                          setMobileTab('text');
+                          setLogoMenuOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs font-bold transition-colors ${
+                          !isAdmin
+                            ? 'opacity-65 cursor-not-allowed text-amber-800 dark:text-amber-300 bg-amber-50/50 dark:bg-amber-950/25'
+                            : effectiveProMode === 'immersion'
+                              ? 'bg-[#2E7D32] text-white cursor-pointer'
+                              : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <span aria-hidden="true">👁️</span>
+                          <span>Bản xứ</span>
+                        </span>
+                        {!isAdmin ? (
+                          <Lock className="w-3 h-3 shrink-0" />
+                        ) : effectiveProMode === 'immersion' ? (
+                          <Check className="w-3.5 h-3.5 shrink-0" />
+                        ) : null}
+                      </button>
+
+                      {/* 5. ✍️ Chính tả */}
+                      <button
+                        type="button"
+                        role="menuitemcheckbox"
+                        data-testid="pro-dictation-btn"
+                        aria-checked={effectiveProMode === 'dictation'}
+                        disabled={!isAdmin}
+                        onClick={() => {
+                          if (!isAdmin) return;
+                          setProMode((prev) =>
+                            prev === 'dictation' ? 'normal' : 'dictation'
+                          );
+                          setMobileTab('text');
+                          setLogoMenuOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs font-bold transition-colors ${
+                          !isAdmin
+                            ? 'opacity-65 cursor-not-allowed text-amber-800 dark:text-amber-300 bg-amber-50/50 dark:bg-amber-950/25'
+                            : effectiveProMode === 'dictation'
+                              ? 'bg-amber-600 text-white cursor-pointer'
+                              : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <span aria-hidden="true">✍️</span>
+                          <span>Chính tả</span>
+                        </span>
+                        {!isAdmin ? (
+                          <Lock className="w-3 h-3 shrink-0" />
+                        ) : effectiveProMode === 'dictation' ? (
+                          <Check className="w-3.5 h-3.5 shrink-0" />
+                        ) : null}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           {/* Mobile Active Tab Body */}
@@ -1087,7 +1275,7 @@ export function TextDialogueSlide({
             <div
               ref={mobileBodyScrollRef}
               data-testid="text-scroll-container"
-              className="flex-1 min-h-0 overflow-y-auto slide-scroll px-3.5 py-2.5"
+              className="flex-1 min-h-0 overflow-y-auto slide-scroll px-3 py-2"
             >
               {effectiveProMode === 'dictation' ? (
                 <DictationProPanel

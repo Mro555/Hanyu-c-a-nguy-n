@@ -170,15 +170,13 @@ export function ExerciseFillBlankSlide({
                         onClick={() => setSelectedBlankId(item.id)}
                         aria-label={`Ô trống câu ${item.id}`}
                         className={`inline-flex items-center justify-center min-w-[78px] min-h-[38px] px-3 py-1 rounded-md border-b-2 font-cn text-base font-extrabold transition-all cursor-pointer ${
-                          teacherMode
-                            ? 'bg-red-50 border-[#D32F2F] text-[#D32F2F]'
-                            : isCorrect
-                              ? 'bg-[#E8F5E9] border-[#2E7D32] text-[#2E7D32]'
-                              : isWrong
-                                ? 'bg-red-50 border-[#D32F2F] text-[#D32F2F]'
-                                : isFocused
-                                  ? 'bg-[#FFF8E1] border-[#FFC107] text-slate-900'
-                                  : 'bg-slate-100 border-slate-400 text-slate-800'
+                          teacherMode || isCorrect
+                            ? 'answer-opt-correct'
+                            : isWrong
+                              ? 'answer-opt-wrong'
+                              : isFocused
+                                ? 'bg-[#FFF8E1] border-[#FFC107] text-slate-900'
+                                : 'bg-slate-100 border-slate-400 text-slate-800'
                         }`}
                       >
                         {teacherMode ? item.answer : userVal || '______'}
@@ -197,7 +195,7 @@ export function ExerciseFillBlankSlide({
                     </div>
 
                     {isWrong && !teacherMode && (
-                      <p className="mt-1.5 text-sm font-extrabold text-[#D32F2F] font-cn">
+                      <p className="mt-1.5 text-sm font-extrabold answer-text-correct font-cn">
                         Đáp án đúng: {item.answer}
                       </p>
                     )}
@@ -238,8 +236,8 @@ export function ExerciseFillBlankSlide({
             </div>
           )}
           {teacherMode && (
-            <p className="text-center text-xs font-bold text-[#D32F2F]">
-              Chế độ Giáo viên: Đang hiện đáp án đỏ
+            <p className="text-center text-xs font-bold answer-text-correct">
+              Chế độ Giáo viên: Đang hiện đáp án chuẩn
             </p>
           )}
         </div>
@@ -337,15 +335,13 @@ export function ExerciseFillBlankSlide({
                       onClick={() => setSelectedBlankId(item.id)}
                       aria-label={`Ô trống câu ${item.id}`}
                       className={`inline-flex items-center justify-center min-w-[74px] px-2.5 py-0.5 rounded border-b-2 font-cn text-sm sm:text-base font-extrabold transition-all cursor-pointer ${
-                        teacherMode
-                          ? 'bg-red-50 border-[#D32F2F] text-[#D32F2F]'
-                          : isCorrect
-                            ? 'bg-[#E8F5E9] border-[#2E7D32] text-[#2E7D32]'
-                            : isWrong
-                              ? 'bg-red-50 border-[#D32F2F] text-[#D32F2F]'
-                              : isFocused
-                                ? 'bg-[#FFF8E1] border-[#FFC107] text-slate-900'
-                                : 'bg-slate-100 border-slate-400 text-slate-800'
+                        teacherMode || isCorrect
+                          ? 'answer-opt-correct'
+                          : isWrong
+                            ? 'answer-opt-wrong'
+                            : isFocused
+                              ? 'bg-[#FFF8E1] border-[#FFC107] text-slate-900'
+                              : 'bg-slate-100 border-slate-400 text-slate-800'
                       }`}
                     >
                       {teacherMode ? item.answer : userVal || '______'}
@@ -363,8 +359,8 @@ export function ExerciseFillBlankSlide({
                     )}
 
                     {isWrong && !teacherMode && (
-                      <span className="ml-1 text-xs font-bold text-[#D32F2F] font-cn">
-                        (Đúng: {item.answer})
+                      <span className="ml-1 text-xs font-bold answer-text-correct font-cn">
+                        (Đáp án đúng: {item.answer})
                       </span>
                     )}
                   </div>

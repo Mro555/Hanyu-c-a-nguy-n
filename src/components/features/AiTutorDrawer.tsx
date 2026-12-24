@@ -485,11 +485,9 @@ export function AiTutorDrawer({
 
                       if (answered) {
                         if (isCorrect) {
-                          btnStyle =
-                            'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-500 text-[#1B5E20] dark:text-emerald-200';
+                          btnStyle = 'answer-opt-correct';
                         } else if (isPicked) {
-                          btnStyle =
-                            'bg-rose-50 dark:bg-rose-950/60 border-rose-500 text-rose-800 dark:text-rose-200';
+                          btnStyle = 'answer-opt-wrong';
                         } else {
                           btnStyle = isDark
                             ? 'bg-slate-900/40 border-slate-800 text-slate-500'
@@ -515,7 +513,7 @@ export function AiTutorDrawer({
                             <span className="font-cn break-words">{opt}</span>
                           </span>
                           {answered && isCorrect && (
-                            <CheckCircle2 className="w-4 h-4 text-[#2E7D32] dark:text-emerald-400 shrink-0" />
+                            <CheckCircle2 className="w-4 h-4 answer-text-correct shrink-0" />
                           )}
                           {answered && isPicked && !isCorrect && (
                             <XCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />

@@ -36,6 +36,9 @@ import {
   speakAutoChinese,
 } from '../../utils/autoPronounce';
 import { useSpotlightGrid } from '../../hooks/useSpotlightGrid';
+import { useActiveSpeech } from '../../hooks/useActiveSpeech';
+import { matchesActiveSpeechText } from '../../utils/uiBatch4Motion';
+import { VoiceWaveBars } from '../shared/VoiceWaveBars';
 import { ElasticEdgeGlow } from '../ElasticEdgeGlow';
 
 interface VocabSlideProps {
@@ -84,6 +87,7 @@ export function VocabSlide({
 }: VocabSlideProps) {
   // -1 = initial stacked overview (all cards neatly stacked); 0..N-1 = card i expanded
   const [activeIdx, setActiveIdx] = useState<number>(-1);
+  const activeSpeech = useActiveSpeech();
   const { containerRef: vocabSpotlightRef, spotlightEnabled } =
     useSpotlightGrid<HTMLDivElement>();
 
@@ -392,20 +396,25 @@ export function VocabSlide({
             const isSaved = bookmarkedSet.has(item.hanzi);
             const isCompressedSpine = activeIdx >= 0 && !isActive;
 
+            const isWordSpeaking = matchesActiveSpeechText(activeSpeech.text, item.hanzi);
+
             return (
               <motion.article
                 key={`${item.stt}-${idx}`}
                 data-testid={`vocab-deck-card-${idx}`}
                 data-deck-active={isActive ? 'true' : 'false'}
+                data-voice-aura={isWordSpeaking ? 'true' : 'false'}
                 animate={{ flexGrow: isActive ? 1 : 0 }}
                 transition={DECK_ACCORDION_SPRING}
                 style={{
                   flexBasis: 'auto',
                   flexShrink: isActive ? 1 : 0,
-                  zIndex: offset + 1,
+                  zIndex: isWordSpeaking ? offset + 20 : offset + 1,
                 }}
                 className={`vocab-deck-card relative flex flex-col min-h-0 overflow-hidden rounded-t-xl rounded-b-lg border ${
                   spotlightEnabled ? 'spotlight-card' : ''
+                } ${
+                  isWordSpeaking ? 'voice-aura-active' : ''
                 } ${
                   offset > 0 ? '-mt-1' : ''
                 }`}
@@ -474,9 +483,14 @@ export function VocabSlide({
                         speakChinese(item.hanzi, speechRate);
                       }}
                       aria-label={`Phát âm ${item.hanzi}`}
-                      className="w-8 h-8 flex items-center justify-center rounded-lg text-[#FF8F00] hover:bg-amber-50 cursor-pointer"
+                      className={`min-w-8 h-8 px-1.5 flex items-center justify-center gap-1 rounded-lg cursor-pointer transition-colors ${
+                        isWordSpeaking
+                          ? 'bg-emerald-500 text-white shadow-xs'
+                          : 'text-[#FF8F00] hover:bg-amber-50'
+                      }`}
                     >
-                      <Volume2 className="w-3.5 h-3.5" />
+                      <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                      {isWordSpeaking && <VoiceWaveBars tone="white" />}
                     </button>
                     <button
                       type="button"
@@ -558,8 +572,18 @@ export function VocabSlide({
                             Câu ví dụ minh họa
                           </div>
                           <ol className="space-y-2.5">
-                            {item.examples.map((ex, exIdx) => (
-                              <li key={exIdx} className="flex items-start gap-2">
+                            {item.examples.map((ex, exIdx) => {
+                              const isExSpeaking = matchesActiveSpeechText(activeSpeech.text, ex.cn);
+                              return (
+                              <li
+                                key={exIdx}
+                                data-voice-aura={isExSpeaking ? 'true' : 'false'}
+                                className={`flex items-start gap-2 rounded-lg transition-all ${
+                                  isExSpeaking
+                                    ? 'voice-aura-active px-2 py-1 border border-emerald-400/70 bg-emerald-50/55 dark:bg-emerald-950/35'
+                                    : ''
+                                }`}
+                              >
                                 <span className="mt-0.5 shrink-0 w-5 h-5 rounded-full bg-[#559E2D] text-white text-xs font-bold flex items-center justify-center tabular-nums">
                                   {exIdx + 1}
                                 </span>
@@ -580,9 +604,14 @@ export function VocabSlide({
                                       type="button"
                                       onClick={() => speakChinese(ex.cn, speechRate)}
                                       aria-label={`Nghe câu ví dụ ${exIdx + 1}`}
-                                      className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-full text-[#FF8F00] hover:bg-amber-50 cursor-pointer shrink-0"
+                                      className={`min-w-[34px] min-h-[34px] px-1.5 flex items-center justify-center gap-1 rounded-full cursor-pointer shrink-0 transition-colors ${
+                                        isExSpeaking
+                                          ? 'bg-emerald-500 text-white'
+                                          : 'text-[#FF8F00] hover:bg-amber-50'
+                                      }`}
                                     >
-                                      <Volume2 className="w-4 h-4" />
+                                      <Volume2 className="w-4 h-4 shrink-0" />
+                                      {isExSpeaking && <VoiceWaveBars tone="white" />}
                                     </button>
                                   </div>
                                   {showTranslation && (
@@ -592,7 +621,8 @@ export function VocabSlide({
                                   )}
                                 </div>
                               </li>
-                            ))}
+                              );
+                            })}
                           </ol>
 
                           {item.xiaoyuNote && (
@@ -758,21 +788,25 @@ export function VocabSlide({
         {visibleEntries.map(({ item, idx, offset }) => {
           const isActive = idx === activeIdx;
           const isSaved = bookmarkedSet.has(item.hanzi);
+          const isWordSpeaking = matchesActiveSpeechText(activeSpeech.text, item.hanzi);
 
           return (
             <motion.article
               key={`${item.stt}-${idx}`}
               data-testid={`vocab-deck-card-${idx}`}
               data-deck-active={isActive ? 'true' : 'false'}
+              data-voice-aura={isWordSpeaking ? 'true' : 'false'}
               animate={{ flexGrow: isActive ? 1 : 0 }}
               transition={DECK_ACCORDION_SPRING}
               style={{
                 flexBasis: 'auto',
                 flexShrink: isActive ? 1 : 0,
-                zIndex: offset + 1,
+                zIndex: isWordSpeaking ? offset + 20 : offset + 1,
               }}
               className={`vocab-deck-card relative flex flex-col min-h-0 overflow-hidden rounded-t-xl rounded-b-lg border ${
                 spotlightEnabled ? 'spotlight-card' : ''
+              } ${
+                isWordSpeaking ? 'voice-aura-active' : ''
               } ${
                 offset > 0 ? '-mt-1' : ''
               }`}
@@ -844,9 +878,14 @@ export function VocabSlide({
                       speakChinese(item.hanzi, speechRate);
                     }}
                     aria-label={`Phát âm ${item.hanzi}`}
-                    className="p-1 rounded-md text-[#FF8F00] hover:bg-amber-50 cursor-pointer"
+                    className={`p-1 rounded-md inline-flex items-center gap-0.5 cursor-pointer transition-colors ${
+                      isWordSpeaking
+                        ? 'bg-emerald-500 text-white'
+                        : 'text-[#FF8F00] hover:bg-amber-50'
+                    }`}
                   >
-                    <Volume2 className="w-3.5 h-3.5" />
+                    <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                    {isWordSpeaking && <VoiceWaveBars tone="white" />}
                   </button>
                   <button
                     type="button"
@@ -941,8 +980,18 @@ export function VocabSlide({
                             </div>
 
                             <ol className="space-y-2">
-                              {item.examples.map((ex, exIdx) => (
-                                <li key={exIdx} className="flex items-start gap-2">
+                              {item.examples.map((ex, exIdx) => {
+                                const isExSpeaking = matchesActiveSpeechText(activeSpeech.text, ex.cn);
+                                return (
+                                <li
+                                  key={exIdx}
+                                  data-voice-aura={isExSpeaking ? 'true' : 'false'}
+                                  className={`flex items-start gap-2 rounded-lg transition-all ${
+                                    isExSpeaking
+                                      ? 'voice-aura-active px-2 py-1 border border-emerald-400/70 bg-emerald-50/55 dark:bg-emerald-950/35'
+                                      : ''
+                                  }`}
+                                >
                                   <span className="mt-0.5 shrink-0 min-w-[1.65em] h-[1.65em] px-1 rounded-full bg-[#559E2D] text-white text-[11px] font-bold flex items-center justify-center tabular-nums">
                                     {exIdx + 1}
                                   </span>
@@ -961,9 +1010,14 @@ export function VocabSlide({
                                         type="button"
                                         onClick={() => speakChinese(ex.cn, speechRate)}
                                         aria-label={`Nghe câu ví dụ ${exIdx + 1}`}
-                                        className="p-0.5 rounded text-[#FF8F00] hover:bg-amber-50 cursor-pointer"
+                                        className={`p-1 rounded inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                                          isExSpeaking
+                                            ? 'bg-emerald-500 text-white'
+                                            : 'text-[#FF8F00] hover:bg-amber-50'
+                                        }`}
                                       >
-                                        <Volume2 className="w-3.5 h-3.5" />
+                                        <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                                        {isExSpeaking && <VoiceWaveBars tone="white" />}
                                       </button>
                                     </div>
                                     {showTranslation && (
@@ -973,7 +1027,8 @@ export function VocabSlide({
                                     )}
                                   </div>
                                 </li>
-                              ))}
+                                );
+                              })}
                             </ol>
                           </div>
 

@@ -7,6 +7,10 @@ import {
 } from '../../types/lesson';
 import { InteractiveChineseText } from '../shared/InteractiveChineseText';
 import { speakChinese } from '../../utils/speech';
+import {
+  getAnswerOptionClassName,
+  resolveOptionFeedbackState,
+} from '../../utils/answerFeedback';
 
 interface GrammarSlideProps {
   grammar: GrammarPoint;
@@ -216,24 +220,28 @@ export function GrammarSlide({
                         {item.options.map((opt) => {
                           const isOptSelected = chosen === opt;
                           const isOptCorrect = opt === item.answer;
-                          let style =
-                            'bg-slate-50 border-slate-300 text-slate-700 hover:border-[#0288D1]';
-                          if (revealAnswer && isOptCorrect) {
-                            style = 'bg-red-50 border-[#D32F2F] text-[#D32F2F] font-bold';
-                          } else if (isOptSelected && checked && !isOptCorrect) {
-                            style = 'bg-rose-50 border-rose-400 text-rose-700 line-through';
-                          } else if (isOptSelected) {
-                            style = 'bg-[#E1F5FE] border-[#0288D1] text-[#01579B] font-semibold';
-                          }
+                          const feedbackState = resolveOptionFeedbackState({
+                            revealed: revealAnswer,
+                            isCorrectOption: isOptCorrect,
+                            isSelected: isOptSelected,
+                          });
+                          const style = getAnswerOptionClassName(
+                            feedbackState,
+                            'bg-slate-50 border-slate-300 text-slate-700 hover:border-[#0288D1]',
+                            'bg-[#E1F5FE] border-[#0288D1] text-[#01579B] font-semibold'
+                          );
                           return (
                             <button
                               key={opt}
                               type="button"
+                              data-answer-state={feedbackState}
                               onClick={() => {
                                 setSelectedAnswers((prev) => ({ ...prev, [idx]: opt }));
                                 setChecked(false);
                               }}
-                              className={`px-2 py-0.5 rounded border text-xs font-cn transition-colors cursor-pointer ${style}`}
+                              className={`px-2 py-0.5 rounded border text-xs font-cn transition-colors cursor-pointer ${style} ${
+                                feedbackState === 'wrong' ? 'line-through' : ''
+                              }`}
                             >
                               {opt}
                             </button>
@@ -245,16 +253,21 @@ export function GrammarSlide({
                     {(checked || teacherMode) && (
                       <div className="mt-1.5 flex items-center gap-1 text-[11px] font-semibold">
                         {teacherMode ? (
-                          <span className="text-[#D32F2F]">
-                            Đáp án: {item.answer}
+                          <span className="answer-text-correct">
+                            Đáp án đúng: {item.answer}
                           </span>
                         ) : isCorrect ? (
-                          <span className="inline-flex items-center gap-1 text-[#2E7D32]">
+                          <span className="inline-flex items-center gap-1 answer-text-correct">
                             <CheckCircle2 className="w-3.5 h-3.5" /> Chính xác!
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-[#D32F2F]">
-                            <XCircle className="w-3.5 h-3.5" /> Đáp án đúng: {item.answer}
+                          <span className="inline-flex items-center gap-1 flex-wrap">
+                            <span className="inline-flex items-center gap-1 answer-text-wrong">
+                              <XCircle className="w-3.5 h-3.5" /> Chưa đúng ·
+                            </span>
+                            <span className="answer-text-correct">
+                              Đáp án đúng: {item.answer}
+                            </span>
                           </span>
                         )}
                       </div>

@@ -2319,10 +2319,10 @@ export default function App() {
       <LiquidPrismCursor enabled={!aviatorGameOpen && prismCursorMode === 'lens'} />
       <FluidPrismCursor enabled={!aviatorGameOpen && prismCursorMode === 'fluid'} isDark={isDark} />
 
-      {/* Ultra-Clean Single-Row Top Header (Mobile < 768px: 6 uniform w-10 h-10 square icons | Desktop >= 768px: 100% preserved) */}
+      {/* Ultra-Slim Single-Row Top Header (Mobile < 768px: 1-row horizontally scrollable compact pill bar | Desktop >= 768px: 100% preserved) */}
       <header
         data-testid="app-header"
-        className={`h-14 md:h-[52px] shrink-0 px-3 py-2 md:py-0 md:px-3 flex items-center justify-between gap-2 border-b transition-colors z-30 ${
+        className={`h-[38px] md:h-[52px] shrink-0 px-2 py-1 md:py-0 md:px-3 flex items-center border-b transition-colors z-30 ${
           isDark
             ? 'bg-[#1E293B] border-[#334155] text-slate-100'
             : isFullscreen
@@ -2330,6 +2330,7 @@ export default function App() {
               : 'bg-white border-slate-200/90 text-slate-900'
         }`}
       >
+        <div className="flex items-center gap-1.5 md:justify-between md:gap-2 w-full min-w-0 overflow-x-auto md:overflow-visible no-scrollbar whitespace-nowrap">
         {/* Left: Home + Lesson Drawer + (Desktop-only HSK 3/4 Switcher & Section Navigation) */}
         <div className="contents md:flex md:items-center md:gap-1.5 md:min-w-0 md:flex-1">
           <button
@@ -2339,7 +2340,7 @@ export default function App() {
             aria-label="Quay về Sảnh chờ"
             title="Sảnh chờ"
             aria-current={activeView === 'home' && !flashcardOpen ? 'page' : undefined}
-            className={`inline-flex items-center justify-center w-10 h-10 p-0 md:w-auto md:h-auto md:gap-1.5 md:px-2 md:py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center justify-center h-[28px] px-2.5 gap-1 rounded-full md:w-auto md:h-auto md:gap-1.5 md:px-2 md:py-1.5 md:rounded-xl border text-[11px] md:text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeView === 'home' && !flashcardOpen
                 ? 'oppo-water-btn-green text-white'
                 : isDark
@@ -2349,7 +2350,8 @@ export default function App() {
                     : 'oppo-water-btn-soft-green text-[#2E7D32]'
             }`}
           >
-            <Home className="w-[18px] h-[18px] md:w-3.5 md:h-3.5 shrink-0" />
+            <Home className="w-3.5 h-3.5 shrink-0" />
+            <span className="md:hidden">Sảnh</span>
             <span className="hidden md:inline">Sảnh chờ</span>
           </button>
 
@@ -2363,7 +2365,7 @@ export default function App() {
                 : `Mở danh sách ${activeMeta.lessonCount} bài ${activeMeta.fullTitleVn}`
             }
             title="Danh sách bài học & chọn HSK 3 / HSK 4"
-            className={`oppo-water-btn-soft-green inline-flex items-center justify-center w-10 h-10 p-0 md:w-auto md:h-auto md:gap-1 md:px-2 md:py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`oppo-water-btn-soft-green inline-flex items-center justify-center h-[28px] px-2.5 gap-1 rounded-full md:w-auto md:h-auto md:gap-1 md:px-2 md:py-1.5 md:rounded-xl border text-[11px] md:text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               isDark
                 ? 'text-[#86EFAC]'
                 : isFullscreen
@@ -2371,7 +2373,8 @@ export default function App() {
                   : 'text-[#2E7D32]'
             }`}
           >
-            <Menu className="w-[18px] h-[18px] md:w-3.5 md:h-3.5 shrink-0" />
+            <Menu className="w-3.5 h-3.5 shrink-0" />
+            <span className="md:hidden">Danh sách</span>
             <span className="hidden md:inline">
               {activeView === 'lesson' ? `Bài ${currentLessonId}` : 'Danh sách bài'}
             </span>
@@ -2461,7 +2464,7 @@ export default function App() {
             aria-label={flashcardOpen ? 'Đóng Flashcard' : 'Mở thẻ Flashcard'}
             title="Flashcard ôn tập"
             aria-pressed={flashcardOpen}
-            className={`relative inline-flex items-center justify-center w-10 h-10 p-0 md:w-auto md:h-auto md:gap-1.5 md:px-2 md:py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`relative inline-flex items-center justify-center h-[28px] px-2.5 gap-1 rounded-full md:w-auto md:h-auto md:gap-1.5 md:px-2 md:py-1.5 md:rounded-xl border text-[11px] md:text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               flashcardOpen
                 ? 'oppo-water-btn-green text-white'
                 : isDark
@@ -2471,7 +2474,8 @@ export default function App() {
                     : 'oppo-water-btn-soft-green text-[#2E7D32]'
             }`}
           >
-            <Layers className="w-[18px] h-[18px] md:w-3.5 md:h-3.5 shrink-0" />
+            <Layers className="w-3.5 h-3.5 shrink-0" />
+            <span className="md:hidden">Thẻ</span>
             <span className="hidden md:inline">Flashcard</span>
             {bookmarks.length > 0 && (
               <span className="hidden md:inline tabular-nums font-extrabold">
@@ -2523,7 +2527,7 @@ export default function App() {
                   scheduleWaterDropAction(() => setSoundCenterOpen(true));
                 }
               }}
-              className={`relative inline-flex items-center justify-center w-10 h-10 md:w-8 md:h-8 rounded-xl border transition-colors cursor-pointer shrink-0 ${
+              className={`relative inline-flex items-center justify-center h-[28px] px-2.5 gap-1 rounded-full md:w-8 md:h-8 md:p-0 md:rounded-xl border text-[11px] md:text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 soundCenterOpen
                   ? 'oppo-water-btn-green text-white'
                   : bgmState.isPlaying
@@ -2545,7 +2549,8 @@ export default function App() {
                           : 'oppo-water-btn text-slate-500'
               }`}
             >
-              <Music className="w-[18px] h-[18px] md:w-4 md:h-4 shrink-0" />
+              <Music className="w-3.5 h-3.5 md:w-4 md:h-4 shrink-0" />
+              <span className="md:hidden">Nhạc</span>
               {bgmState.isPlaying && (
                 <span
                   data-testid="bgm-playing-wave"
@@ -2649,7 +2654,7 @@ export default function App() {
                   ? `Đang học với tài khoản: ${activeProfile.name}`
                   : 'Nhập tên để lưu tiến độ học riêng'
             }
-            className={`inline-flex items-center justify-center w-10 h-10 p-0 md:w-auto md:h-auto md:gap-1 md:px-2 md:py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center justify-center h-[28px] px-2.5 gap-1 rounded-full md:w-auto md:h-auto md:gap-1 md:px-2 md:py-1.5 md:rounded-xl border text-[11px] md:text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               isAdmin ? 'md:max-w-[134px]' : 'md:max-w-[116px]'
             } ${
               profileModalOpen
@@ -2674,12 +2679,19 @@ export default function App() {
             }`}
           >
             {isAdmin ? (
-              <span aria-hidden="true" className="text-base md:text-xs leading-none shrink-0">
+              <span aria-hidden="true" className="text-xs leading-none shrink-0">
                 👑
               </span>
             ) : (
-              <User className="w-[18px] h-[18px] md:w-3.5 md:h-3.5 shrink-0" />
+              <User className="w-3.5 h-3.5 shrink-0" />
             )}
+            <span className="md:hidden truncate max-w-[104px]">
+              {isAdmin
+                ? ADMIN_DISPLAY_NAME
+                : activeProfile
+                  ? activeProfile.name
+                  : 'Tài khoản'}
+            </span>
             <span className="hidden md:inline truncate">
               {isAdmin
                 ? ADMIN_DISPLAY_NAME
@@ -2708,7 +2720,7 @@ export default function App() {
                   scheduleWaterDropAction(() => setSettingsOpen(true));
                 }
               }}
-              className={`inline-flex items-center justify-center w-10 h-10 p-0 md:w-auto md:h-auto md:gap-1.5 md:px-2 md:py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center justify-center h-[28px] px-2.5 gap-1 rounded-full md:w-auto md:h-auto md:gap-1.5 md:px-2 md:py-1.5 md:rounded-xl border text-[11px] md:text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 settingsOpen
                   ? 'oppo-water-btn-green text-white'
                   : isDark
@@ -2718,8 +2730,8 @@ export default function App() {
                       : 'oppo-water-btn text-slate-800'
               }`}
             >
-              <Settings className="w-[18px] h-[18px] md:w-3.5 md:h-3.5 shrink-0" />
-              <span className="hidden md:inline">Cài đặt</span>
+              <Settings className="w-3.5 h-3.5 shrink-0" />
+              <span>Cài đặt</span>
             </button>
 
             <SettingsPopover
@@ -2753,6 +2765,7 @@ export default function App() {
               onClose={() => setSettingsOpen(false)}
             />
           </div>
+        </div>
         </div>
       </header>
 
@@ -2806,8 +2819,8 @@ export default function App() {
           flashcardOpen || activeView === 'home'
             ? ''
             : isMobileMode
-              ? 'items-center justify-center px-2 sm:px-4 py-2 sm:py-3'
-              : 'items-center justify-center px-3 sm:px-6 py-2.5 sm:py-3'
+              ? 'items-center justify-center p-0 md:px-4 md:py-3'
+              : 'items-center justify-center p-0 md:px-6 md:py-3'
         }`}
       >
         {flashcardOpen ? (
@@ -2960,6 +2973,7 @@ export default function App() {
               slideDirection={slideDirection}
               slideFontSize={slideFontSize}
               isMobileMode={isMobileMode}
+              hideCornerBadgeOnMobile={currentSlide.type === 'text_dialogue'}
               swipeDisabled={
                 sidebarOpen ||
                 settingsOpen ||

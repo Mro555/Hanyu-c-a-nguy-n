@@ -33,6 +33,7 @@ import {
   SPRING_PRESETS,
 } from '../../utils/liquidPhysics';
 import { stopSpeaking } from '../../utils/speech';
+import { HanziScrambleText } from '../HanziScrambleText';
 import { CentralFlashcard } from './CentralFlashcard';
 import { CombinedMode } from './CombinedMode';
 import { SpeakingMode } from './SpeakingMode';
@@ -384,7 +385,12 @@ export function FlashcardStudio({
                   ) : (
                     <>
                       Bài {currentLesson.id}:{' '}
-                      <span className="font-cn">{currentLesson.titleCn}</span>
+                      <HanziScrambleText
+                        text={currentLesson.titleCn}
+                        triggerKey={`${curriculum}-${currentLesson.id}-${currentLesson.titleCn}`}
+                        className="font-cn"
+                        testId="flashcard-hanzi-scramble"
+                      />
                     </>
                   )}
                 </h1>

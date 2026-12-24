@@ -553,10 +553,10 @@ export function LearnMode({
   const inputToneClass = !feedback
     ? 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-600 text-slate-900 dark:text-slate-50 focus:border-[#559E2D]'
     : feedback.status === 'exact'
-      ? 'bg-[#EDF7ED] dark:bg-[#112B1C] border-[#2E7D32] dark:border-emerald-500 text-[#1B5E20] dark:text-emerald-100'
+      ? 'answer-opt-correct'
       : feedback.status === 'partial'
         ? 'bg-amber-50 dark:bg-[#2E2110] border-amber-500 dark:border-amber-400 text-amber-950 dark:text-amber-100'
-        : 'bg-red-50 dark:bg-[#3A151A] border-[#C62828] dark:border-red-500 text-[#991B1B] dark:text-red-100';
+        : 'answer-opt-wrong';
 
   const feedbackBoxToneClass = !feedback
     ? ''

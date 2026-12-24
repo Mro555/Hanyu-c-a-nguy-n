@@ -501,9 +501,9 @@ export function WarmupSlide({
                       onClick={() => handleMatchIconClick(item.id)}
                       className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md border text-left transition-all cursor-pointer ${
                         isMatched
-                          ? 'bg-[#E8F5E9] border-[#559E2D]'
+                          ? 'answer-opt-correct'
                           : isWrong
-                            ? 'bg-red-50 border-[#D32F2F]'
+                            ? 'answer-opt-wrong'
                             : selectedWordId
                               ? 'bg-white border-[#4FC3F7] hover:bg-[#E1F5FE]'
                               : 'bg-white border-slate-200 hover:border-slate-300'
@@ -517,7 +517,7 @@ export function WarmupSlide({
                           {item.meaning}
                         </p>
                         {isMatched && (
-                          <p className="text-[11px] font-cn font-bold text-[#D32F2F]">
+                          <p className="text-[11px] font-cn font-bold answer-text-correct">
                             → {item.hanzi}
                           </p>
                         )}

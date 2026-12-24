@@ -32,6 +32,7 @@ import {
   isAiSpeechAvailable,
 } from '../../utils/aiListeningPlayer';
 import { AiListeningPlayerBar } from './AiListeningPlayerBar';
+import { VoiceWaveBars } from '../shared/VoiceWaveBars';
 
 type Hsk4HwTab = 'listening' | 'reading' | 'writing';
 
@@ -421,10 +422,11 @@ export const Hsk4WorkbookHomeworkView: React.FC<Hsk4WorkbookHomeworkViewProps> =
                           onClick={() => handlePlaySingleQuestion(idx)}
                           data-testid={`hsk4-listen-play-${q.num}`}
                           data-no-slide-scale="true"
+                          data-voice-aura={isActiveSpeaking ? 'true' : 'false'}
                           aria-label={`Nghe câu ${q.num}`}
                           className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-xl border text-xs font-bold transition-all active:scale-95 disabled:opacity-45 cursor-pointer whitespace-nowrap shrink-0 ${
                             isActiveSpeaking
-                              ? 'bg-[#2E7D32] border-[#1B5E20] text-white shadow-xs'
+                              ? 'voice-aura-active bg-[#2E7D32] border-[#1B5E20] text-white shadow-xs'
                               : 'bg-[#F3FAF0] border-[#8CC63F]/70 text-[#1B5E20] hover:bg-[#559E2D] hover:text-white hover:border-[#559E2D] dark:bg-[#173024] dark:border-[#4ADE80]/40 dark:text-[#86EFAC] dark:hover:bg-[#2E7D32] dark:hover:text-white'
                           }`}
                         >
@@ -434,6 +436,7 @@ export const Hsk4WorkbookHomeworkView: React.FC<Hsk4WorkbookHomeworkViewProps> =
                             }`}
                           />
                           <span>{isActiveSpeaking ? 'Đang đọc…' : 'Nghe câu này'}</span>
+                          {isActiveSpeaking && <VoiceWaveBars tone="white" className="ml-0.5" />}
                         </button>
                       </div>
 
@@ -463,9 +466,10 @@ export const Hsk4WorkbookHomeworkView: React.FC<Hsk4WorkbookHomeworkViewProps> =
                               return (
                                 <div
                                   key={`${q.id}-line-${lineIdx}`}
-                                  className={`rounded-lg px-2.5 py-1.5 transition-colors ${
+                                  data-voice-aura={isCurrentLine ? 'true' : 'false'}
+                                  className={`rounded-lg px-2.5 py-1.5 transition-all ${
                                     isCurrentLine
-                                      ? 'bg-[#E8F5E9] dark:bg-[#193B2A] ring-1 ring-[#559E2D]/50'
+                                      ? 'voice-aura-active bg-[#E8F5E9] dark:bg-[#193B2A] ring-1 ring-[#559E2D]/50'
                                       : 'bg-white/75 dark:bg-slate-800/60'
                                   }`}
                                 >
@@ -520,9 +524,9 @@ export const Hsk4WorkbookHomeworkView: React.FC<Hsk4WorkbookHomeworkViewProps> =
                               onClick={() => handleSelectListening(q.id, opt.key)}
                               className={`text-left rounded-xl border px-3 py-2 transition-colors cursor-pointer flex items-start gap-2.5 ${
                                 isOptCorrect
-                                  ? 'bg-[#DCFCE7] border-[#2E7D32] text-[#14532D] dark:bg-[#193D2C] dark:border-[#4ADE80] dark:text-[#86EFAC]'
+                                  ? 'answer-opt-correct'
                                   : isOptWrongPick
-                                    ? 'bg-red-100 border-[#D32F2F] text-[#B71C1C] dark:bg-[#491F28] dark:border-[#F87171] dark:text-[#FCA5A5]'
+                                    ? 'answer-opt-wrong'
                                     : isSelected
                                       ? 'bg-[#FFF8E1] border-[#F59E0B] text-slate-900 dark:bg-[#2F2513] dark:border-[#FBBF24] dark:text-slate-100'
                                       : 'bg-slate-50/75 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-[#559E2D]'
@@ -532,9 +536,9 @@ export const Hsk4WorkbookHomeworkView: React.FC<Hsk4WorkbookHomeworkViewProps> =
                                 data-no-slide-scale="true"
                                 className={`shrink-0 w-6 h-6 rounded-lg text-xs font-extrabold flex items-center justify-center mt-0.5 ${
                                   isOptCorrect
-                                    ? 'bg-[#2E7D32] text-white'
+                                    ? 'answer-opt-correct-badge'
                                     : isOptWrongPick
-                                      ? 'bg-[#D32F2F] text-white'
+                                      ? 'answer-opt-wrong-badge'
                                       : isSelected
                                         ? 'bg-[#D97706] text-white'
                                         : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600'
@@ -637,9 +641,9 @@ export const Hsk4WorkbookHomeworkView: React.FC<Hsk4WorkbookHomeworkViewProps> =
                           <span
                             className={`inline-flex items-center justify-center min-w-[64px] mx-1 px-2.5 py-0.5 rounded-lg border-b-2 font-extrabold align-baseline ${
                               isCorrect
-                                ? 'bg-[#DCFCE7] border-[#2E7D32] text-[#14532D] dark:bg-[#14532D] dark:text-[#86EFAC]'
+                                ? 'answer-opt-correct'
                                 : isWrong
-                                  ? 'bg-red-100 border-[#D32F2F] text-[#B71C1C] dark:bg-[#491F28] dark:text-[#FCA5A5]'
+                                  ? 'answer-opt-wrong'
                                   : pickedOpt
                                     ? 'bg-[#FFF8E1] border-[#F59E0B] text-slate-900 dark:bg-[#3A2D15] dark:text-[#FDE68A]'
                                     : 'bg-slate-100 border-slate-400 text-slate-400 dark:bg-slate-800 dark:border-slate-500'
@@ -682,9 +686,9 @@ export const Hsk4WorkbookHomeworkView: React.FC<Hsk4WorkbookHomeworkViewProps> =
                             onClick={() => handleSelectReading(q.id, opt.key)}
                             className={`text-left rounded-xl border px-3 py-2 transition-colors cursor-pointer flex items-center gap-2 ${
                               isOptCorrect
-                                ? 'bg-[#DCFCE7] border-[#2E7D32] text-[#14532D] dark:bg-[#193D2C] dark:border-[#4ADE80] dark:text-[#86EFAC]'
+                                ? 'answer-opt-correct'
                                 : isOptWrongPick
-                                  ? 'bg-red-100 border-[#D32F2F] text-[#B71C1C] dark:bg-[#491F28] dark:border-[#F87171] dark:text-[#FCA5A5]'
+                                  ? 'answer-opt-wrong'
                                   : isSelected
                                     ? 'bg-[#FFF8E1] border-[#F59E0B] text-slate-900 dark:bg-[#2F2513] dark:border-[#FBBF24] dark:text-slate-100'
                                     : 'bg-slate-50/75 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-[#559E2D]'
@@ -694,9 +698,9 @@ export const Hsk4WorkbookHomeworkView: React.FC<Hsk4WorkbookHomeworkViewProps> =
                               data-no-slide-scale="true"
                               className={`shrink-0 w-5 h-5 rounded-md text-xs font-extrabold flex items-center justify-center ${
                                 isOptCorrect
-                                  ? 'bg-[#2E7D32] text-white'
+                                  ? 'answer-opt-correct-badge'
                                   : isOptWrongPick
-                                    ? 'bg-[#D32F2F] text-white'
+                                    ? 'answer-opt-wrong-badge'
                                     : isSelected
                                       ? 'bg-[#D97706] text-white'
                                       : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600'

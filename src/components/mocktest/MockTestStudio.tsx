@@ -29,6 +29,7 @@ import { LessonData } from '../../types/lesson';
 import { AdminSrsSummary } from '../../utils/srsEngine';
 import { loadAdminDictationHistory } from '../../utils/dictationEngine';
 import { speakChinese, stopSpeaking } from '../../utils/speech';
+import { VoiceWaveBars } from '../shared/VoiceWaveBars';
 import {
   MAX_LISTENING_PLAYS,
   MOCK_EXAM_MODE_SPECS,
@@ -854,8 +855,15 @@ export function MockTestStudio({
                   )}
 
                   {/* Skill 1: Listening Audio Player (Max 2 plays, zh-CN with BGM ducking) */}
-                  {currentQuestion.skill === 'listening' && currentQuestion.audioText && (
-                    <div className="p-4 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  {currentQuestion.skill === 'listening' && currentQuestion.audioText && (() => {
+                    const isListeningPlaying = speakingQuestionId === currentQuestion.id;
+                    return (
+                    <div
+                      data-voice-aura={isListeningPlaying ? 'true' : 'false'}
+                      className={`p-4 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all ${
+                        isListeningPlaying ? 'voice-aura-active' : ''
+                      }`}
+                    >
                       <div className="flex items-center gap-3">
                         <button
                           type="button"
@@ -869,9 +877,10 @@ export function MockTestStudio({
                           }
                           className="min-h-[44px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-400 dark:disabled:bg-slate-700 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 transition-colors cursor-pointer"
                         >
-                          <Volume2 className="w-4 h-4" />
+                          <Volume2 className="w-4 h-4 shrink-0" />
+                          {isListeningPlaying && <VoiceWaveBars tone="white" />}
                           <span>
-                            {speakingQuestionId === currentQuestion.id
+                            {isListeningPlaying
                               ? 'Đang phát giọng đọc...'
                               : (listeningPlays[currentQuestion.id] ?? 0) >= MAX_LISTENING_PLAYS
                                 ? 'Đã hết 2 lượt nghe'
@@ -891,7 +900,8 @@ export function MockTestStudio({
                         /{MAX_LISTENING_PLAYS} lượt nghe
                       </span>
                     </div>
-                  )}
+                    );
+                  })()}
                 </div>
 
                 {/* Choice Options (Listening / Vocab / Grammar) */}
@@ -1391,25 +1401,29 @@ export function MockTestStudio({
                         </p>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                          <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
-                            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
+                          <div
+                            className={`p-2.5 rounded-lg border ${
+                              rev.isCorrect ? 'answer-opt-correct' : 'answer-opt-wrong'
+                            }`}
+                          >
+                            <span className="text-[11px] font-bold opacity-80 block">
                               Bạn đã chọn:
                             </span>
                             <span
                               className={`font-bold ${
                                 rev.isCorrect
-                                  ? 'text-emerald-700 dark:text-emerald-300'
-                                  : 'text-rose-700 dark:text-rose-300'
+                                  ? 'answer-text-correct'
+                                  : 'answer-text-wrong'
                               }`}
                             >
                               {rev.userAnswerDisplay}
                             </span>
                           </div>
-                          <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
-                            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
+                          <div className="p-2.5 rounded-lg border answer-opt-correct">
+                            <span className="text-[11px] font-bold opacity-80 block">
                               Đáp án đúng:
                             </span>
-                            <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                            <span className="font-bold answer-text-correct">
                               {rev.correctAnswerDisplay}
                             </span>
                           </div>

@@ -27,6 +27,7 @@ interface SlideFrameProps {
   slideDirection?: 'forward' | 'backward' | 'none';
   slideFontSize?: SlideFontSize;
   isMobileMode?: boolean;
+  hideCornerBadgeOnMobile?: boolean;
   swipeDisabled?: boolean;
   onPrev: () => void;
   onNext: () => void;
@@ -152,6 +153,7 @@ export function SlideFrame({
   slideDirection = 'none',
   slideFontSize = 'medium',
   isMobileMode = false,
+  hideCornerBadgeOnMobile = false,
   swipeDisabled = false,
   onPrev,
   onNext,
@@ -419,25 +421,29 @@ export function SlideFrame({
     <footer
       data-testid="slide-nav-footer"
       className={`${
-        isMobileMode ? 'h-[52px] px-2.5 gap-2' : 'h-[50px] sm:h-[52px] px-3.5 sm:px-5 gap-3'
-      } liquid-surface shrink-0 bg-[#F7FBF4] border-t border-[#8CC63F]/50 text-slate-800 flex items-center justify-between z-20 select-none`}
+        isMobileMode
+          ? 'py-1.5 px-2 gap-2'
+          : 'max-md:py-1.5 max-md:px-2 md:h-[50px] lg:h-[52px] md:px-4 gap-2 md:gap-3'
+      } liquid-surface shrink-0 bg-[#F7FBF4] border-t border-slate-200/80 dark:border-slate-700/80 text-slate-800 flex items-center justify-between z-20 select-none`}
     >
       <button
         type="button"
         onClick={onPrev}
         disabled={isFirst}
         aria-label="Slide trước"
-        className={`oppo-water-btn inline-flex items-center justify-center gap-1 ${
-          isMobileMode ? 'min-h-[38px] px-2.5 text-xs' : 'min-h-[36px] px-3 text-xs sm:text-sm'
-        } rounded-xl border text-slate-800 hover:text-[#2E7D32] font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0`}
+        className={`oppo-water-btn inline-flex items-center justify-center gap-0.5 md:gap-1 ${
+          isMobileMode
+            ? 'min-h-[30px] px-2.5 text-[11px] rounded-lg'
+            : 'max-md:min-h-[30px] max-md:px-2.5 max-md:text-[11px] max-md:rounded-lg md:min-h-[36px] md:px-3 md:text-xs lg:text-sm md:rounded-xl'
+        } border text-slate-800 hover:text-[#2E7D32] font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0`}
       >
-        <ChevronLeft className="w-4 h-4" />
+        <ChevronLeft className="w-3.5 h-3.5 md:w-4 md:h-4" />
         <span>Trước</span>
       </button>
 
       {/* Center: Slide Label + Liquid Acrylic Progress Bar + Page Counter */}
-      <div className="flex-1 min-w-0 flex flex-col gap-1 px-1 sm:px-2">
-        <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs font-semibold text-slate-700">
+      <div className="flex-1 min-w-0 flex flex-col gap-0.5 md:gap-1 px-1 sm:px-2">
+        <div className="flex items-center justify-between gap-2 text-[10px] md:text-xs font-semibold text-slate-700 leading-tight">
           <span className="truncate">{slideLabel}</span>
           <span className="tabular-nums shrink-0 font-bold text-[#2E7D32]">
             {slideIndex + 1} / {totalSlides}
@@ -445,7 +451,7 @@ export function SlideFrame({
           </span>
         </div>
         <div
-          className="liquid-progress-track w-full h-1.5 sm:h-2 rounded-full bg-[#DCECD3]/90 overflow-hidden flex"
+          className="liquid-progress-track w-full h-1.5 md:h-2 rounded-full bg-[#DCECD3]/90 overflow-hidden flex"
           role="progressbar"
           aria-valuenow={slideIndex + 1}
           aria-valuemin={1}
@@ -464,12 +470,14 @@ export function SlideFrame({
         onClick={onNext}
         disabled={isLast}
         aria-label="Slide tiếp theo"
-        className={`oppo-water-btn-green inline-flex items-center justify-center gap-1 ${
-          isMobileMode ? 'min-h-[38px] px-3 text-xs' : 'min-h-[36px] px-3.5 text-xs sm:text-sm'
-        } rounded-xl border text-white font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0`}
+        className={`oppo-water-btn-green inline-flex items-center justify-center gap-0.5 md:gap-1 ${
+          isMobileMode
+            ? 'min-h-[30px] px-2.5 text-[11px] rounded-lg'
+            : 'max-md:min-h-[30px] max-md:px-2.5 max-md:text-[11px] max-md:rounded-lg md:min-h-[36px] md:px-3.5 md:text-xs lg:text-sm md:rounded-xl'
+        } border text-white font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0`}
       >
         <span>Sau</span>
-        <ChevronRight className="w-4 h-4" />
+        <ChevronRight className="w-3.5 h-3.5 md:w-4 md:h-4" />
       </button>
     </footer>
   );
@@ -568,14 +576,16 @@ export function SlideFrame({
         ref={canvasRef}
         data-testid="slide-canvas"
         data-view-mode="mobile"
-        className="relative w-full max-w-[430px] mx-auto flex-1 min-h-0 md:flex-none md:h-[min(800px,calc(100dvh-84px))] md:min-h-[480px] md:aspect-[9/16] md:w-auto bg-white border-2 border-[#2E7D32] rounded-2xl shadow-lg overflow-hidden flex flex-col select-text touch-pan-y"
+        className="relative w-full max-w-none md:max-w-[430px] mx-auto flex-1 min-h-0 md:flex-none md:h-[min(800px,calc(100dvh-84px))] md:min-h-[480px] md:aspect-[9/16] md:w-auto bg-white border-0 rounded-none shadow-none md:border-2 md:border-[#2E7D32] md:rounded-2xl md:shadow-lg overflow-hidden flex flex-col select-text touch-pan-y"
       >
-        {/* Compact Logo Badge Top-Right */}
-        <div className="absolute z-20 top-1.5 right-2 pointer-events-none">
-          <div className="scale-90 origin-top-right">
-            <NhatTamBadge size="xs" curriculum={curriculum} />
+        {/* Compact Logo Badge Top-Right (hidden when slide embeds interactive circular logo) */}
+        {!hideCornerBadgeOnMobile && (
+          <div className="absolute z-20 top-1.5 right-2 pointer-events-none">
+            <div className="scale-90 origin-top-right">
+              <NhatTamBadge size="xs" curriculum={curriculum} />
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Scrollable Vertical Content Area */}
         {animatedSlideContent}
@@ -591,13 +601,13 @@ export function SlideFrame({
       ref={canvasRef}
       data-testid="slide-canvas"
       data-view-mode="desktop"
-      className="relative w-[min(100%,1240px,calc((100dvh-76px)*16/9))] max-h-full aspect-video bg-white border-2 border-[#2E7D32] shadow-lg overflow-hidden flex flex-col select-text touch-pan-y"
+      className="relative w-full h-full flex-1 min-h-0 border-0 shadow-none md:flex-none md:h-auto md:w-[min(100%,1240px,calc((100dvh-76px)*16/9))] md:max-h-full md:aspect-video bg-white md:border-2 md:border-[#2E7D32] md:shadow-lg overflow-hidden flex flex-col select-text touch-pan-y"
     >
       {/* Fixed Logo Badge */}
       <div
         className={`absolute z-20 ${
           badgePosition === 'top-left' ? 'top-2.5 left-3' : 'top-1.5 right-3'
-        }`}
+        } ${hideCornerBadgeOnMobile ? 'hidden md:block' : ''}`}
       >
         <NhatTamBadge
           size={badgePosition === 'top-left' ? 'sm' : 'xs'}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookmarkCheck,
   ChevronLeft,
@@ -12,8 +12,15 @@ import {
 import { BookmarkedWord, VocabItem } from '../../types/lesson';
 import { formatPartOfSpeech } from '../../utils/chinese';
 import { speakChinese } from '../../utils/speech';
+import { hapticSuccess } from '../../utils/haptics';
+import { useIsSpeakingText } from '../../hooks/useActiveSpeech';
 import { TonePinyin } from '../shared/TonePinyin';
+import { VoiceWaveBars } from '../shared/VoiceWaveBars';
 import { HoloTiltCard } from '../HoloTiltCard';
+import {
+  MasteredParticles,
+  MasteredParticlesHandle,
+} from '../MasteredParticles';
 
 interface FlashcardModalProps {
   open: boolean;
@@ -50,6 +57,8 @@ export function FlashcardModal({
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [shuffledOrder, setShuffledOrder] = useState<number[] | null>(null);
   const [mastered, setMastered] = useState<Set<string>>(new Set());
+  const cardStageRef = useRef<HTMLDivElement | null>(null);
+  const particlesRef = useRef<MasteredParticlesHandle | null>(null);
 
   const cards: CardItem[] = useMemo(() => {
     const raw: CardItem[] =
@@ -85,9 +94,10 @@ export function FlashcardModal({
     setShuffledOrder(null);
   }, [sourceTab, open]);
 
-  if (!open) return null;
-
   const activeCard = cards[currentIndex] ?? cards[0];
+  const isCardSpeaking = useIsSpeakingText(activeCard?.hanzi);
+
+  if (!open) return null;
 
   const handleFlip = () => {
     const nextFlipped = !flipped;
@@ -121,12 +131,28 @@ export function FlashcardModal({
   };
 
   const toggleMastered = (hanzi: string) => {
+    const willMaster = !mastered.has(hanzi);
     setMastered((prev) => {
       const next = new Set(prev);
       if (next.has(hanzi)) next.delete(hanzi);
       else next.add(hanzi);
       return next;
     });
+    if (willMaster) {
+      hapticSuccess();
+      const rect = cardStageRef.current?.getBoundingClientRect();
+      if (rect) {
+        particlesRef.current?.triggerBurst(
+          { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+          { x: Math.min(window.innerWidth - 64, rect.right - 20), y: Math.max(40, rect.top - 72) },
+          28
+        );
+      }
+      if (cards.length > 1) {
+        setFlipped(false);
+        setCurrentIndex((prev) => (prev + 1) % cards.length);
+      }
+    }
   };
 
   return (
@@ -136,6 +162,7 @@ export function FlashcardModal({
       aria-modal="true"
       aria-label="Ôn tập Flashcard và Sổ từ vựng"
     >
+      <MasteredParticles ref={particlesRef} />
       <div className="w-full max-w-2xl rounded-2xl bg-white border-2 border-[#2E7D32] shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
         <div className="bg-[#559E2D] text-white px-5 py-3.5 flex items-center justify-between">
@@ -227,7 +254,7 @@ export function FlashcardModal({
 
               {/* 3D Flip Card — Outer Holo Tilt isolated from inner rotateY(180deg) flip */}
               <HoloTiltCard foilRoundedClass="rounded-xl">
-              <div className="perspective-1000 w-full h-64">
+              <div ref={cardStageRef} className="perspective-1000 w-full h-64">
                 <div
                   className={`relative w-full h-full transition-transform duration-500 preserve-3d ${
                     flipped ? 'rotate-y-180' : ''
@@ -241,7 +268,10 @@ export function FlashcardModal({
                     <button
                       type="button"
                       onClick={handleFlip}
-                      className="font-cn text-5xl sm:text-6xl font-black text-slate-900 hover:text-[#2E7D32] transition-colors cursor-pointer"
+                      data-voice-aura={isCardSpeaking ? 'true' : 'false'}
+                      className={`font-cn text-5xl sm:text-6xl font-black text-slate-900 hover:text-[#2E7D32] transition-all cursor-pointer rounded-2xl px-3 py-1 ${
+                        isCardSpeaking ? 'voice-aura-active border border-emerald-400/70 bg-emerald-50/45' : ''
+                      }`}
                     >
                       {activeCard.hanzi}
                     </button>
@@ -251,7 +281,8 @@ export function FlashcardModal({
                         onClick={() => speakChinese(activeCard.hanzi, speechRate)}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FF8F00] text-white text-xs font-bold hover:bg-[#E65100] cursor-pointer"
                       >
-                        <Volume2 className="w-3.5 h-3.5" />
+                        <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                        {isCardSpeaking && <VoiceWaveBars tone="white" />}
                         <span>Nghe phát âm</span>
                       </button>
                       <button

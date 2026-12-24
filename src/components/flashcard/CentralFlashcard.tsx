@@ -44,6 +44,13 @@ import {
 import { TonePinyin } from '../shared/TonePinyin';
 import { HanziStrokeBox } from '../shared/HanziStrokeBox';
 import { HoloTiltCard } from '../HoloTiltCard';
+import { hapticSuccess } from '../../utils/haptics';
+import { useIsSpeakingText } from '../../hooks/useActiveSpeech';
+import { VoiceWaveBars } from '../shared/VoiceWaveBars';
+import {
+  MasteredParticles,
+  MasteredParticlesHandle,
+} from '../MasteredParticles';
 
 interface CentralFlashcardProps {
   deck: FlashcardItem[];
@@ -172,6 +179,51 @@ export function CentralFlashcard({
     return { key, state, preview };
   }, [activeCard, curriculum, lessonId, srsMap]);
 
+  // Effect #11 — Mastered Particle Dissolve refs & trigger
+  const cardShellRef = useRef<HTMLDivElement | null>(null);
+  const particlesRef = useRef<MasteredParticlesHandle | null>(null);
+
+  const fireMasteredParticles = useCallback(() => {
+    hapticSuccess();
+    const shellRect = cardShellRef.current?.getBoundingClientRect();
+    const fallbackWidth = typeof window !== 'undefined' ? Math.min(540, window.innerWidth - 32) : 480;
+    const fallbackHeight = 320;
+    const originRect = shellRect
+      ? {
+          left: shellRect.left,
+          top: shellRect.top,
+          width: shellRect.width,
+          height: shellRect.height,
+        }
+      : {
+          left: typeof window !== 'undefined' ? (window.innerWidth - fallbackWidth) / 2 : 120,
+          top: typeof window !== 'undefined' ? Math.max(96, window.innerHeight * 0.24) : 140,
+          width: fallbackWidth,
+          height: fallbackHeight,
+        };
+
+    // Aim toward the top-right progress/goal indicator in the header if present
+    const goalEl =
+      typeof document !== 'undefined'
+        ? (document.querySelector(
+            '[data-testid="flashcard-progress-badge"], [data-testid="daily-goal-bar"], [data-testid="navbar-streak-pill"]'
+          ) as HTMLElement | null)
+        : null;
+    const goalRect = goalEl?.getBoundingClientRect();
+    const targetPoint =
+      goalRect && goalRect.width > 0 && goalRect.height > 0
+        ? {
+            x: goalRect.left + goalRect.width * 0.5,
+            y: goalRect.top + goalRect.height * 0.5,
+          }
+        : {
+            x: typeof window !== 'undefined' ? Math.max(72, window.innerWidth - 96) : 900,
+            y: 48,
+          };
+
+    particlesRef.current?.triggerBurst(originRect, targetPoint, 28);
+  }, []);
+
   const handleSrsRate = useCallback(
     (rating: SrsRating) => {
       if (!isSrsActive || !activeCard) return;
@@ -182,6 +234,7 @@ export function CentralFlashcard({
       if (rating === 'again') {
         onWordWrong?.(activeCard);
       } else if (rating === 'good' || rating === 'easy') {
+        fireMasteredParticles();
         onWordCorrect?.(activeCard);
       }
 
@@ -219,6 +272,7 @@ export function CentralFlashcard({
       onRateSrsCard,
       onWordWrong,
       onWordCorrect,
+      fireMasteredParticles,
     ]
   );
 
@@ -359,6 +413,8 @@ export function CentralFlashcard({
     onWordStudied,
   ]);
 
+  const isCardSpeaking = useIsSpeakingText(activeCard?.hanzi);
+
   if (isSrsActive && deck.length > 0 && !activeCard) {
     const totalRated =
       srsSessionCounts.again +
@@ -470,13 +526,20 @@ export function CentralFlashcard({
     if (status === 'review') {
       onWordWrong?.(activeCard);
     } else {
+      fireMasteredParticles();
       onWordCorrect?.(activeCard);
     }
     if (orderedDeck.length > 1) {
-      setTimeout(() => {
+      if (status === 'known') {
+        // Advance immediately without blocking on the 700ms golden particle dissolve
         setFlipped(false);
         setCurrentIndex((prev) => (prev + 1) % orderedDeck.length);
-      }, 160);
+      } else {
+        setTimeout(() => {
+          setFlipped(false);
+          setCurrentIndex((prev) => (prev + 1) % orderedDeck.length);
+        }, 160);
+      }
     }
   };
 
@@ -535,8 +598,13 @@ export function CentralFlashcard({
     return (
       <div className="flex flex-col items-center justify-center text-center px-4">
         <div
-          className={`font-cn font-black text-slate-900 dark:text-slate-50 leading-tight tracking-tight ${
+          data-voice-aura={isCardSpeaking ? 'true' : 'false'}
+          className={`font-cn font-black text-slate-900 dark:text-slate-50 leading-tight tracking-tight rounded-2xl px-4 py-1.5 transition-all ${
             isMobileMode ? 'text-5xl' : 'text-5xl sm:text-7xl'
+          } ${
+            isCardSpeaking
+              ? 'voice-aura-active border border-emerald-400/70 bg-emerald-50/45 dark:bg-emerald-950/35'
+              : ''
           }`}
         >
           {activeCard.hanzi}
@@ -570,7 +638,14 @@ export function CentralFlashcard({
 
   const renderBackFace = () => (
     <div className="flex flex-col items-center justify-center text-center px-4 w-full max-w-xl mx-auto">
-      <div className="flex items-baseline justify-center gap-2.5 flex-wrap">
+      <div
+        data-voice-aura={isCardSpeaking ? 'true' : 'false'}
+        className={`flex items-baseline justify-center gap-2.5 flex-wrap rounded-2xl px-3 py-1 transition-all ${
+          isCardSpeaking
+            ? 'voice-aura-active border border-emerald-400/70 bg-emerald-50/45 dark:bg-emerald-950/35'
+            : ''
+        }`}
+      >
         <span className="font-cn text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-slate-50">
           {activeCard.hanzi}
         </span>
@@ -647,13 +722,17 @@ export function CentralFlashcard({
 
   return (
     <div className="w-full max-w-3xl mx-auto">
+      <MasteredParticles ref={particlesRef} />
       {/* Main Central Flashcard Frame — Outer 3D Holo Tilt wrapper isolated from inner rotateY(180deg) flip */}
       <HoloTiltCard
         data-testid="flashcard-holo-tilt"
         disabled={showWritePad || showNoteEditor || showCustomize}
         foilRoundedClass="rounded-2xl"
       >
-      <div className="relative rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm transition-colors">
+      <div
+        ref={cardShellRef}
+        className="relative rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm transition-colors"
+      >
         {/* Card Top Bar: Left Customize + Personal Note | Right Write Pad */}
         <div className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-2 border-b border-slate-100 dark:border-slate-700/70">
           <div className="relative flex items-center gap-1.5 flex-wrap">
@@ -1028,7 +1107,8 @@ export function CentralFlashcard({
               aria-label={`Phát âm ${activeCard.hanzi}`}
               className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FF8F00] text-white text-xs font-bold hover:bg-[#E65100] transition-colors cursor-pointer"
             >
-              <Volume2 className="w-3.5 h-3.5" />
+              <Volume2 className="w-3.5 h-3.5 shrink-0" />
+              {isCardSpeaking && <VoiceWaveBars tone="white" />}
               <span>Nghe</span>
             </button>
           </div>
@@ -1163,6 +1243,7 @@ export function CentralFlashcard({
                 type="button"
                 data-testid="flashcard-mark-mastered"
                 onClick={() => {
+                  fireMasteredParticles();
                   onWordStudied?.(activeCard);
                   onWordMastered(activeCard);
                   if (orderedDeck.length > 1) {

@@ -778,9 +778,9 @@ export function ReadingCompMode({
                                 aria-label={`Điền từ nghĩa là ${seg.meaningHint}`}
                                 className={`w-36 sm:w-40 px-2.5 py-1 rounded-lg border-2 font-cn text-base font-extrabold text-center transition-colors placeholder:font-vn placeholder:text-xs placeholder:font-semibold focus:outline-none ${
                                   ok === true
-                                    ? 'bg-[#E8F5E9] dark:bg-emerald-950/60 border-[#2E7D32] text-[#2E7D32] dark:text-emerald-300'
+                                    ? 'answer-opt-correct'
                                     : ok === false
-                                      ? 'bg-red-50 dark:bg-red-950/50 border-[#D32F2F] text-[#D32F2F] dark:text-red-300'
+                                      ? 'answer-opt-wrong'
                                       : isFocused
                                         ? 'bg-white dark:bg-slate-900 border-[#559E2D] text-slate-900 dark:text-slate-50'
                                         : 'bg-slate-50 dark:bg-slate-900/70 border-slate-300 dark:border-slate-600 text-slate-900 dark:text-slate-50 hover:border-[#559E2D]'
@@ -934,11 +934,9 @@ export function ReadingCompMode({
                         'bg-slate-50 dark:bg-slate-900/60 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:border-[#559E2D]';
                       if (checked) {
                         if (isRight) {
-                          cls =
-                            'bg-[#E8F5E9] dark:bg-emerald-950/60 border-[#2E7D32] text-[#2E7D32] dark:text-emerald-300';
+                          cls = 'answer-opt-correct';
                         } else if (isSel) {
-                          cls =
-                            'bg-red-50 dark:bg-red-950/50 border-[#D32F2F] text-[#D32F2F] dark:text-red-300';
+                          cls = 'answer-opt-wrong';
                         }
                       } else if (isSel) {
                         cls =

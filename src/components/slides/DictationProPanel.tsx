@@ -24,6 +24,8 @@ import {
   saveAdminDictationSentenceScore,
 } from '../../utils/dictationEngine';
 import { speakChinese, stopSpeaking } from '../../utils/speech';
+import { useIsSpeakingText } from '../../hooks/useActiveSpeech';
+import { VoiceWaveBars } from '../shared/VoiceWaveBars';
 import { TonePinyin } from '../shared/TonePinyin';
 
 interface DictationProPanelProps {
@@ -87,6 +89,8 @@ export function DictationProPanel({
   }, [historyKey, isAdmin]);
 
   const currentLine = lines[sentenceIndex] ?? lines[0];
+  const isSpeechActiveOnLine = useIsSpeakingText(currentLine?.cn);
+  const effectiveSpeaking = isSpeakingSentence || isSpeechActiveOnLine;
 
   const hintInfo = useMemo(
     () =>
@@ -224,24 +228,32 @@ export function DictationProPanel({
       </div>
 
       {/* Audio Control Deck: Play/Repeat Sentence + Speed 0.75x/1.0x/1.2x + Optional Full MP3 */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#FAFDF8] dark:bg-slate-900/70 border border-emerald-200/70 dark:border-slate-700/80 px-3 py-2.5">
+      <div
+        data-voice-aura={effectiveSpeaking ? 'true' : 'false'}
+        className={`flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#FAFDF8] dark:bg-slate-900/70 border border-emerald-200/70 dark:border-slate-700/80 px-3 py-2.5 transition-all ${
+          effectiveSpeaking ? 'voice-aura-active' : ''
+        }`}
+      >
         <div className="flex items-center flex-wrap gap-2">
           <button
             type="button"
             data-testid="dictation-play-sentence-btn"
             onClick={handleSpeakCurrent}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-colors cursor-pointer ${
-              isSpeakingSentence
+              effectiveSpeaking
                 ? 'bg-[#2E7D32] text-white border-[#2E7D32]'
                 : 'bg-[#559E2D] hover:bg-[#3F7D20] text-white border-[#559E2D]'
             }`}
           >
-            {isSpeakingSentence ? (
-              <Volume2 className="w-3.5 h-3.5 animate-pulse" />
+            {effectiveSpeaking ? (
+              <>
+                <Volume2 className="w-3.5 h-3.5" />
+                <VoiceWaveBars tone="white" />
+              </>
             ) : (
               <Repeat className="w-3.5 h-3.5" />
             )}
-            <span>{isSpeakingSentence ? 'Đang đọc...' : 'Lặp câu'}</span>
+            <span>{effectiveSpeaking ? 'Đang đọc...' : 'Lặp câu'}</span>
           </button>
 
           {/* Speed Segmented Buttons */}

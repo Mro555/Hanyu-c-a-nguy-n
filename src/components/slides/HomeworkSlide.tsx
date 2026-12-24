@@ -42,6 +42,7 @@ import {
 import { InteractiveChineseText } from '../shared/InteractiveChineseText';
 import { AiListeningPlayerBar } from './AiListeningPlayerBar';
 import { HomeworkAudioPlayer, SbtAudioStatus } from './HomeworkAudioPlayer';
+import { VoiceWaveBars } from '../shared/VoiceWaveBars';
 import { Hsk4WorkbookHomeworkView } from './Hsk4WorkbookHomeworkView';
 import SbtMockHomeworkView from './SbtMockHomeworkView';
 
@@ -575,59 +576,83 @@ function GeneratedHomeworkSlideBody({
                           data-no-slide-scale="true"
                           className="flex items-center gap-1.5 shrink-0 self-end sm:self-start"
                         >
-                          {isAiMode && (
-                            <button
-                              type="button"
-                              disabled={!aiSpeechSupported}
-                              aria-label={`Nghe câu ${idx + 1}`}
-                              onClick={() => {
-                                const item = generatedAiQueue[idx];
-                                if (!item) return;
-                                aiControllerRef.current?.setRate(aiSpeed);
-                                aiControllerRef.current?.playSingleQuestion(idx, item);
-                              }}
-                              className={`inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 rounded-lg border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                                aiPlayback.status === 'playing' &&
-                                aiPlayback.activeQuestionId === q.id
-                                  ? 'bg-[#2E7D32] border-[#1B5E20] text-white'
-                                  : 'bg-[#F3FAF0] dark:bg-[#173024] border-[#8CC63F]/70 dark:border-[#4ADE80]/40 text-[#1B5E20] dark:text-[#86EFAC] hover:bg-[#559E2D] hover:text-white'
-                              }`}
-                            >
-                              <Volume2 className="w-3.5 h-3.5 shrink-0" />
-                              <span>Nghe</span>
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            aria-pressed={picked === true}
-                            aria-label={`Câu ${idx + 1}: Đúng`}
-                            data-testid={`hw-tf-${idx}-true`}
-                            onClick={() => handleSetTrueFalse(q.id, true)}
-                            className={`inline-flex items-center gap-1 min-h-[36px] px-3 py-1 rounded-lg border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                              picked === true
-                                ? 'bg-[#559E2D] border-[#2E7D32] text-white'
-                                : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:border-[#559E2D]'
-                            }`}
-                          >
-                            <Check className="w-3.5 h-3.5" />
-                            <span>Đúng</span>
-                          </button>
+                          {isAiMode && (() => {
+                            const isAiQPlaying =
+                              aiPlayback.status === 'playing' &&
+                              aiPlayback.activeQuestionId === q.id;
+                            return (
+                              <button
+                                type="button"
+                                disabled={!aiSpeechSupported}
+                                aria-label={`Nghe câu ${idx + 1}`}
+                                data-voice-aura={isAiQPlaying ? 'true' : 'false'}
+                                onClick={() => {
+                                  const item = generatedAiQueue[idx];
+                                  if (!item) return;
+                                  aiControllerRef.current?.setRate(aiSpeed);
+                                  aiControllerRef.current?.playSingleQuestion(idx, item);
+                                }}
+                                className={`inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 rounded-lg border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                                  isAiQPlaying
+                                    ? 'voice-aura-active bg-[#2E7D32] border-[#1B5E20] text-white'
+                                    : 'bg-[#F3FAF0] dark:bg-[#173024] border-[#8CC63F]/70 dark:border-[#4ADE80]/40 text-[#1B5E20] dark:text-[#86EFAC] hover:bg-[#559E2D] hover:text-white'
+                                }`}
+                              >
+                                <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                                {isAiQPlaying && <VoiceWaveBars tone="white" />}
+                                <span>Nghe</span>
+                              </button>
+                            );
+                          })()}
+                          {(() => {
+                            const trueCorrect = submitted && q.isTrue === true;
+                            const trueWrong = submitted && picked === true && q.isTrue !== true;
+                            const falseCorrect = submitted && q.isTrue === false;
+                            const falseWrong = submitted && picked === false && q.isTrue !== false;
+                            return (
+                              <>
+                                <button
+                                  type="button"
+                                  aria-pressed={picked === true}
+                                  aria-label={`Câu ${idx + 1}: Đúng`}
+                                  data-testid={`hw-tf-${idx}-true`}
+                                  onClick={() => handleSetTrueFalse(q.id, true)}
+                                  className={`inline-flex items-center gap-1 min-h-[36px] px-3 py-1 rounded-lg border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                                    trueCorrect
+                                      ? 'answer-opt-correct'
+                                      : trueWrong
+                                        ? 'answer-opt-wrong'
+                                        : picked === true
+                                          ? 'bg-[#FFF8E1] dark:bg-[#2F2513] border-[#F59E0B] text-amber-900 dark:text-amber-200'
+                                          : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:border-[#559E2D]'
+                                  }`}
+                                >
+                                  <Check className="w-3.5 h-3.5" />
+                                  <span>Đúng</span>
+                                </button>
 
-                          <button
-                            type="button"
-                            aria-pressed={picked === false}
-                            aria-label={`Câu ${idx + 1}: Sai`}
-                            data-testid={`hw-tf-${idx}-false`}
-                            onClick={() => handleSetTrueFalse(q.id, false)}
-                            className={`inline-flex items-center gap-1 min-h-[36px] px-3 py-1 rounded-lg border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                              picked === false
-                                ? 'bg-[#D32F2F] border-red-700 text-white'
-                                : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:border-[#D32F2F]'
-                            }`}
-                          >
-                            <X className="w-3.5 h-3.5" />
-                            <span>Sai</span>
-                          </button>
+                                <button
+                                  type="button"
+                                  aria-pressed={picked === false}
+                                  aria-label={`Câu ${idx + 1}: Sai`}
+                                  data-testid={`hw-tf-${idx}-false`}
+                                  onClick={() => handleSetTrueFalse(q.id, false)}
+                                  className={`inline-flex items-center gap-1 min-h-[36px] px-3 py-1 rounded-lg border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                                    falseCorrect
+                                      ? 'answer-opt-correct'
+                                      : falseWrong
+                                        ? 'answer-opt-wrong'
+                                        : picked === false
+                                          ? 'bg-[#FFF8E1] dark:bg-[#2F2513] border-[#F59E0B] text-amber-900 dark:text-amber-200'
+                                          : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:border-[#559E2D]'
+                                  }`}
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                  <span>Sai</span>
+                                </button>
+                              </>
+                            );
+                          })()}
                         </div>
                       </div>
 
@@ -722,30 +747,36 @@ function GeneratedHomeworkSlideBody({
                             </p>
                           )}
                         </div>
-                        {isAiMode && (
-                          <button
-                            type="button"
-                            disabled={!aiSpeechSupported}
-                            data-no-slide-scale="true"
-                            aria-label={`Nghe câu ${homework.listening.trueFalse.length + idx + 1}`}
-                            onClick={() => {
-                              const qIdx = homework.listening.trueFalse.length + idx;
-                              const item = generatedAiQueue[qIdx];
-                              if (!item) return;
-                              aiControllerRef.current?.setRate(aiSpeed);
-                              aiControllerRef.current?.playSingleQuestion(qIdx, item);
-                            }}
-                            className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                              aiPlayback.status === 'playing' &&
-                              aiPlayback.activeQuestionId === q.id
-                                ? 'bg-[#2E7D32] border-[#1B5E20] text-white'
-                                : 'bg-[#F3FAF0] dark:bg-[#173024] border-[#8CC63F]/70 dark:border-[#4ADE80]/40 text-[#1B5E20] dark:text-[#86EFAC] hover:bg-[#559E2D] hover:text-white'
-                            }`}
-                          >
-                            <Volume2 className="w-3.5 h-3.5 shrink-0" />
-                            <span>Nghe câu này</span>
-                          </button>
-                        )}
+                        {isAiMode && (() => {
+                          const isAiQPlaying =
+                            aiPlayback.status === 'playing' &&
+                            aiPlayback.activeQuestionId === q.id;
+                          return (
+                            <button
+                              type="button"
+                              disabled={!aiSpeechSupported}
+                              data-no-slide-scale="true"
+                              aria-label={`Nghe câu ${homework.listening.trueFalse.length + idx + 1}`}
+                              data-voice-aura={isAiQPlaying ? 'true' : 'false'}
+                              onClick={() => {
+                                const qIdx = homework.listening.trueFalse.length + idx;
+                                const item = generatedAiQueue[qIdx];
+                                if (!item) return;
+                                aiControllerRef.current?.setRate(aiSpeed);
+                                aiControllerRef.current?.playSingleQuestion(qIdx, item);
+                              }}
+                              className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                                isAiQPlaying
+                                  ? 'voice-aura-active bg-[#2E7D32] border-[#1B5E20] text-white'
+                                  : 'bg-[#F3FAF0] dark:bg-[#173024] border-[#8CC63F]/70 dark:border-[#4ADE80]/40 text-[#1B5E20] dark:text-[#86EFAC] hover:bg-[#559E2D] hover:text-white'
+                              }`}
+                            >
+                              <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                              {isAiQPlaying && <VoiceWaveBars tone="white" />}
+                              <span>Nghe câu này</span>
+                            </button>
+                          );
+                        })()}
                       </div>
 
                       <div
@@ -768,9 +799,9 @@ function GeneratedHomeworkSlideBody({
                               onClick={() => handleSetListeningMcq(q.id, opt.key)}
                               className={`text-left rounded-lg border px-3 py-2 transition-colors cursor-pointer flex items-start gap-2 ${
                                 isOptCorrect
-                                  ? 'bg-[#DCFCE7] border-[#2E7D32] text-[#14532D] dark:bg-[#193D2C] dark:border-[#4ADE80] dark:text-[#86EFAC]'
+                                  ? 'answer-opt-correct'
                                   : isOptWrongPick
-                                    ? 'bg-red-100 border-[#D32F2F] text-[#B71C1C] dark:bg-[#491F28] dark:border-[#F87171] dark:text-[#FCA5A5]'
+                                    ? 'answer-opt-wrong'
                                     : isSelected
                                       ? 'bg-[#FFF8E1] border-[#F59E0B] text-slate-900 dark:bg-[#2F2513] dark:border-[#FBBF24] dark:text-slate-100'
                                       : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-[#559E2D]'
@@ -780,9 +811,9 @@ function GeneratedHomeworkSlideBody({
                                 data-no-slide-scale="true"
                                 className={`shrink-0 w-5 h-5 rounded-md text-xs font-extrabold flex items-center justify-center mt-0.5 ${
                                   isOptCorrect
-                                    ? 'bg-[#2E7D32] text-white'
+                                    ? 'answer-opt-correct-badge'
                                     : isOptWrongPick
-                                      ? 'bg-[#D32F2F] text-white'
+                                      ? 'answer-opt-wrong-badge'
                                       : isSelected
                                         ? 'bg-[#D97706] text-white'
                                         : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600'
@@ -1190,9 +1221,9 @@ function GeneratedHomeworkSlideBody({
                               onClick={() => handleSetGrammarMcq(q.id, opt.key)}
                               className={`text-left rounded-lg border px-3 py-2 transition-colors cursor-pointer flex items-start gap-2 ${
                                 isOptCorrect
-                                  ? 'bg-[#DCFCE7] border-[#2E7D32] text-[#14532D] dark:bg-[#193D2C] dark:border-[#4ADE80] dark:text-[#86EFAC]'
+                                  ? 'answer-opt-correct'
                                   : isOptWrongPick
-                                    ? 'bg-red-100 border-[#D32F2F] text-[#B71C1C] dark:bg-[#491F28] dark:border-[#F87171] dark:text-[#FCA5A5]'
+                                    ? 'answer-opt-wrong'
                                     : isSelected
                                       ? 'bg-[#FFF8E1] border-[#F59E0B] text-slate-900 dark:bg-[#2F2513] dark:border-[#FBBF24] dark:text-slate-100'
                                       : 'bg-slate-50/70 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-[#559E2D]'
@@ -1202,9 +1233,9 @@ function GeneratedHomeworkSlideBody({
                                 data-no-slide-scale="true"
                                 className={`shrink-0 w-5 h-5 rounded-md text-xs font-extrabold flex items-center justify-center mt-0.5 ${
                                   isOptCorrect
-                                    ? 'bg-[#2E7D32] text-white'
+                                    ? 'answer-opt-correct-badge'
                                     : isOptWrongPick
-                                      ? 'bg-[#D32F2F] text-white'
+                                      ? 'answer-opt-wrong-badge'
                                       : isSelected
                                         ? 'bg-[#D97706] text-white'
                                         : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600'

@@ -636,9 +636,9 @@ const SbtMockHomeworkView: React.FC<SbtMockHomeworkViewProps> = ({
                                 onClick={() => handleSelectMatch(q.num, key)}
                                 className={`w-8 h-8 rounded-lg border text-xs font-extrabold transition-colors cursor-pointer ${
                                   isKeyCorrect
-                                    ? 'bg-[#2E7D32] border-[#1B5E20] text-white'
+                                    ? 'answer-opt-correct-badge'
                                     : isKeyWrongPick
-                                      ? 'bg-[#D32F2F] border-[#B71C1C] text-white'
+                                      ? 'answer-opt-wrong-badge'
                                       : isSelected
                                         ? 'bg-[#D97706] border-[#B45309] text-white'
                                         : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:border-[#559E2D]'
@@ -779,9 +779,9 @@ const SbtMockHomeworkView: React.FC<SbtMockHomeworkViewProps> = ({
                                   <span
                                     className={`inline-flex items-center justify-center min-w-[4.5rem] px-2 py-0.5 mx-1 rounded-md border-b-2 text-center font-bold align-baseline ${
                                       isCorrect
-                                        ? 'bg-[#DCFCE7] border-[#2E7D32] text-[#14532D] dark:bg-[#193D2C] dark:border-[#4ADE80] dark:text-[#86EFAC]'
+                                        ? 'answer-opt-correct'
                                         : isWrong
-                                          ? 'bg-red-100 border-[#D32F2F] text-[#B71C1C] dark:bg-[#491F28] dark:border-[#F87171] dark:text-[#FCA5A5]'
+                                          ? 'answer-opt-wrong'
                                           : picked
                                             ? 'bg-[#FFF8E1] border-[#D97706] text-[#92400E] dark:bg-[#2F2513] dark:border-[#FBBF24] dark:text-[#FCD34D]'
                                             : 'bg-slate-100 dark:bg-slate-800 border-slate-400 dark:border-slate-500 text-slate-400'
@@ -816,9 +816,9 @@ const SbtMockHomeworkView: React.FC<SbtMockHomeworkViewProps> = ({
                                 onClick={() => handleSelectFill(q.num, key)}
                                 className={`w-8 h-8 rounded-lg border text-xs font-extrabold transition-colors cursor-pointer ${
                                   isKeyCorrect
-                                    ? 'bg-[#2E7D32] border-[#1B5E20] text-white'
+                                    ? 'answer-opt-correct-badge'
                                     : isKeyWrongPick
-                                      ? 'bg-[#D32F2F] border-[#B71C1C] text-white'
+                                      ? 'answer-opt-wrong-badge'
                                       : isSelected
                                         ? 'bg-[#D97706] border-[#B45309] text-white'
                                         : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:border-[#D97706]'
@@ -964,9 +964,9 @@ const SbtMockHomeworkView: React.FC<SbtMockHomeworkViewProps> = ({
                                       }
                                       className={`text-left rounded-lg border px-2.5 py-2 transition-colors cursor-pointer flex items-center gap-2 ${
                                         isOptCorrect
-                                          ? 'bg-[#DCFCE7] border-[#2E7D32] text-[#14532D] dark:bg-[#193D2C] dark:border-[#4ADE80] dark:text-[#86EFAC]'
+                                          ? 'answer-opt-correct'
                                           : isOptWrongPick
-                                            ? 'bg-red-100 border-[#D32F2F] text-[#B71C1C] dark:bg-[#491F28] dark:border-[#F87171] dark:text-[#FCA5A5]'
+                                            ? 'answer-opt-wrong'
                                             : isSelected
                                               ? 'bg-[#FFF8E1] border-[#F59E0B] text-slate-900 dark:bg-[#2F2513] dark:border-[#FBBF24] dark:text-slate-100'
                                               : 'bg-white dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-[#0277BD]'
@@ -976,9 +976,9 @@ const SbtMockHomeworkView: React.FC<SbtMockHomeworkViewProps> = ({
                                         data-no-slide-scale="true"
                                         className={`shrink-0 w-5 h-5 rounded-md text-xs font-extrabold flex items-center justify-center ${
                                           isOptCorrect
-                                            ? 'bg-[#2E7D32] text-white'
+                                            ? 'answer-opt-correct-badge'
                                             : isOptWrongPick
-                                              ? 'bg-[#D32F2F] text-white'
+                                              ? 'answer-opt-wrong-badge'
                                               : isSelected
                                                 ? 'bg-[#D97706] text-white'
                                                 : 'bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600'
@@ -1100,9 +1100,9 @@ const SbtMockHomeworkView: React.FC<SbtMockHomeworkViewProps> = ({
                                 onKeyDown={(e) => e.stopPropagation()}
                                 className={`w-16 h-9 rounded-lg border-2 text-center font-cn text-lg font-extrabold outline-none transition-colors ${
                                   isCorrect
-                                    ? 'bg-[#DCFCE7] border-[#2E7D32] text-[#14532D] dark:bg-[#193D2C] dark:border-[#4ADE80] dark:text-[#86EFAC]'
+                                    ? 'answer-opt-correct'
                                     : isWrong
-                                      ? 'bg-red-100 border-[#D32F2F] text-[#B71C1C] dark:bg-[#491F28] dark:border-[#F87171] dark:text-[#FCA5A5]'
+                                      ? 'answer-opt-wrong'
                                       : 'bg-[#FAFDF8] dark:bg-slate-900 border-[#559E2D]/50 dark:border-slate-600 text-slate-900 dark:text-white focus:border-[#559E2D]'
                                 }`}
                               />

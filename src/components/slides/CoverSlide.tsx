@@ -8,6 +8,9 @@ import {
 import { COVER_AIRPORT_IMAGE } from '../../data/lessonsData';
 import { CURRICULUM_META } from '../../utils/curriculum';
 import { speakChinese } from '../../utils/speech';
+import { useIsSpeakingText } from '../../hooks/useActiveSpeech';
+import { HanziScrambleText } from '../HanziScrambleText';
+import { VoiceWaveBars } from '../shared/VoiceWaveBars';
 import { InteractiveChineseText } from '../shared/InteractiveChineseText';
 
 interface CoverSlideProps {
@@ -48,6 +51,9 @@ export function CoverSlide({
         : 'HSK 4 Hạ · Tập 4B'
       : null;
 
+  const isTitleSpeaking = useIsSpeakingText(lesson.titleCn);
+  const scrambleTriggerKey = `${activeCurriculum}-${lesson.id}-${lesson.titleCn}`;
+
   if (isMobileMode) {
     return (
       <div
@@ -64,16 +70,27 @@ export function CoverSlide({
           {volumeLabel ? ` · ${volumeLabel}` : ''}
         </p>
 
-        <div className="mt-3 flex flex-col items-center gap-2">
+        <div
+          data-voice-aura={isTitleSpeaking ? 'true' : 'false'}
+          className={`mt-3 flex flex-col items-center gap-2 rounded-2xl px-3 py-1.5 transition-all ${
+            isTitleSpeaking ? 'voice-aura-active border border-emerald-400/70 bg-emerald-50/40 dark:bg-emerald-950/30' : ''
+          }`}
+        >
           <h1 className="font-cn text-3xl font-extrabold text-slate-900 dark:text-slate-50 leading-snug tracking-tight">
-            <InteractiveChineseText
+            <HanziScrambleText
               text={lesson.titleCn}
-              dict={dict}
-              vocabSet={vocabSet}
-              pinyinMode="none"
-              textSizeClass="text-[30px] font-extrabold leading-snug"
-              onWordClick={onWordClick}
-            />
+              triggerKey={scrambleTriggerKey}
+              testId="cover-hanzi-scramble"
+            >
+              <InteractiveChineseText
+                text={lesson.titleCn}
+                dict={dict}
+                vocabSet={vocabSet}
+                pinyinMode="none"
+                textSizeClass="text-[30px] font-extrabold leading-snug"
+                onWordClick={onWordClick}
+              />
+            </HanziScrambleText>
           </h1>
 
           <button
@@ -83,6 +100,7 @@ export function CoverSlide({
             className="inline-flex items-center gap-1.5 px-4 min-h-[40px] rounded-full bg-[#FF8F00] text-white text-xs font-bold hover:bg-[#E65100] shadow-xs transition-colors cursor-pointer"
           >
             <Volume2 className="w-4 h-4" />
+            {isTitleSpeaking && <VoiceWaveBars tone="white" />}
             <span>Nghe tiêu đề</span>
           </button>
         </div>
@@ -182,24 +200,36 @@ export function CoverSlide({
           {volumeLabel ? ` · ${volumeLabel}` : ''}
         </div>
 
-        <div className="flex items-start gap-3">
+        <div
+          data-voice-aura={isTitleSpeaking ? 'true' : 'false'}
+          className={`flex items-start gap-3 rounded-2xl px-2.5 py-1.5 -mx-2.5 transition-all ${
+            isTitleSpeaking ? 'voice-aura-active border border-emerald-400/70 bg-emerald-50/45 dark:bg-emerald-950/30' : ''
+          }`}
+        >
           <h1 className="font-cn text-3xl sm:text-5xl font-extrabold text-slate-900 leading-tight tracking-tight">
-            <InteractiveChineseText
+            <HanziScrambleText
               text={lesson.titleCn}
-              dict={dict}
-              vocabSet={vocabSet}
-              pinyinMode="none"
-              textSizeClass="text-3xl sm:text-[42px] font-extrabold"
-              onWordClick={onWordClick}
-            />
+              triggerKey={scrambleTriggerKey}
+              testId="cover-hanzi-scramble"
+            >
+              <InteractiveChineseText
+                text={lesson.titleCn}
+                dict={dict}
+                vocabSet={vocabSet}
+                pinyinMode="none"
+                textSizeClass="text-3xl sm:text-[42px] font-extrabold"
+                onWordClick={onWordClick}
+              />
+            </HanziScrambleText>
           </h1>
           <button
             type="button"
             onClick={() => speakChinese(lesson.titleCn, speechRate)}
             aria-label="Nghe đọc tiêu đề bài học"
-            className="mt-1 shrink-0 w-9 h-9 rounded-full bg-[#FF8F00] text-white hover:bg-[#E65100] flex items-center justify-center shadow-sm transition-colors cursor-pointer"
+            className="mt-1 shrink-0 min-w-9 h-9 px-2 rounded-full bg-[#FF8F00] text-white hover:bg-[#E65100] inline-flex items-center justify-center gap-1 shadow-sm transition-colors cursor-pointer"
           >
             <Volume2 className="w-4 h-4" />
+            {isTitleSpeaking && <VoiceWaveBars tone="white" />}
           </button>
         </div>
 
