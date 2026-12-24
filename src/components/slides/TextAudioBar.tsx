@@ -245,126 +245,137 @@ export function TextAudioBar({
         </div>
       </div>
 
-      {/* Row 2: Single Ultra-Compact Row containing ALL 7 Controls (-5s | ▶ | +5s | 1x | Pinyin | Dịch | Ngữ pháp) */}
-      <div
-        data-testid="text-audio-controls-row"
-        className="flex items-center justify-between gap-1 flex-nowrap overflow-x-auto no-scrollbar py-0.5"
-      >
-        {/* 1. -5s */}
-        <button
-          type="button"
-          onClick={() => onSkip(-5)}
-          aria-label="Lùi 5 giây"
-          title="Lùi 5 giây (Shift + ←)"
-          data-testid="audio-back-5s"
-          className={`inline-flex items-center justify-center gap-0.5 ${chipPad} ${btnHeight} rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 font-bold text-slate-700 dark:text-slate-200 hover:border-[#559E2D] hover:text-[#2E7D32] dark:hover:text-[#86EFAC] transition-colors cursor-pointer whitespace-nowrap shrink-0`}
-        >
-          <RotateCcw className="w-3 h-3 shrink-0" />
-          <span>-5s</span>
-        </button>
-
-        {/* 2. Play / Pause */}
-        <button
-          type="button"
-          onClick={onTogglePlay}
-          aria-label={isPlaying ? 'Tạm dừng bài khóa' : 'Phát bài khóa'}
-          title={isPlaying ? 'Tạm dừng (Space)' : 'Phát (Space)'}
-          data-testid="audio-play-toggle"
-          className={`inline-flex items-center justify-center ${
-            isMobileMode ? 'w-7 h-7' : 'w-9 h-8'
-          } rounded-lg text-white font-bold shadow-xs transition-colors cursor-pointer shrink-0 ${
-            isPlaying
-              ? 'bg-[#D32F2F] hover:bg-red-700'
-              : 'bg-[#559E2D] hover:bg-[#2E7D32]'
+      {/* Row 2: Single Cohesive Centered Row containing ALL 7 Controls (-5s | ▶ | +5s | 1x | [divider] | Pinyin | Dịch | Ngữ pháp) */}
+      <div className="overflow-x-auto no-scrollbar py-0.5">
+        <div
+          data-testid="text-audio-controls-row"
+          className={`mx-auto w-fit flex items-center justify-center flex-nowrap ${
+            isMobileMode ? 'gap-1' : 'gap-2 sm:gap-2.5'
           }`}
         >
-          {isPlaying ? (
-            <Pause className="w-3.5 h-3.5 fill-current" />
-          ) : (
-            <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
-          )}
-        </button>
-
-        {/* 3. +5s */}
-        <button
-          type="button"
-          onClick={() => onSkip(5)}
-          aria-label="Tiến 5 giây"
-          title="Tiến 5 giây (Shift + →)"
-          data-testid="audio-forward-5s"
-          className={`inline-flex items-center justify-center gap-0.5 ${chipPad} ${btnHeight} rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 font-bold text-slate-700 dark:text-slate-200 hover:border-[#559E2D] hover:text-[#2E7D32] dark:hover:text-[#86EFAC] transition-colors cursor-pointer whitespace-nowrap shrink-0`}
-        >
-          <span>+5s</span>
-          <RotateCw className="w-3 h-3 shrink-0" />
-        </button>
-
-        {/* 4. Speed Selector (1x) */}
-        <button
-          ref={speedTriggerRef}
-          type="button"
-          onClick={handleToggleSpeedMenu}
-          aria-label="Chọn tốc độ đọc"
-          aria-expanded={speedMenuOpen}
-          aria-haspopup="listbox"
-          data-testid="audio-speed-trigger"
-          className={`inline-flex items-center justify-center gap-0.5 ${chipPad} ${btnHeight} rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 font-bold tabular-nums text-slate-700 dark:text-slate-200 hover:border-[#559E2D] transition-colors cursor-pointer whitespace-nowrap shrink-0`}
-        >
-          <span>{speechRate}x</span>
-          <ChevronDown className="w-2.5 h-2.5 opacity-70 shrink-0" />
-        </button>
-
-        {/* 5. Pinyin Compact Toggle Chip */}
-        <button
-          type="button"
-          role="switch"
-          aria-checked={pinyinEnabled}
-          aria-label="Bật hoặc tắt Pinyin"
-          data-testid="text-pinyin-switch"
-          onClick={onTogglePinyin}
-          className={`inline-flex items-center justify-center ${
-            isMobileMode ? 'px-1.5 h-7 text-[10.5px]' : 'px-2.5 h-8 text-[11px]'
-          } rounded-lg border font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-            pinyinEnabled
-              ? 'bg-[#559E2D] border-[#4A8B26] text-white shadow-2xs'
-              : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:border-[#559E2D]'
-          }`}
-        >
-          Pinyin
-        </button>
-
-        {/* 6. Dịch Compact Toggle Chip */}
-        <button
-          type="button"
-          role="switch"
-          aria-checked={showTranslation}
-          aria-label="Bật hoặc tắt Dịch"
-          data-testid="text-translation-switch"
-          onClick={onToggleTranslation}
-          className={`inline-flex items-center justify-center ${
-            isMobileMode ? 'px-1.5 h-7 text-[10.5px]' : 'px-2.5 h-8 text-[11px]'
-          } rounded-lg border font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-            showTranslation
-              ? 'bg-[#559E2D] border-[#4A8B26] text-white shadow-2xs'
-              : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:border-[#559E2D]'
-          }`}
-        >
-          Dịch
-        </button>
-
-        {/* 7. Ngữ pháp Compact Button */}
-        {hasGrammar && (
+          {/* 1. -5s */}
           <button
             type="button"
-            onClick={onOpenGrammar}
-            data-testid="text-grammar-btn"
-            className={`inline-flex items-center justify-center gap-0.5 ${
-              isMobileMode ? 'px-1.5 h-7 text-[10.5px]' : 'px-2.5 h-8 text-[11px]'
-            } rounded-lg border border-[#8CC63F]/60 dark:border-[#4ADE80]/35 bg-[#E8F5E9] dark:bg-[#1A3327] text-[#2E7D32] dark:text-[#86EFAC] font-bold hover:bg-[#DCF0DD] dark:hover:bg-[#224233] transition-colors cursor-pointer whitespace-nowrap shrink-0`}
+            onClick={() => onSkip(-5)}
+            aria-label="Lùi 5 giây"
+            title="Lùi 5 giây (Shift + ←)"
+            data-testid="audio-back-5s"
+            className={`inline-flex items-center justify-center gap-0.5 ${chipPad} ${btnHeight} rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 font-bold text-slate-700 dark:text-slate-200 hover:border-[#559E2D] hover:text-[#2E7D32] dark:hover:text-[#86EFAC] transition-colors cursor-pointer whitespace-nowrap shrink-0`}
           >
-            <BookOpen className="w-3 h-3 shrink-0" />
-            <span>Ngữ pháp</span>
+            <RotateCcw className="w-3 h-3 shrink-0" />
+            <span>-5s</span>
           </button>
-        )}
+
+          {/* 2. Play / Pause */}
+          <button
+            type="button"
+            onClick={onTogglePlay}
+            aria-label={isPlaying ? 'Tạm dừng bài khóa' : 'Phát bài khóa'}
+            title={isPlaying ? 'Tạm dừng (Space)' : 'Phát (Space)'}
+            data-testid="audio-play-toggle"
+            className={`inline-flex items-center justify-center ${
+              isMobileMode ? 'w-7 h-7' : 'w-9 h-8'
+            } rounded-lg text-white font-bold shadow-xs transition-colors cursor-pointer shrink-0 ${
+              isPlaying
+                ? 'bg-[#D32F2F] hover:bg-red-700'
+                : 'bg-[#559E2D] hover:bg-[#2E7D32]'
+            }`}
+          >
+            {isPlaying ? (
+              <Pause className="w-3.5 h-3.5 fill-current" />
+            ) : (
+              <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
+            )}
+          </button>
+
+          {/* 3. +5s */}
+          <button
+            type="button"
+            onClick={() => onSkip(5)}
+            aria-label="Tiến 5 giây"
+            title="Tiến 5 giây (Shift + →)"
+            data-testid="audio-forward-5s"
+            className={`inline-flex items-center justify-center gap-0.5 ${chipPad} ${btnHeight} rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 font-bold text-slate-700 dark:text-slate-200 hover:border-[#559E2D] hover:text-[#2E7D32] dark:hover:text-[#86EFAC] transition-colors cursor-pointer whitespace-nowrap shrink-0`}
+          >
+            <span>+5s</span>
+            <RotateCw className="w-3 h-3 shrink-0" />
+          </button>
+
+          {/* 4. Speed Selector (1x) */}
+          <button
+            ref={speedTriggerRef}
+            type="button"
+            onClick={handleToggleSpeedMenu}
+            aria-label="Chọn tốc độ đọc"
+            aria-expanded={speedMenuOpen}
+            aria-haspopup="listbox"
+            data-testid="audio-speed-trigger"
+            className={`inline-flex items-center justify-center gap-0.5 ${chipPad} ${btnHeight} rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 font-bold tabular-nums text-slate-700 dark:text-slate-200 hover:border-[#559E2D] transition-colors cursor-pointer whitespace-nowrap shrink-0`}
+          >
+            <span>{speechRate}x</span>
+            <ChevronDown className="w-2.5 h-2.5 opacity-70 shrink-0" />
+          </button>
+
+          {/* Subtle vertical divider between audio controls and display toggles */}
+          <span
+            aria-hidden="true"
+            data-testid="text-audio-controls-divider"
+            className="w-px h-4 bg-slate-200 dark:bg-slate-700 shrink-0 mx-0.5"
+          />
+
+          {/* 5. Pinyin Compact Toggle Chip */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={pinyinEnabled}
+            aria-label="Bật hoặc tắt Pinyin"
+            data-testid="text-pinyin-switch"
+            onClick={onTogglePinyin}
+            className={`inline-flex items-center justify-center ${
+              isMobileMode ? 'px-1.5 h-7 text-[10.5px]' : 'px-2.5 h-8 text-[11px]'
+            } rounded-lg border font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              pinyinEnabled
+                ? 'bg-[#559E2D] border-[#4A8B26] text-white shadow-2xs'
+                : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:border-[#559E2D]'
+            }`}
+          >
+            Pinyin
+          </button>
+
+          {/* 6. Dịch Compact Toggle Chip */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={showTranslation}
+            aria-label="Bật hoặc tắt Dịch"
+            data-testid="text-translation-switch"
+            onClick={onToggleTranslation}
+            className={`inline-flex items-center justify-center ${
+              isMobileMode ? 'px-1.5 h-7 text-[10.5px]' : 'px-2.5 h-8 text-[11px]'
+            } rounded-lg border font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              showTranslation
+                ? 'bg-[#559E2D] border-[#4A8B26] text-white shadow-2xs'
+                : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:border-[#559E2D]'
+            }`}
+          >
+            Dịch
+          </button>
+
+          {/* 7. Ngữ pháp Compact Button */}
+          {hasGrammar && (
+            <button
+              type="button"
+              onClick={onOpenGrammar}
+              data-testid="text-grammar-btn"
+              className={`inline-flex items-center justify-center gap-0.5 ${
+                isMobileMode ? 'px-1.5 h-7 text-[10.5px]' : 'px-2.5 h-8 text-[11px]'
+              } rounded-lg border border-[#8CC63F]/60 dark:border-[#4ADE80]/35 bg-[#E8F5E9] dark:bg-[#1A3327] text-[#2E7D32] dark:text-[#86EFAC] font-bold hover:bg-[#DCF0DD] dark:hover:bg-[#224233] transition-colors cursor-pointer whitespace-nowrap shrink-0`}
+            >
+              <BookOpen className="w-3 h-3 shrink-0" />
+              <span>Ngữ pháp</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Speed Selector Popover (anchored to outer barRef so overflow-x-auto never clips it) */}

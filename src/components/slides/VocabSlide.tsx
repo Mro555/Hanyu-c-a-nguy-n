@@ -1,15 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  AlertTriangle,
   Bookmark,
   BookmarkCheck,
-  Check,
   ChevronDown,
   ChevronsDown,
   ChevronUp,
-  Search,
-  StickyNote,
   Volume2,
 } from 'lucide-react';
 import {
@@ -83,20 +79,11 @@ interface VocabExpandedDetailProps {
   pinyinMode: PinyinDisplayMode;
   showTranslation: boolean;
   speechRate: number;
-  isSaved: boolean;
-  isWrongWord: boolean;
-  note: string;
-  isAdmin: boolean;
   showVisuals: boolean;
   activeSpeechText: string | null | undefined;
   activeBodyScrollRef: React.MutableRefObject<HTMLDivElement | null>;
   bodyScrollRefsRef: React.MutableRefObject<Record<number, HTMLDivElement | null>>;
   onScroll: () => void;
-  onToggleBookmark: (vocab: VocabItem) => void;
-  onToggleWrongWord?: (vocab: VocabItem) => void;
-  onSaveNote?: (hanzi: string, note: string) => void;
-  onWordStudied?: (vocab: VocabItem) => void;
-  onHanziLookup: (e: React.MouseEvent<HTMLButtonElement>, item: VocabItem) => void;
   onWordClick: (
     word: string,
     entry: DictionaryEntry,
@@ -113,202 +100,36 @@ function VocabExpandedDetail({
   pinyinMode,
   showTranslation,
   speechRate,
-  isSaved,
-  isWrongWord,
-  note,
-  isAdmin,
   showVisuals,
   activeSpeechText,
   activeBodyScrollRef,
   bodyScrollRefsRef,
   onScroll,
-  onToggleBookmark,
-  onToggleWrongWord,
-  onSaveNote,
-  onWordStudied,
-  onHanziLookup,
   onWordClick,
 }: VocabExpandedDetailProps) {
-  const [isEditingNote, setIsEditingNote] = useState(false);
-  const [draftNote, setDraftNote] = useState(note);
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-
-  useEffect(() => {
-    setDraftNote(note);
-  }, [note, item.hanzi]);
-
-  useEffect(() => {
-    if (isEditingNote && textareaRef.current) {
-      textareaRef.current.focus();
-      const len = textareaRef.current.value.length;
-      textareaRef.current.setSelectionRange(len, len);
-    }
-  }, [isEditingNote]);
-
-  const trimmedNote = note.trim();
-  const hasNote = trimmedNote.length > 0;
-  const isWordSpeaking = matchesActiveSpeechText(activeSpeechText, item.hanzi);
-
-  const handleSaveNote = (e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    onSaveNote?.(item.hanzi, draftNote);
-    setIsEditingNote(false);
-  };
-
-  const handleCancelNote = (e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    setDraftNote(note);
-    setIsEditingNote(false);
-  };
-
-  const renderExamplesAndNote = () => (
-    <div className="space-y-3">
-      {/* 1. Large Word Overview + Quick Actions */}
-      <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-700/45 bg-white/95 dark:bg-slate-900/75 p-3 space-y-2.5">
-        <div className="flex items-start justify-between gap-2.5 flex-wrap">
-          <div className="flex items-start gap-2.5 min-w-0 flex-1">
-            {showVisuals && (
-              <VocabVisualBadge
-                hanzi={item.hanzi}
-                meaning={item.meaning}
-                pos={item.pos}
-                size="md"
-                showCategoryLabel={!compact}
-                className="mt-0.5 shrink-0"
-              />
-            )}
-            <div className="min-w-0 flex-1">
-              <div className="flex items-baseline gap-2.5 flex-wrap">
-                <button
-                  type="button"
-                  data-lookup-trigger="true"
-                  data-testid="vocab-detail-hanzi-btn"
-                  onClick={(e) => onHanziLookup(e, item)}
-                  title="Bấm để mở thẻ tra từ nhanh"
-                  className="font-cn text-2xl sm:text-3xl font-extrabold text-[#D32F2F] dark:text-[#F87171] leading-none hover:underline cursor-pointer text-left"
-                >
-                  {item.hanzi}
-                </button>
-                <span className="text-sm sm:text-base font-bold">
-                  <TonePinyin pinyin={item.pinyin} colored={true} />
-                </span>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#E8F5E9] dark:bg-emerald-950/75 text-[#2E7D32] dark:text-[#86EFAC] border border-emerald-200/80 dark:border-emerald-700/50">
-                  {formatPartOfSpeech(item.pos)}
-                </span>
-              </div>
-              <p className="mt-1.5 text-sm sm:text-[15px] font-bold text-slate-900 dark:text-slate-100 leading-snug">
-                {item.meaning}
-                {item.hanViet && (
-                  <span className="ml-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-                    (Hán-Việt: {item.hanViet})
-                  </span>
-                )}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            data-lookup-trigger="true"
-            onClick={(e) => onHanziLookup(e, item)}
-            aria-label={`Tra từ nhanh ${item.hanzi}`}
-            title="Mở thẻ tra từ nổi"
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:text-[#2E7D32] dark:hover:text-[#86EFAC] text-[11px] font-bold cursor-pointer transition-colors shrink-0"
-          >
-            <Search className="w-3.5 h-3.5 shrink-0" />
-            <span>Tra nhanh</span>
-          </button>
-        </div>
-
-        {/* Action Toolbar: Phát âm | Lưu từ hay sai | Lưu sổ từ | Ghi chú */}
-        <div className="flex items-center flex-wrap gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-          <button
-            type="button"
-            data-testid="vocab-detail-speak-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              onWordStudied?.(item);
-              speakChinese(item.hanzi, speechRate);
-            }}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
-              isWordSpeaking
-                ? 'bg-emerald-600 border-emerald-600 text-white'
-                : 'bg-amber-50 dark:bg-amber-950/50 border-amber-300/80 dark:border-amber-700/60 text-amber-800 dark:text-amber-200 hover:bg-amber-100/80'
-            }`}
-          >
-            <Volume2 className="w-3.5 h-3.5 shrink-0" />
-            {isWordSpeaking && <VoiceWaveBars tone="white" />}
-            <span>Phát âm</span>
-          </button>
-
-          {onToggleWrongWord && (
-            <button
-              type="button"
-              data-testid="vocab-detail-wrong-btn"
-              aria-pressed={isWrongWord}
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleWrongWord(item);
-              }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
-                isWrongWord
-                  ? 'bg-rose-600 border-rose-600 text-white shadow-2xs'
-                  : 'bg-rose-50/80 dark:bg-rose-950/40 border-rose-200/90 dark:border-rose-800/60 text-rose-700 dark:text-rose-200 hover:bg-rose-100/80'
-              }`}
-            >
-              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-              <span>{isWrongWord ? 'Đã lưu từ hay sai' : 'Lưu từ hay sai'}</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            data-testid="vocab-detail-bookmark-btn"
-            aria-pressed={isSaved}
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleBookmark(item);
-            }}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
-              isSaved
-                ? 'bg-[#2E7D32] border-[#2E7D32] text-white'
-                : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-400'
-            }`}
-          >
-            {isSaved ? (
-              <BookmarkCheck className="w-3.5 h-3.5 shrink-0" />
-            ) : (
-              <Bookmark className="w-3.5 h-3.5 shrink-0" />
-            )}
-            <span>{isSaved ? 'Đã lưu sổ từ' : 'Lưu sổ từ'}</span>
-          </button>
-
-          {onSaveNote && (
-            <button
-              type="button"
-              data-testid="vocab-detail-note-btn"
-              onClick={(e) => {
-                e.stopPropagation();
-                setIsEditingNote((prev) => !prev);
-              }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
-                isEditingNote || hasNote
-                  ? 'bg-amber-500 border-amber-500 text-white'
-                  : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-amber-400'
-              }`}
-            >
-              <StickyNote className="w-3.5 h-3.5 shrink-0" />
-              <span>{hasNote ? 'Sửa ghi chú' : 'Ghi chú'}</span>
-            </button>
+  const renderExamplesAndGrammar = () => (
+    <div className="space-y-2.5">
+      {/* 1. Câu ví dụ minh họa */}
+      <div
+        data-testid="vocab-detail-examples"
+        className="rounded-xl border border-slate-200/85 dark:border-slate-700/70 bg-white/95 dark:bg-slate-900/65 p-3 space-y-2"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-bold text-[#2E7D32] dark:text-[#86EFAC] uppercase tracking-wide">
+            Câu ví dụ minh họa
+          </span>
+          {showVisuals && (
+            <VocabVisualBadge
+              hanzi={item.hanzi}
+              meaning={item.meaning}
+              pos={item.pos}
+              size="xs"
+              showCategoryLabel={!compact}
+              className="shrink-0"
+            />
           )}
         </div>
-      </div>
 
-      {/* 2. Example Sentences (Chữ Hán + Pinyin + Nghĩa Việt + Loa) */}
-      <div className="rounded-xl border border-slate-200/85 dark:border-slate-700/70 bg-white/90 dark:bg-slate-900/65 p-3 space-y-2">
-        <div className="text-[11px] font-bold text-[#2E7D32] dark:text-[#86EFAC] uppercase tracking-wide">
-          Câu ví dụ minh họa
-        </div>
         <ol className="space-y-2.5">
           {item.examples.map((ex, exIdx) => {
             const isExSpeaking = matchesActiveSpeechText(activeSpeechText, ex.cn);
@@ -334,7 +155,11 @@ function VocabExpandedDetail({
                         vocabSet={vocabSet}
                         pinyinMode={pinyinMode}
                         highlight={ex.highlight ?? item.hanzi}
-                        textSizeClass={compact ? 'text-[16px] leading-relaxed' : 'text-sm sm:text-[15px]'}
+                        textSizeClass={
+                          compact
+                            ? 'text-[16px] leading-relaxed'
+                            : 'text-[15px] sm:text-base leading-relaxed'
+                        }
                         onWordClick={onWordClick}
                       />
                     </div>
@@ -356,12 +181,12 @@ function VocabExpandedDetail({
                     </button>
                   </div>
                   {pinyinMode !== 'all' && ex.pinyin && (
-                    <p className="text-[11px] sm:text-xs font-semibold mt-0.5">
+                    <p className="text-[11.5px] sm:text-xs font-semibold mt-0.5">
                       <TonePinyin pinyin={ex.pinyin} colored={true} />
                     </p>
                   )}
                   {showTranslation && (
-                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mt-0.5">
+                    <p className="text-xs sm:text-[13px] text-slate-600 dark:text-slate-300 leading-relaxed mt-0.5">
                       {ex.vn}
                     </p>
                   )}
@@ -370,108 +195,24 @@ function VocabExpandedDetail({
             );
           })}
         </ol>
-
-        {item.xiaoyuNote && (
-          <div className="rounded-lg bg-[#FFF8E1] dark:bg-amber-950/45 border border-[#FFC107]/80 dark:border-amber-600/50 px-3 py-2 text-xs">
-            <p className="font-bold text-[#B45309] dark:text-amber-300 mb-0.5">
-              {item.xiaoyuNote.title}
-            </p>
-            <p className="text-slate-700 dark:text-slate-200 leading-snug">
-              {item.xiaoyuNote.content}
-            </p>
-            {item.xiaoyuNote.formula && (
-              <p className="mt-1 font-cn font-semibold text-[#D32F2F] dark:text-rose-300">
-                {item.xiaoyuNote.formula}
-              </p>
-            )}
-          </div>
-        )}
       </div>
 
-      {/* 3. Inline Personal / Admin Note Box */}
-      {onSaveNote && (
+      {/* 2. Ghi chú ngữ pháp / cách dùng (nếu có) */}
+      {item.xiaoyuNote && (
         <div
-          data-testid="vocab-detail-note-section"
-          onClick={(e) => e.stopPropagation()}
-          onMouseDown={(e) => e.stopPropagation()}
-          className="rounded-xl border border-amber-300/80 dark:border-amber-700/55 bg-[#FFFDF2] dark:bg-amber-950/30 p-3"
+          data-testid="vocab-detail-grammar-note"
+          className="rounded-xl bg-[#FFF8E1] dark:bg-amber-950/45 border border-[#FFC107]/80 dark:border-amber-600/50 px-3.5 py-2.5 text-xs sm:text-[13px]"
         >
-          <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#B45309] dark:text-amber-300">
-              <StickyNote className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                {isAdmin ? '🔒 Ghi chú riêng của Admin' : `Ghi chú cá nhân cho “${item.hanzi}”`}
-              </span>
-            </span>
-            {!isEditingNote && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setIsEditingNote(true);
-                }}
-                className="text-[11px] font-bold text-[#2E7D32] dark:text-[#86EFAC] hover:underline cursor-pointer"
-              >
-                {hasNote ? 'Chỉnh sửa' : '+ Thêm ghi chú'}
-              </button>
-            )}
-          </div>
-
-          {isEditingNote ? (
-            <div className="space-y-2">
-              <textarea
-                ref={textareaRef}
-                data-testid="vocab-detail-note-input"
-                rows={2}
-                value={draftNote}
-                onChange={(e) => setDraftNote(e.target.value)}
-                onKeyDown={(e) => {
-                  e.stopPropagation();
-                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                    e.preventDefault();
-                    handleSaveNote();
-                  }
-                }}
-                placeholder="Nhập mẹo nhớ chữ Hán, cụm từ liên quan hoặc ví dụ riêng..."
-                className="w-full resize-y rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2.5 py-2 text-xs leading-relaxed text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#559E2D]"
-              />
-              <div className="flex items-center justify-end gap-1.5">
-                <button
-                  type="button"
-                  onClick={handleCancelNote}
-                  className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="button"
-                  data-testid="vocab-detail-note-save"
-                  onClick={handleSaveNote}
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#559E2D] hover:bg-[#2E7D32] text-white text-xs font-bold cursor-pointer"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                  <span>Lưu ghi chú</span>
-                </button>
-              </div>
-            </div>
-          ) : hasNote ? (
-            <p
-              data-testid="vocab-detail-note-text"
-              className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-wrap break-words"
-            >
-              {trimmedNote}
+          <p className="font-bold text-[#B45309] dark:text-amber-300 mb-0.5">
+            {item.xiaoyuNote.title}
+          </p>
+          <p className="text-slate-700 dark:text-slate-200 leading-relaxed">
+            {item.xiaoyuNote.content}
+          </p>
+          {item.xiaoyuNote.formula && (
+            <p className="mt-1 font-cn font-semibold text-[#D32F2F] dark:text-rose-300">
+              {item.xiaoyuNote.formula}
             </p>
-          ) : (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setIsEditingNote(true);
-              }}
-              className="w-full text-left text-xs text-slate-500 dark:text-slate-400 hover:text-[#2E7D32] dark:hover:text-[#86EFAC] italic cursor-pointer"
-            >
-              Bấm vào đây để thêm ghi chú hoặc mẹo nhớ từ “{item.hanzi}”...
-            </button>
           )}
         </div>
       )}
@@ -507,13 +248,16 @@ function VocabExpandedDetail({
         onScroll={onScroll}
         data-testid="vocab-deck-body"
         className={`vocab-deck-body flex-1 min-h-0 overflow-y-auto overscroll-y-contain slide-scroll border-t ${
-          compact ? 'px-3 pt-2.5 pb-6 space-y-3' : 'px-3.5 pt-3 pb-5'
+          compact ? 'px-3 pt-2.5 pb-7 space-y-2.5' : 'px-3.5 pt-3 pb-6'
         }`}
       >
         {compact ? (
           <>
-            {renderExamplesAndNote()}
-            <div className="rounded-xl border border-slate-200/90 dark:border-slate-700/70 bg-white dark:bg-slate-900/70 p-2.5 flex flex-col items-center">
+            {renderExamplesAndGrammar()}
+            <div
+              data-testid="vocab-detail-stroke-box"
+              className="rounded-xl border border-slate-200/90 dark:border-slate-700/70 bg-white dark:bg-slate-900/70 p-2.5 flex flex-col items-center"
+            >
               <p className="text-xs font-bold text-[#2E7D32] dark:text-[#86EFAC] mb-1.5 tracking-wide">
                 Luyện viết chữ Hán (米字格) · {item.hanzi}
               </p>
@@ -522,12 +266,15 @@ function VocabExpandedDetail({
           </>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
-            <div className="md:col-span-8">{renderExamplesAndNote()}</div>
-            <div className="md:col-span-4 rounded-xl border border-slate-200/85 dark:border-slate-700/70 bg-white dark:bg-slate-900/70 p-3 flex flex-col items-center justify-center sticky top-0">
+            <div className="md:col-span-8">{renderExamplesAndGrammar()}</div>
+            <div
+              data-testid="vocab-detail-stroke-box"
+              className="md:col-span-4 rounded-xl border border-slate-200/85 dark:border-slate-700/70 bg-white dark:bg-slate-900/70 p-3 flex flex-col items-center justify-center sticky top-0"
+            >
               <p className="text-[11px] font-bold text-[#2E7D32] dark:text-[#86EFAC] mb-2 tracking-wide">
                 Luyện viết chữ Hán (米字格)
               </p>
-              <HanziStrokeBox word={item.hanzi} size={116} />
+              <HanziStrokeBox word={item.hanzi} size={120} />
             </div>
           </div>
         )}
@@ -546,15 +293,11 @@ export function VocabSlide({
   speechRate,
   autoPronounce = true,
   bookmarkedSet,
-  wrongWordSet,
-  vocabNotes,
   isAdmin = false,
   showVisuals = false,
   onToggleVisuals,
   isMobileMode = false,
   onToggleBookmark,
-  onToggleWrongWord,
-  onSaveNote,
   onWordStudied,
   onWordClick,
 }: VocabSlideProps) {
@@ -893,7 +636,6 @@ export function VocabSlide({
           {visibleEntries.map(({ item, idx, offset }) => {
             const isActive = idx === activeIdx;
             const isSaved = bookmarkedSet.has(item.hanzi);
-            const isWrongWord = wrongWordSet?.has(item.hanzi) ?? false;
             const isCompressedSpine = activeIdx >= 0 && !isActive;
             const isWordSpeaking = matchesActiveSpeechText(activeSpeech.text, item.hanzi);
 
@@ -912,7 +654,7 @@ export function VocabSlide({
                   isWordSpeaking ? 'voice-aura-active' : ''
                 } ${offset > 0 ? '-mt-1' : ''}`}
               >
-                {/* Card Header Spine — clicking anywhere on row expands/toggles full details */}
+                {/* Card Header Spine — clicking row expands/toggles details; clicking Hanzi opens quick lookup */}
                 <div
                   role="button"
                   tabIndex={0}
@@ -950,13 +692,18 @@ export function VocabSlide({
                           className="self-center"
                         />
                       )}
-                      <span
-                        className={`vocab-deck-hanzi font-cn font-extrabold leading-tight shrink-0 ${
+                      <button
+                        type="button"
+                        data-lookup-trigger="true"
+                        data-testid={`vocab-row-hanzi-${idx}`}
+                        onClick={(e) => handleHanziLookup(e, item)}
+                        title={`Tra nhanh, phát âm & lưu từ ${item.hanzi}`}
+                        className={`vocab-deck-hanzi font-cn font-extrabold leading-tight shrink-0 hover:underline decoration-dotted underline-offset-4 cursor-pointer text-left ${
                           isCompressedSpine ? 'text-lg' : 'text-xl'
                         } ${isActive ? 'text-[#D32F2F]' : 'text-slate-900 dark:text-slate-100'}`}
                       >
                         {item.hanzi}
-                      </span>
+                      </button>
                       <span className="text-xs font-bold shrink-0">
                         <TonePinyin pinyin={item.pinyin} colored={true} />
                       </span>
@@ -1027,7 +774,7 @@ export function VocabSlide({
                   </div>
                 </div>
 
-                {/* Expanded Detail Body (Directly beneath this card's header, never max-h-0 clipped) */}
+                {/* Expanded Detail Body (Streamlined: Examples + Grammar Note + 米字格) */}
                 {isActive && (
                   <VocabExpandedDetail
                     item={item}
@@ -1038,20 +785,11 @@ export function VocabSlide({
                     pinyinMode={pinyinMode}
                     showTranslation={showTranslation}
                     speechRate={speechRate}
-                    isSaved={isSaved}
-                    isWrongWord={isWrongWord}
-                    note={vocabNotes?.[item.hanzi] ?? ''}
-                    isAdmin={isAdmin}
                     showVisuals={showVisuals}
                     activeSpeechText={activeSpeech.text}
                     activeBodyScrollRef={activeBodyScrollRef}
                     bodyScrollRefsRef={bodyScrollRefsRef}
                     onScroll={handleBodyScroll}
-                    onToggleBookmark={onToggleBookmark}
-                    onToggleWrongWord={onToggleWrongWord}
-                    onSaveNote={onSaveNote}
-                    onWordStudied={onWordStudied}
-                    onHanziLookup={handleHanziLookup}
                     onWordClick={onWordClick}
                   />
                 )}
@@ -1118,8 +856,8 @@ export function VocabSlide({
           </span>
           <span className="text-xs text-slate-500 dark:text-slate-400 hidden sm:inline truncate">
             {activeIdx >= 0
-              ? 'Cuộn hoặc bấm dòng từ khác để xem chi tiết, ví dụ, ghi chú & 米字格'
-              : 'Bấm vào bất kỳ dòng từ vựng nào để mở rộng nội dung chi tiết & ví dụ'}
+              ? 'Bấm dòng từ khác để xem ví dụ & 米字格 · Bấm chữ Hán để tra nhanh'
+              : 'Bấm vào dòng từ để mở ví dụ & 米字格 · Bấm trực tiếp chữ Hán để tra nhanh'}
           </span>
         </div>
 
@@ -1195,7 +933,6 @@ export function VocabSlide({
         {visibleEntries.map(({ item, idx, offset }) => {
           const isActive = idx === activeIdx;
           const isSaved = bookmarkedSet.has(item.hanzi);
-          const isWrongWord = wrongWordSet?.has(item.hanzi) ?? false;
           const isWordSpeaking = matchesActiveSpeechText(activeSpeech.text, item.hanzi);
 
           return (
@@ -1213,7 +950,7 @@ export function VocabSlide({
                 isWordSpeaking ? 'voice-aura-active' : ''
               } ${offset > 0 ? '-mt-1' : ''}`}
             >
-              {/* A. Stacked Folder Spine Header Bar (Clicking ANYWHERE on row expands/toggles full details) */}
+              {/* A. Stacked Folder Spine Header Bar (Clicking row expands details; clicking Hanzi opens quick lookup) */}
               <div
                 role="button"
                 tabIndex={0}
@@ -1240,7 +977,7 @@ export function VocabSlide({
                   </span>
                 </div>
 
-                {/* 2. Từ vựng (Clicking word expands the row smoothly!) */}
+                {/* 2. Từ vựng (Clicking directly on Hanzi opens Quick Lookup Popup!) */}
                 <div className="min-w-0 pr-1 flex items-center gap-1.5">
                   {showVisuals && (
                     <VocabVisualBadge
@@ -1250,13 +987,18 @@ export function VocabSlide({
                       size="xs"
                     />
                   )}
-                  <span
-                    className={`vocab-deck-hanzi font-cn text-base sm:text-lg font-extrabold truncate max-w-full block text-left ${
+                  <button
+                    type="button"
+                    data-lookup-trigger="true"
+                    data-testid={`vocab-row-hanzi-${idx}`}
+                    onClick={(e) => handleHanziLookup(e, item)}
+                    title={`Tra nhanh, phát âm & lưu từ ${item.hanzi}`}
+                    className={`vocab-deck-hanzi font-cn text-base sm:text-lg font-extrabold truncate max-w-full block text-left hover:underline decoration-dotted underline-offset-4 cursor-pointer ${
                       isActive ? 'text-[#D32F2F]' : 'text-slate-900 dark:text-slate-100'
                     }`}
                   >
                     {item.hanzi}
-                  </span>
+                  </button>
                 </div>
 
                 {/* 3. Pinyin */}
@@ -1332,7 +1074,7 @@ export function VocabSlide({
                 </div>
               </div>
 
-              {/* B. Expanded Detail Body (Directly underneath this word's header, never max-h-0 clipped) */}
+              {/* B. Expanded Detail Body (Streamlined: Examples + Grammar Note + 米字格) */}
               {isActive && (
                 <VocabExpandedDetail
                   item={item}
@@ -1343,20 +1085,11 @@ export function VocabSlide({
                   pinyinMode={pinyinMode}
                   showTranslation={showTranslation}
                   speechRate={speechRate}
-                  isSaved={isSaved}
-                  isWrongWord={isWrongWord}
-                  note={vocabNotes?.[item.hanzi] ?? ''}
-                  isAdmin={isAdmin}
                   showVisuals={showVisuals}
                   activeSpeechText={activeSpeech.text}
                   activeBodyScrollRef={activeBodyScrollRef}
                   bodyScrollRefsRef={bodyScrollRefsRef}
                   onScroll={handleBodyScroll}
-                  onToggleBookmark={onToggleBookmark}
-                  onToggleWrongWord={onToggleWrongWord}
-                  onSaveNote={onSaveNote}
-                  onWordStudied={onWordStudied}
-                  onHanziLookup={handleHanziLookup}
                   onWordClick={onWordClick}
                 />
               )}
