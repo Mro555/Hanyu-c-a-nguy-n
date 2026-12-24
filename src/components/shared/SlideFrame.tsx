@@ -420,65 +420,63 @@ export function SlideFrame({
   const integratedNavFooter = (
     <footer
       data-testid="slide-nav-footer"
-      className={`${
-        isMobileMode
-          ? 'py-1.5 px-2 gap-2'
-          : 'max-md:py-1.5 max-md:px-2 md:h-[50px] lg:h-[52px] md:px-4 gap-2 md:gap-3'
-      } liquid-surface shrink-0 bg-[#F7FBF4] border-t border-slate-200/80 dark:border-slate-700/80 text-slate-800 flex items-center justify-between z-20 select-none`}
+      className="liquid-surface shrink-0 mt-auto w-full z-20 select-none bg-[#F7FBF4] dark:bg-[#0b1120] border-t border-slate-200/80 dark:border-slate-800 text-slate-800 dark:text-slate-100 pt-1.5 pb-[max(6px,env(safe-area-inset-bottom))] px-2 md:h-[52px] md:py-0 md:px-5 flex items-center justify-center"
     >
-      <button
-        type="button"
-        onClick={onPrev}
-        disabled={isFirst}
-        aria-label="Slide trước"
-        className={`oppo-water-btn inline-flex items-center justify-center gap-0.5 md:gap-1 ${
-          isMobileMode
-            ? 'min-h-[30px] px-2.5 text-[11px] rounded-lg'
-            : 'max-md:min-h-[30px] max-md:px-2.5 max-md:text-[11px] max-md:rounded-lg md:min-h-[36px] md:px-3 md:text-xs lg:text-sm md:rounded-xl'
-        } border text-slate-800 hover:text-[#2E7D32] font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0`}
-      >
-        <ChevronLeft className="w-3.5 h-3.5 md:w-4 md:h-4" />
-        <span>Trước</span>
-      </button>
-
-      {/* Center: Slide Label + Liquid Acrylic Progress Bar + Page Counter */}
-      <div className="flex-1 min-w-0 flex flex-col gap-0.5 md:gap-1 px-1 sm:px-2">
-        <div className="flex items-center justify-between gap-2 text-[10px] md:text-xs font-semibold text-slate-700 leading-tight">
-          <span className="truncate">{slideLabel}</span>
-          <span className="tabular-nums shrink-0 font-bold text-[#2E7D32]">
-            {slideIndex + 1} / {totalSlides}
-            {!isMobileMode && ` (${progressPercent}%)`}
-          </span>
-        </div>
-        <div
-          className="liquid-progress-track w-full h-1.5 md:h-2 rounded-full bg-[#DCECD3]/90 overflow-hidden flex"
-          role="progressbar"
-          aria-valuenow={slideIndex + 1}
-          aria-valuemin={1}
-          aria-valuemax={totalSlides}
-          aria-label="Tiến độ trình chiếu slide"
+      <div className="w-full md:max-w-5xl xl:max-w-[1200px] flex items-center justify-between gap-2 md:gap-3">
+        <button
+          type="button"
+          onClick={onPrev}
+          disabled={isFirst}
+          aria-label="Slide trước"
+          className={`oppo-water-btn inline-flex items-center justify-center gap-0.5 md:gap-1 ${
+            isMobileMode
+              ? 'min-h-[30px] px-2.5 text-[11px] rounded-lg'
+              : 'max-md:min-h-[30px] max-md:px-2.5 max-md:text-[11px] max-md:rounded-lg md:min-h-[36px] md:px-3 md:text-xs lg:text-sm md:rounded-xl'
+          } border text-slate-800 dark:text-slate-100 hover:text-[#2E7D32] dark:hover:text-[#86EFAC] font-bold transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0`}
         >
-          <div
-            className="h-full bg-[#559E2D] ios-progress-fill rounded-full"
-            style={{ width: `${progressPercent}%` }}
-          />
-        </div>
-      </div>
+          <ChevronLeft className="w-3.5 h-3.5 md:w-4 md:h-4" />
+          <span>Trước</span>
+        </button>
 
-      <button
-        type="button"
-        onClick={onNext}
-        disabled={isLast}
-        aria-label="Slide tiếp theo"
-        className={`oppo-water-btn-green inline-flex items-center justify-center gap-0.5 md:gap-1 ${
-          isMobileMode
-            ? 'min-h-[30px] px-2.5 text-[11px] rounded-lg'
-            : 'max-md:min-h-[30px] max-md:px-2.5 max-md:text-[11px] max-md:rounded-lg md:min-h-[36px] md:px-3.5 md:text-xs lg:text-sm md:rounded-xl'
-        } border text-white font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0`}
-      >
-        <span>Sau</span>
-        <ChevronRight className="w-3.5 h-3.5 md:w-4 md:h-4" />
-      </button>
+        {/* Center: Slide Label + Liquid Acrylic Progress Bar + Page Counter */}
+        <div className="flex-1 min-w-0 flex flex-col gap-0.5 md:gap-1 px-1 sm:px-2">
+          <div className="flex items-center justify-between gap-2 text-[10px] md:text-xs font-semibold text-slate-700 dark:text-slate-200 leading-tight">
+            <span className="truncate">{slideLabel}</span>
+            <span className="tabular-nums shrink-0 font-bold text-[#2E7D32] dark:text-[#86EFAC]">
+              {slideIndex + 1} / {totalSlides}
+              {!isMobileMode && ` (${progressPercent}%)`}
+            </span>
+          </div>
+          <div
+            className="liquid-progress-track w-full h-1.5 md:h-2 rounded-full bg-[#DCECD3]/90 dark:bg-slate-800 overflow-hidden flex"
+            role="progressbar"
+            aria-valuenow={slideIndex + 1}
+            aria-valuemin={1}
+            aria-valuemax={totalSlides}
+            aria-label="Tiến độ trình chiếu slide"
+          >
+            <div
+              className="h-full bg-[#559E2D] dark:bg-[#4ADE80] ios-progress-fill rounded-full"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onNext}
+          disabled={isLast}
+          aria-label="Slide tiếp theo"
+          className={`oppo-water-btn-green inline-flex items-center justify-center gap-0.5 md:gap-1 ${
+            isMobileMode
+              ? 'min-h-[30px] px-2.5 text-[11px] rounded-lg'
+              : 'max-md:min-h-[30px] max-md:px-2.5 max-md:text-[11px] max-md:rounded-lg md:min-h-[36px] md:px-3.5 md:text-xs lg:text-sm md:rounded-xl'
+          } border text-white font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0`}
+        >
+          <span>Sau</span>
+          <ChevronRight className="w-3.5 h-3.5 md:w-4 md:h-4" />
+        </button>
+      </div>
     </footer>
   );
 
@@ -493,7 +491,7 @@ export function SlideFrame({
           '--slide-font-scale': String(SLIDE_FONT_SCALE_MAP[slideFontSize]),
         } as React.CSSProperties
       }
-      className="relative flex-1 min-h-0 overflow-hidden flex flex-col"
+      className="relative flex-1 min-h-0 md:min-h-[380px] w-full overflow-hidden flex flex-col"
     >
       {/* Parallax Ambient Depth Layer (trails ~18% slower behind foreground slide) */}
       <div
@@ -517,7 +515,7 @@ export function SlideFrame({
           initial="enter"
           animate="center"
           exit="exit"
-          className="absolute inset-0 z-10 flex flex-col min-h-0 overflow-hidden"
+          className="relative w-full h-full flex-1 min-h-0 z-10 flex flex-col overflow-hidden"
           style={{ willChange: 'transform, opacity' }}
         >
           {children}
@@ -572,53 +570,61 @@ export function SlideFrame({
 
   if (isMobileMode) {
     return (
-      <div
-        ref={canvasRef}
-        data-testid="slide-canvas"
-        data-view-mode="mobile"
-        className="relative w-full max-w-none md:max-w-[430px] mx-auto flex-1 min-h-0 md:flex-none md:h-[min(800px,calc(100dvh-84px))] md:min-h-[480px] md:aspect-[9/16] md:w-auto bg-white border-0 rounded-none shadow-none md:border-2 md:border-[#2E7D32] md:rounded-2xl md:shadow-lg overflow-hidden flex flex-col select-text touch-pan-y"
-      >
-        {/* Compact Logo Badge Top-Right (hidden when slide embeds interactive circular logo) */}
-        {!hideCornerBadgeOnMobile && (
-          <div className="absolute z-20 top-1.5 right-2 pointer-events-none">
-            <div className="scale-90 origin-top-right">
-              <NhatTamBadge size="xs" curriculum={curriculum} />
-            </div>
+      <div className="w-full h-full flex-1 min-h-0 flex flex-col overflow-hidden">
+        <div className="flex-1 min-h-0 w-full flex flex-col md:items-center md:justify-center md:overflow-y-auto p-0 md:px-4 md:py-2.5">
+          <div
+            ref={canvasRef}
+            data-testid="slide-canvas"
+            data-view-mode="mobile"
+            className="relative w-full max-w-none md:max-w-[430px] mx-auto flex-1 min-h-0 md:min-h-[420px] md:max-h-[820px] bg-white border-0 rounded-none shadow-none md:border-2 md:border-[#2E7D32] md:rounded-2xl md:shadow-lg overflow-hidden flex flex-col select-text touch-pan-y"
+          >
+            {/* Compact Logo Badge Top-Right (hidden when slide embeds interactive circular logo) */}
+            {!hideCornerBadgeOnMobile && (
+              <div className="absolute z-20 top-1.5 right-2 pointer-events-none">
+                <div className="scale-90 origin-top-right">
+                  <NhatTamBadge size="xs" curriculum={curriculum} />
+                </div>
+              </div>
+            )}
+
+            {/* Scrollable Vertical Content Area */}
+            {animatedSlideContent}
           </div>
-        )}
+        </div>
 
-        {/* Scrollable Vertical Content Area */}
-        {animatedSlideContent}
-
-        {/* Integrated Navigation Footer */}
+        {/* Bottom Navigation Footer pinned flush to screen bottom */}
         {integratedNavFooter}
       </div>
     );
   }
 
   return (
-    <div
-      ref={canvasRef}
-      data-testid="slide-canvas"
-      data-view-mode="desktop"
-      className="relative w-full h-full flex-1 min-h-0 border-0 shadow-none md:flex-none md:h-auto md:w-[min(100%,1240px,calc((100dvh-76px)*16/9))] md:max-h-full md:aspect-video bg-white md:border-2 md:border-[#2E7D32] md:shadow-lg overflow-hidden flex flex-col select-text touch-pan-y"
-    >
-      {/* Fixed Logo Badge */}
-      <div
-        className={`absolute z-20 ${
-          badgePosition === 'top-left' ? 'top-2.5 left-3' : 'top-1.5 right-3'
-        } ${hideCornerBadgeOnMobile ? 'hidden md:block' : ''}`}
-      >
-        <NhatTamBadge
-          size={badgePosition === 'top-left' ? 'sm' : 'xs'}
-          curriculum={curriculum}
-        />
+    <div className="w-full h-full flex-1 min-h-0 flex flex-col overflow-hidden">
+      <div className="flex-1 min-h-0 w-full flex flex-col md:items-center md:justify-center md:overflow-y-auto p-0 md:px-4 md:py-2.5">
+        <div
+          ref={canvasRef}
+          data-testid="slide-canvas"
+          data-view-mode="desktop"
+          className="relative w-full flex-1 min-h-0 md:max-w-5xl xl:max-w-[1200px] md:min-h-[420px] bg-white border-0 rounded-none shadow-none md:border-2 md:border-[#2E7D32] md:rounded-xl md:shadow-lg overflow-hidden flex flex-col select-text touch-pan-y"
+        >
+          {/* Fixed Logo Badge */}
+          <div
+            className={`absolute z-20 ${
+              badgePosition === 'top-left' ? 'top-2.5 left-3' : 'top-1.5 right-3'
+            } ${hideCornerBadgeOnMobile ? 'hidden md:block' : ''}`}
+          >
+            <NhatTamBadge
+              size={badgePosition === 'top-left' ? 'sm' : 'xs'}
+              curriculum={curriculum}
+            />
+          </div>
+
+          {/* Slide Main Content Area */}
+          {animatedSlideContent}
+        </div>
       </div>
 
-      {/* Slide Main Content Area */}
-      {animatedSlideContent}
-
-      {/* Integrated Navigation Footer */}
+      {/* Bottom Navigation Footer pinned flush to screen bottom */}
       {integratedNavFooter}
     </div>
   );

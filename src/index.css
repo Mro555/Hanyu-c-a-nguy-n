@@ -115,7 +115,7 @@
    Light Mode remains 100% untouched.
    ============================================================================ */
 .dark body {
-  background-color: #0f172a;
+  background-color: #0b1120;
   color: #f8fafc;
 }
 
@@ -134,8 +134,8 @@
 }
 
 .dark [data-testid="slide-nav-footer"] {
-  background-color: #1e2732 !important;
-  border-top-color: #334155 !important;
+  background-color: var(--vip-bg, #0b1120) !important;
+  border-top-color: var(--vip-border, #1e293b) !important;
   color: #f8fafc !important;
 }
 

@@ -9,7 +9,7 @@
  * 4) Bypass (never cache): non-GET, /api/*, Gemini API, YouTube, dev HMR endpoints
  */
 
-const SHELL_CACHE = 'hanyu-shell-cache-v1';
+const SHELL_CACHE = 'hanyu-shell-cache-v2';
 const STATIC_CACHE = 'hanyu-static-cache-v1';
 const AUDIO_CACHE = 'hanyu-audio-cache-v1';
 const ACTIVE_CACHES = [SHELL_CACHE, STATIC_CACHE, AUDIO_CACHE];

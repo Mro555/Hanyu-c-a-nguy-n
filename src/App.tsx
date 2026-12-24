@@ -4,9 +4,7 @@ import {
   ChevronDown,
   Home,
   Layers,
-  Maximize2,
   Menu,
-  Minimize2,
   Music,
   Settings,
   Sparkles,
@@ -50,6 +48,7 @@ import {
   STORAGE_THEME_KEY,
   STORAGE_VIEW_MODE_KEY,
 } from './utils/layoutMode';
+import { applySystemThemeColor } from './utils/themeColorSync';
 import { scheduleWaterDropAction } from './utils/liquidPhysics';
 import { buildLessonSlides, getSectionStartIndices } from './utils/slideBuilder';
 import { stopSpeaking } from './utils/speech';
@@ -566,7 +565,6 @@ export default function App() {
   const [importerOpen, setImporterOpen] = useState(false);
   const [importerTargetId, setImporterTargetId] = useState(4);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
 
   // Admin Pro #4 (SM-2 SRS) & Admin Pro #6 (Selection AI Tutor Drawer)
   const [adminSrsMap, setAdminSrsMap] = useState<AdminSrsMap>(() =>
@@ -1270,6 +1268,11 @@ export default function App() {
   }, [themeMode]);
 
   useEffect(() => {
+    const activeVipId = isAdmin ? adminVipTheme.themeId : 'default';
+    applySystemThemeColor(themeMode, activeVipId);
+  }, [themeMode, isAdmin, adminVipTheme.themeId]);
+
+  useEffect(() => {
     saveTouchEffectMode(touchEffectMode);
   }, [touchEffectMode]);
 
@@ -1475,15 +1478,6 @@ export default function App() {
     };
   }, [activeProfile, isAdmin]);
 
-  // Fullscreen sync
-  useEffect(() => {
-    const onFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
-    };
-    document.addEventListener('fullscreenchange', onFsChange);
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
-  }, []);
-
   const goToSlide = useCallback(
     (nextIndex: number) => {
       stopSpeaking();
@@ -1572,19 +1566,6 @@ export default function App() {
     profileModalOpen,
     aiTutorState.open,
   ]);
-
-  const handleToggleFullscreen = async () => {
-    try {
-      if (!document.fullscreenElement) {
-        await (stageRef.current ?? document.documentElement).requestFullscreen();
-      } else {
-        await document.exitFullscreen();
-      }
-    } catch {
-      // Fallback gracefully if iframe restricts fullscreen API
-      setIsFullscreen((prev) => !prev);
-    }
-  };
 
   const handleUpdateSettings = (patch: Partial<ReadingSettings>) => {
     setReadingSettings((prev) => ({ ...prev, ...patch }));
@@ -2306,13 +2287,11 @@ export default function App() {
     <div
       ref={stageRef}
       data-theme={themeMode}
-      className={`h-dvh overflow-hidden flex flex-col transition-colors ${
+      className={`h-[100dvh] md:h-[100dvh] md:min-h-screen w-full overflow-hidden flex flex-col transition-colors ${
         isDark
-          ? 'bg-[#0F172A] text-slate-100'
-          : isFullscreen
-            ? 'bg-[#1B2A1E] text-slate-900'
-            : 'bg-[#EEF3EC] text-slate-900'
-      } ${isFullscreen ? 'fixed inset-0 z-50' : ''}`}
+          ? 'bg-[#0b1120] text-slate-100'
+          : 'bg-[#EEF3EC] text-slate-900'
+      }`}
     >
       {/* Global ColorOS 17 Luminous Glass & Liquid Physics Layer */}
       <LiquidPhysicsLayer />
@@ -2324,10 +2303,8 @@ export default function App() {
         data-testid="app-header"
         className={`h-[38px] md:h-[52px] shrink-0 px-2 py-1 md:py-0 md:px-3 flex items-center border-b transition-colors z-30 ${
           isDark
-            ? 'bg-[#1E293B] border-[#334155] text-slate-100'
-            : isFullscreen
-              ? 'bg-[#1F3322] border-[#2E7D32] text-white'
-              : 'bg-white border-slate-200/90 text-slate-900'
+            ? 'bg-[#0b1120] border-[#1e293b] text-slate-100'
+            : 'bg-white border-slate-200/90 text-slate-900'
         }`}
       >
         <div className="flex items-center gap-1.5 md:justify-between md:gap-2 w-full min-w-0 overflow-x-auto md:overflow-visible no-scrollbar whitespace-nowrap">
@@ -2345,9 +2322,7 @@ export default function App() {
                 ? 'oppo-water-btn-green text-white'
                 : isDark
                   ? 'oppo-water-btn-soft-green text-[#86EFAC]'
-                  : isFullscreen
-                    ? 'oppo-water-btn text-white'
-                    : 'oppo-water-btn-soft-green text-[#2E7D32]'
+                  : 'oppo-water-btn-soft-green text-[#2E7D32]'
             }`}
           >
             <Home className="w-3.5 h-3.5 shrink-0" />
@@ -2366,11 +2341,7 @@ export default function App() {
             }
             title="Danh sách bài học & chọn HSK 3 / HSK 4"
             className={`oppo-water-btn-soft-green inline-flex items-center justify-center h-[28px] px-2.5 gap-1 rounded-full md:w-auto md:h-auto md:gap-1 md:px-2 md:py-1.5 md:rounded-xl border text-[11px] md:text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-              isDark
-                ? 'text-[#86EFAC]'
-                : isFullscreen
-                  ? 'text-white'
-                  : 'text-[#2E7D32]'
+              isDark ? 'text-[#86EFAC]' : 'text-[#2E7D32]'
             }`}
           >
             <Menu className="w-3.5 h-3.5 shrink-0" />
@@ -2388,7 +2359,6 @@ export default function App() {
               onChange={handleChangeCurriculum}
               variant="header"
               isDark={isDark}
-              isFullscreen={isFullscreen}
             />
           </div>
 
@@ -2403,13 +2373,7 @@ export default function App() {
                 containerRef={sectionNavRef}
                 activeKey={flashcardOpen ? null : currentSlide.section}
                 variant="underline"
-                className={
-                  isDark
-                    ? 'bg-[#86EFAC]'
-                    : isFullscreen
-                      ? 'bg-[#FFC107]'
-                      : 'bg-[#559E2D]'
-                }
+                className={isDark ? 'bg-[#86EFAC]' : 'bg-[#559E2D]'}
               />
               {SECTION_NAV_ITEMS.map((item) => {
                 const isActive = !flashcardOpen && currentSlide.section === item.key;
@@ -2427,14 +2391,10 @@ export default function App() {
                       isActive
                         ? isDark
                           ? 'text-[#86EFAC]'
-                          : isFullscreen
-                            ? 'text-[#FFC107]'
-                            : 'text-[#2E7D32]'
+                          : 'text-[#2E7D32]'
                         : isDark
                           ? 'text-slate-300 hover:text-white'
-                          : isFullscreen
-                            ? 'text-white/75 hover:text-white'
-                            : 'text-slate-600 hover:text-slate-900'
+                          : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
                     {item.label}
@@ -2469,9 +2429,7 @@ export default function App() {
                 ? 'oppo-water-btn-green text-white'
                 : isDark
                   ? 'oppo-water-btn-soft-green text-[#86EFAC]'
-                  : isFullscreen
-                    ? 'oppo-water-btn text-white'
-                    : 'oppo-water-btn-soft-green text-[#2E7D32]'
+                  : 'oppo-water-btn-soft-green text-[#2E7D32]'
             }`}
           >
             <Layers className="w-3.5 h-3.5 shrink-0" />
@@ -2533,20 +2491,14 @@ export default function App() {
                   : bgmState.isPlaying
                     ? isDark
                       ? 'oppo-water-btn-soft-green text-[#86EFAC]'
-                      : isFullscreen
-                        ? 'oppo-water-btn text-[#FFC107]'
-                        : 'oppo-water-btn-soft-green text-[#2E7D32]'
+                      : 'oppo-water-btn-soft-green text-[#2E7D32]'
                     : clickSoundType !== 'off'
                       ? isDark
                         ? 'oppo-water-btn text-sky-300'
-                        : isFullscreen
-                          ? 'oppo-water-btn text-sky-200'
-                          : 'oppo-water-btn text-sky-600'
+                        : 'oppo-water-btn text-sky-600'
                       : isDark
                         ? 'oppo-water-btn text-slate-400'
-                        : isFullscreen
-                          ? 'oppo-water-btn text-white/60'
-                          : 'oppo-water-btn text-slate-500'
+                        : 'oppo-water-btn text-slate-500'
               }`}
             >
               <Music className="w-3.5 h-3.5 md:w-4 md:h-4 shrink-0" />
@@ -2610,27 +2562,7 @@ export default function App() {
             />
           </div>
 
-          <button
-            type="button"
-            onClick={handleToggleFullscreen}
-            aria-label={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
-            title={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
-            className={`oppo-water-btn hidden md:inline-flex items-center justify-center w-8 h-8 rounded-xl border transition-colors cursor-pointer shrink-0 ${
-              isDark
-                ? 'text-slate-200'
-                : isFullscreen
-                  ? 'text-white'
-                  : 'text-slate-700'
-            }`}
-          >
-            {isFullscreen ? (
-              <Minimize2 className="w-4 h-4" />
-            ) : (
-              <Maximize2 className="w-4 h-4" />
-            )}
-          </button>
-
-          {/* User Profile / Admin Trigger (Mobile: square 👑/👤 tile | Desktop: full label) */}
+          {/* User Profile / Admin Trigger */}
           <button
             type="button"
             data-testid="navbar-profile-btn"
@@ -2662,20 +2594,14 @@ export default function App() {
                 : isAdmin
                   ? isDark
                     ? 'bg-amber-950/60 border-amber-500/70 text-amber-200 hover:bg-amber-900/70'
-                    : isFullscreen
-                      ? 'bg-amber-600/80 border-amber-300/80 text-white'
-                      : 'bg-amber-50 border-amber-400/90 text-amber-900 hover:bg-amber-100/80'
+                    : 'bg-amber-50 border-amber-400/90 text-amber-900 hover:bg-amber-100/80'
                   : activeProfile
                     ? isDark
                       ? 'oppo-water-btn-soft-green text-[#86EFAC]'
-                      : isFullscreen
-                        ? 'oppo-water-btn text-white'
-                        : 'oppo-water-btn-soft-green text-[#2E7D32]'
+                      : 'oppo-water-btn-soft-green text-[#2E7D32]'
                     : isDark
                       ? 'oppo-water-btn text-slate-100'
-                      : isFullscreen
-                        ? 'oppo-water-btn text-white'
-                        : 'oppo-water-btn text-slate-800'
+                      : 'oppo-water-btn text-slate-800'
             }`}
           >
             {isAdmin ? (
@@ -2725,9 +2651,7 @@ export default function App() {
                   ? 'oppo-water-btn-green text-white'
                   : isDark
                     ? 'oppo-water-btn text-slate-100'
-                    : isFullscreen
-                      ? 'oppo-water-btn text-white'
-                      : 'oppo-water-btn text-slate-800'
+                    : 'oppo-water-btn text-slate-800'
               }`}
             >
               <Settings className="w-3.5 h-3.5 shrink-0" />
@@ -2745,7 +2669,6 @@ export default function App() {
               hapticEnabled={hapticEnabled}
               card3dFxEnabled={card3dFxEnabled}
               autoPronounce={autoPronounce}
-              isFullscreen={isFullscreen}
               isAdmin={isAdmin}
               vipThemeConfig={isAdmin ? adminVipTheme : undefined}
               onSelectVipTheme={handleSelectVipTheme}
@@ -2761,7 +2684,6 @@ export default function App() {
               onSetTouchEffectMode={setTouchEffectMode}
               onSetHapticEnabled={setHapticEnabled}
               onSetCard3dFxEnabled={setCard3dFxEnabled}
-              onToggleFullscreen={handleToggleFullscreen}
               onClose={() => setSettingsOpen(false)}
             />
           </div>
@@ -2811,16 +2733,14 @@ export default function App() {
             ? 'true'
             : 'false'
         }
-        className={`liquid-depth-stage flex-1 min-h-0 overflow-hidden flex flex-col ${
+        className={`liquid-depth-stage flex-1 min-h-0 w-full overflow-hidden flex flex-col ${
           sidebarOpen || importerOpen || (Boolean(activeLookup) && isMobileMode)
             ? 'liquid-depth-recede'
             : ''
         } ${
           flashcardOpen || activeView === 'home'
             ? ''
-            : isMobileMode
-              ? 'items-center justify-center p-0 md:px-4 md:py-3'
-              : 'items-center justify-center p-0 md:px-6 md:py-3'
+            : 'p-0 md:flex-1 md:min-h-0 md:w-full md:flex md:flex-col md:items-center md:justify-center'
         }`}
       >
         {flashcardOpen ? (
@@ -2957,11 +2877,9 @@ export default function App() {
             ref={lessonStageRef}
             data-testid="lesson-content-stage"
             key={`slide-view-${profileEpoch}`}
-            className={`${
-              isMobileMode
-                ? 'w-full flex-1 min-h-0 md:flex-none flex flex-col items-center justify-center'
-                : 'w-full flex-1 min-h-0 flex items-center justify-center'
-            } ${slideLayerPopped ? 'liquid-layer-pop' : ''}`}
+            className={`w-full flex-1 min-h-0 flex flex-col ${
+              slideLayerPopped ? 'liquid-layer-pop' : ''
+            }`}
           >
             <SlideFrame
               curriculum={curriculum}

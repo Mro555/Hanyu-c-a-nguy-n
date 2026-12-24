@@ -7,8 +7,6 @@ import {
   EyeOff,
   Gauge,
   GraduationCap,
-  Maximize2,
-  Minimize2,
   Monitor,
   Moon,
   Settings,
@@ -66,7 +64,6 @@ interface SettingsPopoverProps {
   hapticEnabled: boolean;
   card3dFxEnabled: boolean;
   autoPronounce: boolean;
-  isFullscreen: boolean;
   isAdmin?: boolean;
   vipThemeConfig?: AdminVipThemeConfig;
   onSelectVipTheme?: (themeId: AdminVipThemeId) => void;
@@ -81,7 +78,6 @@ interface SettingsPopoverProps {
   onSetTouchEffectMode: (mode: TouchEffectMode) => void;
   onSetHapticEnabled: (enabled: boolean) => void;
   onSetCard3dFxEnabled: (enabled: boolean) => void;
-  onToggleFullscreen: () => void;
   onClose: () => void;
   anchorRef?: React.RefObject<HTMLElement | null>;
 }
@@ -139,7 +135,6 @@ export function SettingsPopover({
   hapticEnabled,
   card3dFxEnabled,
   autoPronounce,
-  isFullscreen,
   isAdmin = false,
   vipThemeConfig,
   onSelectVipTheme,
@@ -154,7 +149,6 @@ export function SettingsPopover({
   onSetTouchEffectMode,
   onSetHapticEnabled,
   onSetCard3dFxEnabled,
-  onToggleFullscreen,
   onClose,
   anchorRef,
 }: SettingsPopoverProps) {
@@ -1142,36 +1136,6 @@ export function SettingsPopover({
               <PwaInstallSettingsSection />
             </motion.div>
 
-            {/* Optional Quick Fullscreen Toggle */}
-            <motion.div
-              {...rowMotionProps(8)}
-              className={`pt-2 border-t ${
-                isDark ? 'border-[#334155]' : 'border-slate-200'
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  onToggleFullscreen();
-                  onClose();
-                }}
-                className={`oppo-water-btn w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
-                  isDark ? 'text-slate-100' : 'text-slate-900'
-                }`}
-              >
-                {isFullscreen ? (
-                  <>
-                    <Minimize2 className="w-3.5 h-3.5" />
-                    <span>Thoát toàn màn hình</span>
-                  </>
-                ) : (
-                  <>
-                    <Maximize2 className="w-3.5 h-3.5" />
-                    <span>Chế độ Toàn màn hình</span>
-                  </>
-                )}
-              </button>
-            </motion.div>
           </div>
         </motion.div>
       )}
