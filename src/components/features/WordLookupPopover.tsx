@@ -15,6 +15,13 @@ import {
   computeStaggerDelayMs,
   SPRING_PRESETS,
 } from '../../utils/liquidPhysics';
+import {
+  LIQUID_MODAL_CLOSE_DURATION_S,
+  LIQUID_MODAL_CLOSE_EASE,
+  LIQUID_MODAL_OPEN_DURATION_S,
+  LIQUID_MODAL_OPEN_EASE,
+} from '../../utils/uiBatch3Motion';
+import { useLiquidModalOrigin } from '../../hooks/useLiquidModalOrigin';
 import { speakChinese } from '../../utils/speech';
 import { TonePinyin } from '../shared/TonePinyin';
 import { HanziStrokeBox } from '../shared/HanziStrokeBox';
@@ -115,6 +122,12 @@ export function WordLookupPopover({
   const formattedPos = entry ? formatPartOfSpeech(entry.pos) : '';
   const trimmedNote = note.trim();
   const hasNote = trimmedNote.length > 0;
+  const modalOrigin = useLiquidModalOrigin({
+    open: Boolean(lookup && entry),
+    panelRef: popoverRef,
+    anchorRect: rect ?? null,
+    fallbackOrigin: isMobileMode ? '50% 100%' : '50% 0%',
+  });
 
   const openNoteEditor = () => {
     setDraftNote(note);
@@ -264,8 +277,8 @@ export function WordLookupPopover({
         <motion.div
           key="word-lookup-mobile-backdrop"
           initial={{ opacity: 0 }}
-          animate={{ opacity: 1, transition: { duration: 0.2 } }}
-          exit={{ opacity: 0, transition: { duration: 0.16 } }}
+          animate={{ opacity: 1, transition: { duration: 0.24, ease: 'easeOut' } }}
+          exit={{ opacity: 0, transition: { duration: LIQUID_MODAL_CLOSE_DURATION_S, ease: 'easeIn' } }}
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/35 backdrop-blur-sm"
           onClick={onClose}
         >
@@ -275,29 +288,28 @@ export function WordLookupPopover({
             role="dialog"
             aria-label={`Tra từ ${entry.hanzi}`}
             data-testid="word-lookup-bottom-sheet"
+            data-liquid-origin={modalOrigin}
             onClick={(e) => e.stopPropagation()}
-            initial={{ y: '100%', opacity: 0.7 }}
+            initial={{ y: 24, scale: 0.84, opacity: 0 }}
             animate={{
               y: 0,
+              scale: 1,
               opacity: 1,
               transition: {
-                type: 'spring',
-                stiffness: SPRING_PRESETS.panelOpen.stiffness,
-                damping: SPRING_PRESETS.panelOpen.damping,
-                mass: SPRING_PRESETS.panelOpen.mass,
+                duration: LIQUID_MODAL_OPEN_DURATION_S,
+                ease: LIQUID_MODAL_OPEN_EASE,
               },
             }}
             exit={{
-              y: '100%',
-              opacity: 0.6,
+              y: 18,
+              scale: 0.88,
+              opacity: 0,
               transition: {
-                type: 'spring',
-                stiffness: SPRING_PRESETS.panelClose.stiffness,
-                damping: SPRING_PRESETS.panelClose.damping,
-                mass: SPRING_PRESETS.panelClose.mass,
+                duration: LIQUID_MODAL_CLOSE_DURATION_S,
+                ease: LIQUID_MODAL_CLOSE_EASE,
               },
             }}
-            style={{ willChange: 'transform, opacity' }}
+            style={{ transformOrigin: modalOrigin, willChange: 'transform, opacity' }}
             className="ios-glass w-full max-w-[430px] rounded-t-3xl bg-white border-t-2 border-x-2 border-[#559E2D] shadow-2xl px-5 pt-2.5 pb-5 max-h-[82dvh] overflow-y-auto slide-scroll"
           >
             {/* Grab Handle */}
@@ -447,34 +459,47 @@ export function WordLookupPopover({
 
       {lookup && entry && !isMobileMode && (
         <motion.div
+          key="word-lookup-desktop-backdrop"
+          aria-hidden="true"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1, transition: { duration: 0.22, ease: 'easeOut' } }}
+          exit={{ opacity: 0, transition: { duration: LIQUID_MODAL_CLOSE_DURATION_S, ease: 'easeIn' } }}
+          onClick={onClose}
+          className="fixed inset-0 z-40 bg-slate-900/12 dark:bg-slate-950/28 backdrop-blur-[1.5px]"
+        />
+      )}
+      {lookup && entry && !isMobileMode && (
+        <motion.div
           key={`desktop-${entry.hanzi}`}
           ref={popoverRef}
           role="dialog"
           aria-label={`Tra từ ${entry.hanzi}`}
-          initial={{ opacity: 0, scale: 0.96, y: 10 }}
+          data-testid="word-lookup-popover"
+          data-liquid-origin={modalOrigin}
+          initial={{ opacity: 0, scale: 0.84 }}
           animate={{
             opacity: 1,
             scale: 1,
-            y: 0,
             transition: {
-              type: 'spring',
-              stiffness: SPRING_PRESETS.panelOpen.stiffness,
-              damping: SPRING_PRESETS.panelOpen.damping,
-              mass: SPRING_PRESETS.panelOpen.mass,
+              duration: LIQUID_MODAL_OPEN_DURATION_S,
+              ease: LIQUID_MODAL_OPEN_EASE,
             },
           }}
           exit={{
             opacity: 0,
-            scale: 0.96,
-            y: 6,
+            scale: 0.88,
             transition: {
-              type: 'spring',
-              stiffness: SPRING_PRESETS.panelClose.stiffness,
-              damping: SPRING_PRESETS.panelClose.damping,
-              mass: SPRING_PRESETS.panelClose.mass,
+              duration: LIQUID_MODAL_CLOSE_DURATION_S,
+              ease: LIQUID_MODAL_CLOSE_EASE,
             },
           }}
-          style={{ top, left, width: popWidth, willChange: 'transform, opacity' }}
+          style={{
+            top,
+            left,
+            width: popWidth,
+            transformOrigin: modalOrigin,
+            willChange: 'transform, opacity',
+          }}
           className="ios-glass fixed z-50 rounded-2xl bg-white border-2 border-[#559E2D] shadow-2xl p-3.5 text-left max-h-[85vh] overflow-y-auto slide-scroll"
         >
           {/* Top Row: Hanzi + Tone Pinyin + Close */}

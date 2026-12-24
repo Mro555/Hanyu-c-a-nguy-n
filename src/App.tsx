@@ -98,6 +98,7 @@ import {
   loadCard3dFxEnabled,
   saveCard3dFxEnabled,
 } from './utils/card3dEffects';
+import { ensurePointerOriginTracker } from './utils/uiBatch3Motion';
 import { MorphingTabIndicator } from './components/shared/MorphingTabIndicator';
 import { CoverSlide } from './components/slides/CoverSlide';
 import { WarmupSlide } from './components/slides/WarmupSlide';
@@ -1139,6 +1140,11 @@ export default function App() {
   useEffect(() => {
     saveClickSoundType(clickSoundType);
   }, [clickSoundType]);
+
+  // Install passive global pointer origin tracker for Effect #7 Liquid Modal Pop
+  useEffect(() => {
+    ensurePointerOriginTracker();
+  }, []);
 
   // iOS Safari & Android Chrome Web Audio unlock on first touch/pointer gesture (strictly passive)
   useEffect(() => {
@@ -2954,6 +2960,18 @@ export default function App() {
               slideDirection={slideDirection}
               slideFontSize={slideFontSize}
               isMobileMode={isMobileMode}
+              swipeDisabled={
+                sidebarOpen ||
+                settingsOpen ||
+                soundCenterOpen ||
+                profileModalOpen ||
+                importerOpen ||
+                flashcardOpen ||
+                aviatorGameOpen ||
+                mockTestOpen ||
+                aiTutorState.open ||
+                Boolean(activeLookup)
+              }
               onPrev={() => goToSlide(slideIndex - 1)}
               onNext={() => goToSlide(slideIndex + 1)}
               onSwipeNext={() => goToSlide(slideIndex + 1)}

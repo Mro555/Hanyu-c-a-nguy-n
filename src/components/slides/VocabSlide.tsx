@@ -36,6 +36,7 @@ import {
   speakAutoChinese,
 } from '../../utils/autoPronounce';
 import { useSpotlightGrid } from '../../hooks/useSpotlightGrid';
+import { ElasticEdgeGlow } from '../ElasticEdgeGlow';
 
 interface VocabSlideProps {
   items: VocabItem[];
@@ -87,6 +88,7 @@ export function VocabSlide({
     useSpotlightGrid<HTMLDivElement>();
 
   const bodyScrollRefsRef = useRef<Record<number, HTMLDivElement | null>>({});
+  const activeBodyScrollRef = useRef<HTMLDivElement | null>(null);
   const wheelStateRef = useRef<DeckWheelState>(createInitialDeckWheelState());
   const touchStartRef = useRef<{
     x: number;
@@ -523,21 +525,33 @@ export function VocabSlide({
                     {isActive && (
                       <motion.div
                         key={`body-${item.stt}`}
-                        ref={(el) => {
-                          if (el) {
-                            bodyScrollRefsRef.current[idx] = el;
-                          } else {
-                            delete bodyScrollRefsRef.current[idx];
-                          }
-                        }}
-                        onScroll={handleBodyScroll}
-                        data-testid="vocab-deck-body"
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -6, transition: { duration: 0.16, ease: 'easeOut' } }}
                         transition={DECK_ACCORDION_SPRING}
-                        className="vocab-deck-body flex-1 min-h-0 overflow-y-auto overscroll-y-contain slide-scroll border-t px-3 pt-2.5 pb-8 space-y-3"
+                        className="relative flex-1 min-h-0 flex flex-col overflow-hidden"
                       >
+                        <ElasticEdgeGlow
+                          scrollRef={activeBodyScrollRef}
+                          bindKey={`mob-${item.stt}-${isActive}`}
+                          testIdPrefix="vocab-elastic-glow"
+                        />
+                        <div
+                          ref={(el) => {
+                            if (el) {
+                              activeBodyScrollRef.current = el;
+                              bodyScrollRefsRef.current[idx] = el;
+                            } else {
+                              if (activeBodyScrollRef.current === bodyScrollRefsRef.current[idx]) {
+                                activeBodyScrollRef.current = null;
+                              }
+                              delete bodyScrollRefsRef.current[idx];
+                            }
+                          }}
+                          onScroll={handleBodyScroll}
+                          data-testid="vocab-deck-body"
+                          className="vocab-deck-body flex-1 min-h-0 overflow-y-auto overscroll-y-contain slide-scroll border-t px-3 pt-2.5 pb-8 space-y-3"
+                        >
                         {/* Examples + Optional Structure/Usage Note */}
                         <div className="space-y-2">
                           <div className="text-[11px] font-bold text-[#2E7D32] uppercase tracking-wide">
@@ -604,6 +618,7 @@ export function VocabSlide({
                             Luyện viết chữ Hán (米字格) · {item.hanzi}
                           </p>
                           <HanziStrokeBox word={item.hanzi} size={146} />
+                        </div>
                         </div>
                       </motion.div>
                     )}
@@ -880,21 +895,33 @@ export function VocabSlide({
                   {isActive && (
                     <motion.div
                       key={`body-${item.stt}`}
-                      ref={(el) => {
-                        if (el) {
-                          bodyScrollRefsRef.current[idx] = el;
-                        } else {
-                          delete bodyScrollRefsRef.current[idx];
-                        }
-                      }}
-                      onScroll={handleBodyScroll}
-                      data-testid="vocab-deck-body"
                       initial={{ opacity: 0, y: 12 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -6, transition: { duration: 0.16, ease: 'easeOut' } }}
                       transition={DECK_ACCORDION_SPRING}
-                      className="vocab-deck-body flex-1 min-h-0 overflow-y-auto overscroll-y-contain slide-scroll border-t px-3 pt-3 pb-5"
+                      className="relative flex-1 min-h-0 flex flex-col overflow-hidden"
                     >
+                      <ElasticEdgeGlow
+                        scrollRef={activeBodyScrollRef}
+                        bindKey={`desk-${item.stt}-${isActive}`}
+                        testIdPrefix="vocab-elastic-glow"
+                      />
+                      <div
+                        ref={(el) => {
+                          if (el) {
+                            activeBodyScrollRef.current = el;
+                            bodyScrollRefsRef.current[idx] = el;
+                          } else {
+                            if (activeBodyScrollRef.current === bodyScrollRefsRef.current[idx]) {
+                              activeBodyScrollRef.current = null;
+                            }
+                            delete bodyScrollRefsRef.current[idx];
+                          }
+                        }}
+                        onScroll={handleBodyScroll}
+                        data-testid="vocab-deck-body"
+                        className="vocab-deck-body flex-1 min-h-0 overflow-y-auto overscroll-y-contain slide-scroll border-t px-3 pt-3 pb-5"
+                      >
                       <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch min-h-full">
                         {/* Left Column: Example Sentences + Optional Structure / Usage Note */}
                         <div className="md:col-span-8 flex flex-col justify-between gap-2 rounded-lg border border-slate-200/80 bg-white/85 p-2.5">
@@ -975,6 +1002,7 @@ export function VocabSlide({
                           </p>
                           <HanziStrokeBox word={item.hanzi} size={116} />
                         </div>
+                      </div>
                       </div>
                     </motion.div>
                   )}

@@ -2668,9 +2668,74 @@ html.dark[data-vip-theme="midnight"] [data-testid="slide-canvas"] {
     transition: none !important;
   }
   .holo-foil-sheen,
-  .spotlight-card::before {
+  .spotlight-card::before,
+  .elastic-edge-glow-dome {
     display: none !important;
   }
 }
+
+/* ============================================================================
+   16. UI EFFECTS BATCH 3/4: ELASTIC EDGE GLOW (#12)
+   ============================================================================ */
+.elastic-edge-glow-dome {
+  position: absolute;
+  left: 50%;
+  width: min(116%, 540px);
+  height: 26px;
+  pointer-events: none;
+  will-change: transform, opacity;
+  filter: blur(0.4px);
+}
+
+.elastic-edge-glow-top {
+  top: 0;
+  transform-origin: 50% 0%;
+  border-radius: 0 0 999px 999px;
+  background: radial-gradient(
+    ellipse 78% 100% at 50% 0%,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(52, 211, 153, 0.42) 38%,
+    rgba(16, 185, 129, 0.16) 72%,
+    transparent 100%
+  );
+  box-shadow: inset 0 2px 6px rgba(255, 255, 255, 0.65);
+}
+
+.elastic-edge-glow-bottom {
+  bottom: 0;
+  transform-origin: 50% 100%;
+  border-radius: 999px 999px 0 0;
+  background: radial-gradient(
+    ellipse 78% 100% at 50% 100%,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(52, 211, 153, 0.42) 38%,
+    rgba(16, 185, 129, 0.16) 72%,
+    transparent 100%
+  );
+  box-shadow: inset 0 -2px 6px rgba(255, 255, 255, 0.65);
+}
+
+.dark .elastic-edge-glow-top {
+  background: radial-gradient(
+    ellipse 78% 100% at 50% 0%,
+    rgba(236, 253, 245, 0.52) 0%,
+    rgba(52, 211, 153, 0.46) 40%,
+    rgba(56, 189, 248, 0.18) 72%,
+    transparent 100%
+  );
+  box-shadow: inset 0 2px 8px rgba(167, 243, 208, 0.45);
+}
+
+.dark .elastic-edge-glow-bottom {
+  background: radial-gradient(
+    ellipse 78% 100% at 50% 100%,
+    rgba(236, 253, 245, 0.52) 0%,
+    rgba(52, 211, 153, 0.46) 40%,
+    rgba(56, 189, 248, 0.18) 72%,
+    transparent 100%
+  );
+  box-shadow: inset 0 -2px 8px rgba(167, 243, 208, 0.45);
+}
+
 
 

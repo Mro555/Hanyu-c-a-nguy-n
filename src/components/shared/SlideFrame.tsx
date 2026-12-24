@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { NhatTamBadge } from './NhatTamBadge';
@@ -6,10 +6,16 @@ import { HskCurriculum, SlideFontSize } from '../../types/lesson';
 import { SLIDE_FONT_SCALE_MAP } from '../../utils/layoutMode';
 import {
   computeStaggerDelayMs,
-  computeSwipeVelocityAndDecision,
   simulateSpringTrajectory,
   SPRING_PRESETS,
 } from '../../utils/liquidPhysics';
+import {
+  evaluateSlideHorizontalSwipe,
+  prefersReducedMotion,
+  SLIDE_SPRING_DURATION_S,
+  SLIDE_SPRING_EASE,
+} from '../../utils/uiBatch3Motion';
+import { hapticTap } from '../../utils/haptics';
 
 interface SlideFrameProps {
   badgePosition?: 'top-left' | 'top-right';
@@ -21,6 +27,7 @@ interface SlideFrameProps {
   slideDirection?: 'forward' | 'backward' | 'none';
   slideFontSize?: SlideFontSize;
   isMobileMode?: boolean;
+  swipeDisabled?: boolean;
   onPrev: () => void;
   onNext: () => void;
   onSwipeNext?: () => void;
@@ -98,9 +105,9 @@ const slideShellVariants = {
       return { opacity: 1, x: 0, scale: 1 };
     }
     return {
-      opacity: 0.72,
+      opacity: 0,
       x: dir === 'forward' ? 28 : -28,
-      scale: 0.984,
+      scale: 0.985,
     };
   },
   center: {
@@ -108,24 +115,32 @@ const slideShellVariants = {
     x: 0,
     scale: 1,
     transition: {
-      type: 'spring' as const,
-      stiffness: SPRING_PRESETS.slideMedium.stiffness,
-      damping: SPRING_PRESETS.slideMedium.damping,
-      mass: SPRING_PRESETS.slideMedium.mass,
+      duration: SLIDE_SPRING_DURATION_S,
+      ease: SLIDE_SPRING_EASE,
     },
   },
   exit: (dir: 'forward' | 'backward' | 'none') => ({
     opacity: 0,
-    x: dir === 'backward' ? 30 : -30,
-    scale: 0.976,
+    x: dir === 'backward' ? 28 : -28,
+    scale: 0.985,
     transition: {
-      type: 'spring' as const,
-      stiffness: 350,
-      damping: 32,
-      mass: 0.9,
+      duration: 0.2,
+      ease: [0.4, 0, 1, 1] as const,
     },
   }),
 };
+
+function isIgnoredSwipeOrigin(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (
+    target.closest(
+      'input, textarea, select, canvas, [contenteditable="true"], [data-testid="airplane-window-hero"], [data-no-slide-swipe="true"]'
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
 
 export function SlideFrame({
   curriculum = 'hsk3',
@@ -137,16 +152,17 @@ export function SlideFrame({
   slideDirection = 'none',
   slideFontSize = 'medium',
   isMobileMode = false,
+  swipeDisabled = false,
   onPrev,
   onNext,
   onSwipeNext,
   onSwipePrev,
   children,
 }: SlideFrameProps) {
+  const canvasRef = useRef<HTMLDivElement | null>(null);
   const touchRef = useRef<{
     x: number;
     y: number;
-    time: number;
     lockedAxis: 'horizontal' | 'vertical' | null;
   } | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -154,6 +170,11 @@ export function SlideFrame({
   const parallaxBgRef = useRef<HTMLDivElement | null>(null);
   const childAnimsRef = useRef<Animation[]>([]);
   const bgAnimRef = useRef<Animation | null>(null);
+  const [swipeHint, setSwipeHint] = useState<{
+    direction: 'prev' | 'next' | null;
+    progress: number;
+    ready: boolean;
+  }>({ direction: null, progress: 0, ready: false });
 
   const progressPercent = Math.round(((slideIndex + 1) / Math.max(1, totalSlides)) * 100);
   const isFirst = slideIndex <= 0;
@@ -260,82 +281,139 @@ export function SlideFrame({
     return cancelAll;
   }, [slideKey, slideDirection]);
 
-  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (!isMobileMode || e.touches.length !== 1) return;
-    const t = e.touches[0];
-    touchRef.current = {
-      x: t.clientX,
-      y: t.clientY,
-      time: performance.now(),
-      lockedAxis: null,
-    };
-  };
+  // Effect #8: Strictly passive horizontal touch swipe (|dx| > 60px & |dx| > |dy| * 1.8)
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
 
-  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (!isMobileMode || !touchRef.current || e.touches.length !== 1) return;
-    const t = e.touches[0];
-    const dx = t.clientX - touchRef.current.x;
-    const dy = t.clientY - touchRef.current.y;
-
-    if (!touchRef.current.lockedAxis) {
-      if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
-        touchRef.current.lockedAxis =
-          Math.abs(dx) > Math.abs(dy) * 1.1 ? 'horizontal' : 'vertical';
-      }
-    }
-
-    if (touchRef.current.lockedAxis === 'horizontal' && stageRef.current) {
-      const resisting = (dx > 0 && isFirst) || (dx < 0 && isLast);
-      const dampedDx = resisting ? dx * 0.25 : dx * 0.55;
-      const clampedDx = Math.max(-96, Math.min(96, dampedDx));
-      stageRef.current.style.transform = `translate3d(${clampedDx.toFixed(1)}px, 0, 0)`;
-      if (parallaxBgRef.current) {
-        parallaxBgRef.current.style.transform = `translate3d(${(clampedDx * 0.35).toFixed(1)}px, 0, 0)`;
-      }
-    }
-  };
-
-  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (!isMobileMode || !touchRef.current || e.changedTouches.length === 0) {
-      return;
-    }
-    const start = touchRef.current;
-    touchRef.current = null;
-    const t = e.changedTouches[0];
-    const dx = t.clientX - start.x;
-    const dy = t.clientY - start.y;
-    const dtMs = performance.now() - start.time;
-    const containerWidth = stageRef.current?.clientWidth || 390;
-
-    const decision = computeSwipeVelocityAndDecision(dx, dy, dtMs, containerWidth);
-
-    if (stageRef.current) {
-      const prevTransform = stageRef.current.style.transform;
-      stageRef.current.style.transform = '';
+    const resetVisualDrag = (animateBack: boolean) => {
+      setSwipeHint({ direction: null, progress: 0, ready: false });
+      const stage = stageRef.current;
+      if (!stage) return;
+      const prevTransform = stage.style.transform;
+      stage.style.transform = '';
       if (parallaxBgRef.current) {
         parallaxBgRef.current.style.transform = '';
       }
       if (
-        decision.action === 'cancel' &&
+        animateBack &&
         prevTransform &&
-        typeof stageRef.current.animate === 'function'
+        !prefersReducedMotion() &&
+        typeof stage.animate === 'function'
       ) {
-        stageRef.current.animate(
+        stage.animate(
           [{ transform: prevTransform }, { transform: 'translate3d(0, 0, 0)' }],
           {
             duration: 280,
-            easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+            easing: 'cubic-bezier(0.22, 1.08, 0.36, 1)',
           }
         );
       }
-    }
+    };
 
-    if (decision.action === 'next' && !isLast) {
-      onSwipeNext?.();
-    } else if (decision.action === 'prev' && !isFirst) {
-      onSwipePrev?.();
-    }
-  };
+    const onTouchStart = (e: TouchEvent) => {
+      if (swipeDisabled || e.touches.length !== 1) return;
+      if (isIgnoredSwipeOrigin(e.target)) return;
+      const t = e.touches[0];
+      touchRef.current = {
+        x: t.clientX,
+        y: t.clientY,
+        lockedAxis: null,
+      };
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (swipeDisabled || !touchRef.current || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      const dx = t.clientX - touchRef.current.x;
+      const dy = t.clientY - touchRef.current.y;
+
+      if (!touchRef.current.lockedAxis) {
+        if (Math.abs(dx) > 12 || Math.abs(dy) > 12) {
+          // Strict 1.8x horizontal preference so vertical scroll never feels sticky
+          touchRef.current.lockedAxis =
+            Math.abs(dx) > Math.abs(dy) * 1.5 ? 'horizontal' : 'vertical';
+        }
+      }
+
+      if (touchRef.current.lockedAxis !== 'horizontal') {
+        return;
+      }
+
+      const evalRes = evaluateSlideHorizontalSwipe(dx, dy);
+      if (!evalRes.isHorizontalIntent || !evalRes.direction) {
+        return;
+      }
+
+      const canTravel =
+        (evalRes.direction === 'next' && !isLast) ||
+        (evalRes.direction === 'prev' && !isFirst);
+
+      if (stageRef.current && !prefersReducedMotion()) {
+        const dampedDx = canTravel ? dx * 0.36 : dx * 0.14;
+        const clampedDx = Math.max(-72, Math.min(72, dampedDx));
+        stageRef.current.style.transform = `translate3d(${clampedDx.toFixed(1)}px, 0, 0)`;
+        if (parallaxBgRef.current) {
+          parallaxBgRef.current.style.transform = `translate3d(${(clampedDx * 0.35).toFixed(1)}px, 0, 0)`;
+        }
+      }
+
+      if (canTravel) {
+        setSwipeHint({
+          direction: evalRes.direction,
+          progress: evalRes.progress,
+          ready: evalRes.shouldCommit,
+        });
+      } else {
+        setSwipeHint({ direction: null, progress: 0, ready: false });
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (!touchRef.current) return;
+      const start = touchRef.current;
+      touchRef.current = null;
+
+      if (swipeDisabled || e.changedTouches.length === 0 || start.lockedAxis !== 'horizontal') {
+        resetVisualDrag(true);
+        return;
+      }
+
+      const t = e.changedTouches[0];
+      const dx = t.clientX - start.x;
+      const dy = t.clientY - start.y;
+      const evalRes = evaluateSlideHorizontalSwipe(dx, dy);
+
+      if (evalRes.shouldCommit && evalRes.direction === 'next' && !isLast) {
+        resetVisualDrag(false);
+        hapticTap();
+        onSwipeNext?.();
+      } else if (evalRes.shouldCommit && evalRes.direction === 'prev' && !isFirst) {
+        resetVisualDrag(false);
+        hapticTap();
+        onSwipePrev?.();
+      } else {
+        resetVisualDrag(true);
+      }
+    };
+
+    const onTouchCancel = () => {
+      touchRef.current = null;
+      resetVisualDrag(true);
+    };
+
+    el.addEventListener('touchstart', onTouchStart, { passive: true });
+    el.addEventListener('touchmove', onTouchMove, { passive: true });
+    el.addEventListener('touchend', onTouchEnd, { passive: true });
+    el.addEventListener('touchcancel', onTouchCancel, { passive: true });
+
+    return () => {
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('touchcancel', onTouchCancel);
+    };
+  }, [swipeDisabled, isFirst, isLast, onSwipeNext, onSwipePrev, isMobileMode]);
 
   const integratedNavFooter = (
     <footer
@@ -437,17 +515,59 @@ export function SlideFrame({
           {children}
         </motion.div>
       </AnimatePresence>
+      {/* Translucent Edge Swipe Feedback Arrows (Effect #8) */}
+      {swipeHint.direction === 'prev' && !isFirst && (
+        <div
+          aria-hidden="true"
+          data-testid="slide-swipe-hint-prev"
+          data-swipe-ready={swipeHint.ready ? 'true' : 'false'}
+          style={{
+            opacity: Math.min(0.95, 0.25 + swipeHint.progress * 0.7),
+            transform: `translate3d(${Math.round(swipeHint.progress * 12)}px, -50%, 0) scale(${(
+              0.88 +
+              swipeHint.progress * 0.14
+            ).toFixed(3)})`,
+          }}
+          className={`pointer-events-none absolute left-2 top-1/2 z-30 inline-flex items-center gap-0.5 px-2.5 py-1.5 rounded-full border backdrop-blur-md text-xs font-extrabold shadow-lg transition-colors ${
+            swipeHint.ready
+              ? 'bg-[#559E2D]/90 border-[#8CC63F] text-white'
+              : 'bg-slate-900/55 border-white/25 text-white/95'
+          }`}
+        >
+          <span>‹ Trước</span>
+        </div>
+      )}
+
+      {swipeHint.direction === 'next' && !isLast && (
+        <div
+          aria-hidden="true"
+          data-testid="slide-swipe-hint-next"
+          data-swipe-ready={swipeHint.ready ? 'true' : 'false'}
+          style={{
+            opacity: Math.min(0.95, 0.25 + swipeHint.progress * 0.7),
+            transform: `translate3d(${-Math.round(swipeHint.progress * 12)}px, -50%, 0) scale(${(
+              0.88 +
+              swipeHint.progress * 0.14
+            ).toFixed(3)})`,
+          }}
+          className={`pointer-events-none absolute right-2 top-1/2 z-30 inline-flex items-center gap-0.5 px-2.5 py-1.5 rounded-full border backdrop-blur-md text-xs font-extrabold shadow-lg transition-colors ${
+            swipeHint.ready
+              ? 'bg-[#559E2D]/90 border-[#8CC63F] text-white'
+              : 'bg-slate-900/55 border-white/25 text-white/95'
+          }`}
+        >
+          <span>Sau ›</span>
+        </div>
+      )}
     </div>
   );
 
   if (isMobileMode) {
     return (
       <div
+        ref={canvasRef}
         data-testid="slide-canvas"
         data-view-mode="mobile"
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
         className="relative w-full max-w-[430px] mx-auto flex-1 min-h-0 md:flex-none md:h-[min(800px,calc(100dvh-84px))] md:min-h-[480px] md:aspect-[9/16] md:w-auto bg-white border-2 border-[#2E7D32] rounded-2xl shadow-lg overflow-hidden flex flex-col select-text touch-pan-y"
       >
         {/* Compact Logo Badge Top-Right */}
@@ -468,9 +588,10 @@ export function SlideFrame({
 
   return (
     <div
+      ref={canvasRef}
       data-testid="slide-canvas"
       data-view-mode="desktop"
-      className="relative w-[min(100%,1240px,calc((100dvh-76px)*16/9))] max-h-full aspect-video bg-white border-2 border-[#2E7D32] shadow-lg overflow-hidden flex flex-col select-text"
+      className="relative w-[min(100%,1240px,calc((100dvh-76px)*16/9))] max-h-full aspect-video bg-white border-2 border-[#2E7D32] shadow-lg overflow-hidden flex flex-col select-text touch-pan-y"
     >
       {/* Fixed Logo Badge */}
       <div

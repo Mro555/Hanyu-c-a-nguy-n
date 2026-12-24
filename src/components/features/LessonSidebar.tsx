@@ -22,6 +22,7 @@ import {
   LiquidScrollInertiaState,
   stepLiquidScrollInertia,
 } from '../../utils/lessonProgress';
+import { ElasticEdgeGlow } from '../ElasticEdgeGlow';
 
 interface LessonSidebarProps {
   open: boolean;
@@ -321,15 +322,21 @@ export function LessonSidebar({
               </button>
             </div>
 
-            {/* Lesson List — 3D Proximity Wave Surface + 60fps Liquid Glass Scroll Inertia */}
-            <div
-              key={`wave-list-${curriculum}`}
-              ref={listRef}
-              data-testid="lesson-wave-list"
-              onScroll={handleListScroll}
-              onMouseLeave={handleListPointerLeave}
-              className="lesson-wave-list flex-1 overflow-y-auto overflow-x-hidden slide-scroll pl-3 pr-5 py-2.5 space-y-1.5"
-            >
+            {/* Lesson List — 3D Proximity Wave Surface + 60fps Liquid Glass Scroll Inertia + Elastic Edge Glow */}
+            <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
+              <ElasticEdgeGlow
+                scrollRef={listRef}
+                bindKey={`${curriculum}-${open}`}
+                testIdPrefix="sidebar-elastic-glow"
+              />
+              <div
+                key={`wave-list-${curriculum}`}
+                ref={listRef}
+                data-testid="lesson-wave-list"
+                onScroll={handleListScroll}
+                onMouseLeave={handleListPointerLeave}
+                className="lesson-wave-list flex-1 overflow-y-auto overflow-x-hidden slide-scroll pl-3 pr-5 py-2.5 space-y-1.5"
+              >
               {outlines.map((outline, idx) => {
                 const loaded = loadedLessons[outline.id];
                 const isReady = Boolean(loaded);
@@ -515,6 +522,7 @@ export function LessonSidebar({
                   </div>
                 );
               })}
+              </div>
             </div>
           </motion.aside>
         </div>

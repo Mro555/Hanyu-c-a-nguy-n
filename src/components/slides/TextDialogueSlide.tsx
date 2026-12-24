@@ -42,6 +42,7 @@ import {
   ImmersionWordTooltip,
 } from './ImmersionWordTooltip';
 import { DictationProPanel } from './DictationProPanel';
+import { ElasticEdgeGlow } from '../ElasticEdgeGlow';
 
 interface TextDialogueSlideProps {
   curriculum?: HskCurriculum;
@@ -140,6 +141,9 @@ export function TextDialogueSlide({
   const ttsRunIdRef = useRef(0);
   const ttsTimerRef = useRef<number | null>(null);
   const lineRefs = useRef<Record<string, HTMLElement | null>>({});
+  const mobileBodyScrollRef = useRef<HTMLDivElement | null>(null);
+  const desktopReaderScrollRef = useRef<HTMLDivElement | null>(null);
+  const desktopVocabScrollRef = useRef<HTMLDivElement | null>(null);
 
   speechRateRef.current = speechRate;
 
@@ -1074,26 +1078,37 @@ export function TextDialogueSlide({
           </div>
 
           {/* Mobile Active Tab Body */}
-          <div className="flex-1 min-h-0 overflow-y-auto slide-scroll px-3.5 py-2.5">
-            {effectiveProMode === 'dictation' ? (
-              <DictationProPanel
-                curriculum={curriculum}
-                lessonId={lessonId}
-                activeText={activeText}
-                dict={dict}
-                resolvedAudioUrl={resolvedAudioUrl}
-                isPlayingFullAudio={isPlaying}
-                onToggleFullAudio={handleTogglePlay}
-                isAdmin={isAdmin}
-                isMobileMode={true}
-              />
-            ) : effectiveProMode === 'immersion' ? (
-              renderImmersionReader()
-            ) : mobileTab === 'text' ? (
-              renderLinesList()
-            ) : (
-              renderVocabCards()
-            )}
+          <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
+            <ElasticEdgeGlow
+              scrollRef={mobileBodyScrollRef}
+              bindKey={`mob-${activeText.index}-${effectiveProMode}-${mobileTab}`}
+              testIdPrefix="text-elastic-glow"
+            />
+            <div
+              ref={mobileBodyScrollRef}
+              data-testid="text-scroll-container"
+              className="flex-1 min-h-0 overflow-y-auto slide-scroll px-3.5 py-2.5"
+            >
+              {effectiveProMode === 'dictation' ? (
+                <DictationProPanel
+                  curriculum={curriculum}
+                  lessonId={lessonId}
+                  activeText={activeText}
+                  dict={dict}
+                  resolvedAudioUrl={resolvedAudioUrl}
+                  isPlayingFullAudio={isPlaying}
+                  onToggleFullAudio={handleTogglePlay}
+                  isAdmin={isAdmin}
+                  isMobileMode={true}
+                />
+              ) : effectiveProMode === 'immersion' ? (
+                renderImmersionReader()
+              ) : mobileTab === 'text' ? (
+                renderLinesList()
+              ) : (
+                renderVocabCards()
+              )}
+            </div>
           </div>
         </div>
       ) : (
@@ -1153,26 +1168,37 @@ export function TextDialogueSlide({
             </div>
 
             {/* Scrollable Sentences / Immersion Book Reader / Dictation Workspace */}
-            <div className="flex-1 min-h-0 overflow-y-auto slide-scroll px-5 py-3">
-              {effectiveProMode === 'dictation' ? (
-                <div className="max-w-3xl mx-auto">
-                  <DictationProPanel
-                    curriculum={curriculum}
-                    lessonId={lessonId}
-                    activeText={activeText}
-                    dict={dict}
-                    resolvedAudioUrl={resolvedAudioUrl}
-                    isPlayingFullAudio={isPlaying}
-                    onToggleFullAudio={handleTogglePlay}
-                    isAdmin={isAdmin}
-                    isMobileMode={false}
-                  />
-                </div>
-              ) : effectiveProMode === 'immersion' ? (
-                renderImmersionReader()
-              ) : (
-                renderLinesList()
-              )}
+            <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
+              <ElasticEdgeGlow
+                scrollRef={desktopReaderScrollRef}
+                bindKey={`desk-${activeText.index}-${effectiveProMode}`}
+                testIdPrefix="text-elastic-glow"
+              />
+              <div
+                ref={desktopReaderScrollRef}
+                data-testid="text-scroll-container"
+                className="flex-1 min-h-0 overflow-y-auto slide-scroll px-5 py-3"
+              >
+                {effectiveProMode === 'dictation' ? (
+                  <div className="max-w-3xl mx-auto">
+                    <DictationProPanel
+                      curriculum={curriculum}
+                      lessonId={lessonId}
+                      activeText={activeText}
+                      dict={dict}
+                      resolvedAudioUrl={resolvedAudioUrl}
+                      isPlayingFullAudio={isPlaying}
+                      onToggleFullAudio={handleTogglePlay}
+                      isAdmin={isAdmin}
+                      isMobileMode={false}
+                    />
+                  </div>
+                ) : effectiveProMode === 'immersion' ? (
+                  renderImmersionReader()
+                ) : (
+                  renderLinesList()
+                )}
+              </div>
             </div>
           </section>
 
@@ -1197,8 +1223,18 @@ export function TextDialogueSlide({
               </div>
 
               {/* Scrollable Vocab Cards */}
-              <div className="flex-1 min-h-0 overflow-y-auto slide-scroll p-3">
-                {renderVocabCards()}
+              <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
+                <ElasticEdgeGlow
+                  scrollRef={desktopVocabScrollRef}
+                  bindKey={`vocab-${activeText.index}`}
+                  testIdPrefix="text-vocab-elastic-glow"
+                />
+                <div
+                  ref={desktopVocabScrollRef}
+                  className="flex-1 min-h-0 overflow-y-auto slide-scroll p-3"
+                >
+                  {renderVocabCards()}
+                </div>
               </div>
             </aside>
           )}

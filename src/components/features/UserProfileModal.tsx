@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   BookLock,
   Check,
@@ -34,6 +35,13 @@ import {
   ProfileSwitchResult,
   UserProfileMeta,
 } from '../../utils/userProfileStorage';
+import {
+  LIQUID_MODAL_CLOSE_DURATION_S,
+  LIQUID_MODAL_CLOSE_EASE,
+  LIQUID_MODAL_OPEN_DURATION_S,
+  LIQUID_MODAL_OPEN_EASE,
+} from '../../utils/uiBatch3Motion';
+import { useLiquidModalOrigin } from '../../hooks/useLiquidModalOrigin';
 import { AdminNotesVaultPanel } from './AdminNotesVaultPanel';
 
 type ModalTab = 'regular' | 'admin' | 'vault';
@@ -110,9 +118,16 @@ export function UserProfileModal({
     text: string;
   } | null>(null);
 
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const regularInputRef = useRef<HTMLInputElement | null>(null);
   const adminUserInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const modalOrigin = useLiquidModalOrigin({
+    open,
+    panelRef,
+    fallbackOrigin: '85% 0%',
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -138,8 +153,6 @@ export function UserProfileModal({
       setActiveTab('regular');
     }
   }, [isAdmin, activeTab]);
-
-  if (!open) return null;
 
   const handleTabChange = (nextTab: ModalTab) => {
     if (nextTab === 'vault' && !isAdmin) return;
@@ -285,24 +298,60 @@ export function UserProfileModal({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="profile-modal-title"
-      data-testid="user-profile-modal"
-      onClick={onClose}
-      className="ios-backdrop-fade fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-sm"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className={`ios-glass ios-pop-in relative w-full ${
-          activeTab === 'vault' ? 'max-w-xl' : 'max-w-md'
-        } rounded-2xl border shadow-2xl overflow-hidden transition-[max-width] duration-200 ${
-          isDark
-            ? 'border-slate-700/80 text-slate-100'
-            : 'border-slate-200/90 text-slate-900'
-        }`}
-      >
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="user-profile-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="profile-modal-title"
+          data-testid="user-profile-modal"
+          initial={{ opacity: 0 }}
+          animate={{
+            opacity: 1,
+            transition: { duration: 0.24, ease: 'easeOut' },
+          }}
+          exit={{
+            opacity: 0,
+            transition: { duration: LIQUID_MODAL_CLOSE_DURATION_S, ease: 'easeIn' },
+          }}
+          onClick={onClose}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-sm"
+        >
+          <motion.div
+            ref={panelRef}
+            data-testid="user-profile-modal-panel"
+            data-liquid-origin={modalOrigin}
+            onClick={(e) => e.stopPropagation()}
+            initial={{ opacity: 0, scale: 0.84 }}
+            animate={{
+              opacity: 1,
+              scale: 1,
+              transition: {
+                duration: LIQUID_MODAL_OPEN_DURATION_S,
+                ease: LIQUID_MODAL_OPEN_EASE,
+              },
+            }}
+            exit={{
+              opacity: 0,
+              scale: 0.88,
+              transition: {
+                duration: LIQUID_MODAL_CLOSE_DURATION_S,
+                ease: LIQUID_MODAL_CLOSE_EASE,
+              },
+            }}
+            style={{
+              transformOrigin: modalOrigin,
+              willChange: 'transform, opacity',
+            }}
+            className={`ios-glass relative w-full ${
+              activeTab === 'vault' ? 'max-w-xl' : 'max-w-md'
+            } rounded-2xl border shadow-2xl overflow-hidden transition-[max-width] duration-200 ${
+              isDark
+                ? 'border-slate-700/80 text-slate-100'
+                : 'border-slate-200/90 text-slate-900'
+            }`}
+          >
         {/* Header */}
         <div
           className={`px-5 py-4 flex items-center justify-between gap-3 text-white ${
@@ -877,7 +926,9 @@ export function UserProfileModal({
             />
           )}
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

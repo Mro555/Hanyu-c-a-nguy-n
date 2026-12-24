@@ -45,6 +45,13 @@ import {
   SPRING_PRESETS,
 } from '../../utils/liquidPhysics';
 import { SLIDE_FONT_SCALE_MAP } from '../../utils/layoutMode';
+import {
+  LIQUID_MODAL_CLOSE_DURATION_S,
+  LIQUID_MODAL_CLOSE_EASE,
+  LIQUID_MODAL_OPEN_DURATION_S,
+  LIQUID_MODAL_OPEN_EASE,
+} from '../../utils/uiBatch3Motion';
+import { useLiquidModalOrigin } from '../../hooks/useLiquidModalOrigin';
 import { MorphingTabIndicator } from '../shared/MorphingTabIndicator';
 import { PwaInstallSettingsSection } from '../shared/PwaStatusAndInstall';
 
@@ -113,12 +120,9 @@ function rowMotionProps(index: number) {
     },
     exit: {
       opacity: 0,
-      y: 8,
       transition: {
-        type: 'spring' as const,
-        stiffness: SPRING_PRESETS.panelItemClose.stiffness,
-        damping: SPRING_PRESETS.panelItemClose.damping,
-        mass: SPRING_PRESETS.panelItemClose.mass,
+        duration: 0.1,
+        ease: 'easeIn' as const,
       },
     },
   };
@@ -187,9 +191,33 @@ export function SettingsPopover({
   }, [open, onClose, anchorRef]);
 
   const isDark = themeMode === 'dark';
+  const modalOrigin = useLiquidModalOrigin({
+    open,
+    panelRef,
+    anchorRef,
+    fallbackOrigin: '100% 0%',
+  });
 
   return (
     <AnimatePresence>
+      {open && (
+        <motion.div
+          key="settings-popover-backdrop"
+          aria-hidden="true"
+          data-testid="settings-popover-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{
+            opacity: 1,
+            transition: { duration: 0.22, ease: 'easeOut' },
+          }}
+          exit={{
+            opacity: 0,
+            transition: { duration: LIQUID_MODAL_CLOSE_DURATION_S, ease: 'easeIn' },
+          }}
+          onClick={onClose}
+          className="fixed inset-0 z-40 bg-slate-900/18 dark:bg-slate-950/35 backdrop-blur-[2px]"
+        />
+      )}
       {open && (
         <motion.div
           key="settings-popover"
@@ -197,31 +225,29 @@ export function SettingsPopover({
           role="dialog"
           aria-label="Cài đặt hiển thị và học tập"
           data-testid="settings-popover"
-          initial={{ opacity: 0, scale: 0.97, y: -12 }}
+          data-liquid-origin={modalOrigin}
+          initial={{ opacity: 0, scale: 0.84 }}
           animate={{
             opacity: 1,
             scale: 1,
-            y: 0,
             transition: {
-              type: 'spring',
-              stiffness: SPRING_PRESETS.panelOpen.stiffness,
-              damping: SPRING_PRESETS.panelOpen.damping,
-              mass: SPRING_PRESETS.panelOpen.mass,
+              duration: LIQUID_MODAL_OPEN_DURATION_S,
+              ease: LIQUID_MODAL_OPEN_EASE,
             },
           }}
           exit={{
             opacity: 0,
-            scale: 0.96,
-            y: -8,
+            scale: 0.88,
             transition: {
-              type: 'spring',
-              stiffness: SPRING_PRESETS.panelClose.stiffness,
-              damping: SPRING_PRESETS.panelClose.damping,
-              mass: SPRING_PRESETS.panelClose.mass,
+              duration: LIQUID_MODAL_CLOSE_DURATION_S,
+              ease: LIQUID_MODAL_CLOSE_EASE,
             },
           }}
-          style={{ willChange: 'transform, opacity' }}
-          className={`ios-glass fixed sm:absolute right-2 sm:right-0 top-14 sm:top-full sm:mt-2 z-50 w-[min(360px,calc(100vw-16px))] rounded-2xl border shadow-2xl overflow-hidden origin-top-right ${
+          style={{
+            transformOrigin: modalOrigin,
+            willChange: 'transform, opacity',
+          }}
+          className={`ios-glass fixed sm:absolute right-2 sm:right-0 top-14 sm:top-full sm:mt-2 z-50 w-[min(360px,calc(100vw-16px))] rounded-2xl border shadow-2xl overflow-hidden ${
             isDark
               ? 'border-[#334155]/90 text-slate-100'
               : 'border-slate-200/90 text-slate-900'
