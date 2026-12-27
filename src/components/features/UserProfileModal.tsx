@@ -23,11 +23,13 @@ import {
   ADMIN_IMPERSONATION_ERROR_MSG,
   AdminLoginResult,
   AdminNoteSlideType,
+  AdminNoteTagId,
   AdminSession,
   AdminVaultCourse,
   AdminVaultImportResult,
   AdminVaultMeta,
   AdminVaultNotesStore,
+  FlattenedAdminNote,
   isReservedAdminUsername,
 } from '../../utils/adminAuthVault';
 import {
@@ -43,8 +45,15 @@ import {
 } from '../../utils/uiBatch3Motion';
 import { useLiquidModalOrigin } from '../../hooks/useLiquidModalOrigin';
 import { AdminNotesVaultPanel } from './AdminNotesVaultPanel';
+import { CloudSyncPanel } from './CloudSyncPanel';
+import type { StudyNotebookExportPreset } from './StudyNotebookExportModal';
+import type {
+  CloudConnectionTestResult,
+  CloudSyncStatus,
+  SupabaseCloudConfig,
+} from '../../utils/cloudSync';
 
-type ModalTab = 'regular' | 'admin' | 'vault';
+type ModalTab = 'regular' | 'admin' | 'vault' | 'cloud';
 
 interface UserProfileModalProps {
   open: boolean;
@@ -54,6 +63,24 @@ interface UserProfileModalProps {
   adminSession: AdminSession | null;
   adminVaultNotes: AdminVaultNotesStore;
   adminVaultMeta: AdminVaultMeta | null;
+  cloudConfig: SupabaseCloudConfig;
+  cloudStatus: CloudSyncStatus;
+  cloudIsOnline: boolean;
+  cloudLastSyncedAt: string | null;
+  cloudLastError: string | null;
+  cloudPendingPush: boolean;
+  onSaveCloudConfig: (next: SupabaseCloudConfig) => void;
+  onResetDefaultCloudConfig: () => void;
+  onToggleCloudAutoSync: (enabled: boolean) => void;
+  onTestCloudConnection: (
+    overrideConfig?: Pick<SupabaseCloudConfig, 'url' | 'key'>
+  ) => Promise<CloudConnectionTestResult>;
+  onManualCloudPush: (
+    overrideConfig?: Pick<SupabaseCloudConfig, 'url' | 'key'>
+  ) => Promise<{ ok: boolean; message: string }>;
+  onManualCloudPull: (
+    overrideConfig?: Pick<SupabaseCloudConfig, 'url' | 'key'>
+  ) => Promise<{ ok: boolean; message: string }>;
   onSignInOrSwitch: (rawName: string) => ProfileSwitchResult;
   onDeleteProfile: (profileId: string) => void;
   onExportBackup: () => void;
@@ -67,7 +94,11 @@ interface UserProfileModalProps {
     id: string;
     label: string;
     content: string;
+    tags?: AdminNoteTagId[];
+    pinned?: boolean;
   }) => void;
+  onJumpToAdminNote?: (item: FlattenedAdminNote) => void;
+  onOpenStudyNotebookExport?: (preset?: StudyNotebookExportPreset) => void;
   onExportAdminVault: () => void;
   onImportAdminVault: (rawJson: string) => AdminVaultImportResult;
   onClose: () => void;
@@ -93,6 +124,18 @@ export function UserProfileModal({
   adminSession,
   adminVaultNotes,
   adminVaultMeta,
+  cloudConfig,
+  cloudStatus,
+  cloudIsOnline,
+  cloudLastSyncedAt,
+  cloudLastError,
+  cloudPendingPush,
+  onSaveCloudConfig,
+  onResetDefaultCloudConfig,
+  onToggleCloudAutoSync,
+  onTestCloudConnection,
+  onManualCloudPush,
+  onManualCloudPull,
   onSignInOrSwitch,
   onDeleteProfile,
   onExportBackup,
@@ -100,6 +143,8 @@ export function UserProfileModal({
   onAdminLogin,
   onAdminLogout,
   onUpdateAdminVaultNote,
+  onJumpToAdminNote,
+  onOpenStudyNotebookExport,
   onExportAdminVault,
   onImportAdminVault,
   onClose,
@@ -316,7 +361,7 @@ export function UserProfileModal({
             transition: { duration: LIQUID_MODAL_CLOSE_DURATION_S, ease: 'easeIn' },
           }}
           onClick={onClose}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/45 backdrop-blur-sm"
         >
           <motion.div
             ref={panelRef}
@@ -344,8 +389,12 @@ export function UserProfileModal({
               transformOrigin: modalOrigin,
               willChange: 'transform, opacity',
             }}
-            className={`ios-glass relative w-full ${
-              activeTab === 'vault' ? 'max-w-xl' : 'max-w-md'
+            className={`ios-glass relative w-full min-w-0 max-h-[90dvh] flex flex-col ${
+              activeTab === 'vault'
+                ? 'max-w-xl'
+                : activeTab === 'cloud'
+                  ? 'max-w-lg'
+                  : 'max-w-md'
             } rounded-2xl border shadow-2xl overflow-hidden transition-[max-width] duration-200 ${
               isDark
                 ? 'border-slate-700/80 text-slate-100'
@@ -354,7 +403,7 @@ export function UserProfileModal({
           >
         {/* Header */}
         <div
-          className={`px-5 py-4 flex items-center justify-between gap-3 text-white ${
+          className={`px-4 sm:px-5 py-3.5 sm:py-4 flex items-center justify-between gap-2.5 text-white shrink-0 ${
             isAdmin
               ? 'bg-gradient-to-r from-[#2E7D32] via-[#3E8E35] to-[#B45309]'
               : 'bg-[#559E2D]'
@@ -371,11 +420,11 @@ export function UserProfileModal({
             <div className="min-w-0">
               <h2
                 id="profile-modal-title"
-                className="text-base font-extrabold leading-tight truncate"
+                className="text-sm sm:text-base font-extrabold leading-tight truncate"
               >
                 {isAdmin ? `Quản trị viên · ${ADMIN_DISPLAY_NAME}` : 'Hồ sơ học tập cá nhân'}
               </h2>
-              <p className="text-xs text-white/90 truncate">
+              <p className="text-[11px] sm:text-xs text-white/90 truncate">
                 {isAdmin
                   ? 'Đang ở chế độ Admin độc quyền · Kho ghi chú riêng đã mở khóa'
                   : activeProfile
@@ -396,11 +445,13 @@ export function UserProfileModal({
           </button>
         </div>
 
-        {/* Navigation Tabs: Regular | Admin Login | (Admin-only) Admin Notes Vault */}
+        {/* Navigation Tabs: Regular | Admin Login | (Admin-only) Admin Notes Vault | Cloud Sync */}
         <div
           role="tablist"
           aria-label="Chế độ tài khoản"
-          className={`px-4 pt-3 pb-2 border-b flex items-center gap-1.5 ${
+          className={`px-2 sm:px-3.5 pt-2.5 pb-2 border-b grid gap-1 sm:gap-1.5 shrink-0 min-w-0 ${
+            isAdmin ? 'grid-cols-4' : 'grid-cols-3'
+          } ${
             isDark
               ? 'bg-slate-900/50 border-slate-700/80'
               : 'bg-slate-50/90 border-slate-200/80'
@@ -412,7 +463,7 @@ export function UserProfileModal({
             aria-selected={activeTab === 'regular'}
             data-testid="profile-tab-regular"
             onClick={() => handleTabChange('regular')}
-            className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+            className={`min-w-0 inline-flex items-center justify-center gap-1 px-1.5 sm:px-2 py-2 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all cursor-pointer ${
               activeTab === 'regular'
                 ? 'bg-[#559E2D] text-white shadow-sm'
                 : isDark
@@ -420,8 +471,8 @@ export function UserProfileModal({
                   : 'text-slate-600 hover:bg-white'
             }`}
           >
-            <User className="w-3.5 h-3.5 shrink-0" />
-            <span>Tài khoản thường</span>
+            <User className="hidden sm:block w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">{isAdmin ? 'Thường' : 'Tài khoản'}</span>
           </button>
 
           <button
@@ -430,7 +481,7 @@ export function UserProfileModal({
             aria-selected={activeTab === 'admin'}
             data-testid="profile-tab-admin"
             onClick={() => handleTabChange('admin')}
-            className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+            className={`min-w-0 inline-flex items-center justify-center gap-1 px-1.5 sm:px-2 py-2 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all cursor-pointer ${
               activeTab === 'admin'
                 ? isAdmin
                   ? 'bg-amber-600 text-white shadow-sm'
@@ -440,12 +491,10 @@ export function UserProfileModal({
                   : 'text-amber-800 hover:bg-amber-50'
             }`}
           >
-            {isAdmin ? (
-              <Crown className="w-3.5 h-3.5 shrink-0" />
-            ) : (
-              <Lock className="w-3.5 h-3.5 shrink-0" />
+            {isAdmin && (
+              <Crown className="hidden sm:block w-3.5 h-3.5 shrink-0" />
             )}
-            <span>{isAdmin ? 'Admin' : '🔐 Đăng nhập Admin'}</span>
+            <span className="truncate">{isAdmin ? 'Admin' : '🔐 Admin'}</span>
           </button>
 
           {isAdmin && (
@@ -455,7 +504,7 @@ export function UserProfileModal({
               aria-selected={activeTab === 'vault'}
               data-testid="profile-tab-admin-vault"
               onClick={() => handleTabChange('vault')}
-              className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+              className={`min-w-0 inline-flex items-center justify-center gap-1 px-1.5 sm:px-2 py-2 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all cursor-pointer ${
                 activeTab === 'vault'
                   ? 'bg-amber-600 text-white shadow-sm'
                   : isDark
@@ -463,14 +512,32 @@ export function UserProfileModal({
                     : 'text-amber-900 hover:bg-amber-50'
               }`}
             >
-              <BookLock className="w-3.5 h-3.5 shrink-0" />
-              <span>📒 Kho ghi chú Admin</span>
+              <span className="truncate">📒 Ghi chú</span>
             </button>
           )}
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'cloud'}
+            data-testid="profile-tab-cloud"
+            aria-label="☁️ Đồng bộ Đám mây"
+            onClick={() => handleTabChange('cloud')}
+            className={`min-w-0 inline-flex items-center justify-center gap-1 px-1.5 sm:px-2 py-2 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all cursor-pointer ${
+              activeTab === 'cloud'
+                ? 'bg-sky-600 text-white shadow-sm'
+                : isDark
+                  ? 'text-sky-300 hover:bg-slate-800'
+                  : 'text-sky-800 hover:bg-sky-50'
+            }`}
+          >
+            <span className="truncate sm:hidden">☁️ Đám mây</span>
+            <span className="truncate hidden sm:inline">☁️ Đồng bộ Đám mây</span>
+          </button>
         </div>
 
         {/* Body */}
-        <div className="p-5 space-y-4 max-h-[74vh] overflow-y-auto slide-scroll">
+        <div className="p-3.5 sm:p-5 space-y-4 flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden slide-scroll">
           {/* TAB 1: REGULAR USER ACCOUNT */}
           {activeTab === 'regular' && (
             <>
@@ -654,6 +721,20 @@ export function UserProfileModal({
                 )}
               </div>
 
+              {/* Study Notebook Export (#10 — A4 PDF / Anki CSV) available for all learners */}
+              {onOpenStudyNotebookExport && (
+                <div className="pt-3 border-t border-slate-200/80 dark:border-slate-700/80">
+                  <button
+                    type="button"
+                    data-testid="profile-open-notebook-export-btn"
+                    onClick={() => onOpenStudyNotebookExport()}
+                    className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#559E2D] hover:bg-[#2E7D32] text-white text-xs font-extrabold shadow-xs transition-colors cursor-pointer"
+                  >
+                    <span>📤 Xuất Sổ tay Ôn thi (PDF A4 / Anki CSV)</span>
+                  </button>
+                </div>
+              )}
+
               {/* Portable Backup Export & Restore (.json) for regular profiles */}
               {!isAdmin && (
                 <div className="space-y-2 pt-3 border-t border-slate-200/80 dark:border-slate-700/80">
@@ -802,6 +883,21 @@ export function UserProfileModal({
                       <span>Đăng xuất Admin</span>
                     </button>
                   </div>
+
+                  {onOpenStudyNotebookExport && (
+                    <button
+                      type="button"
+                      data-testid="admin-tab-open-notebook-export-btn"
+                      onClick={() => onOpenStudyNotebookExport({ includeAdminNotes: true })}
+                      className={`w-full inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-extrabold transition-colors cursor-pointer ${
+                        isDark
+                          ? 'bg-slate-800 hover:bg-slate-700 border-emerald-700/70 text-emerald-300'
+                          : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-[#2E7D32]'
+                      }`}
+                    >
+                      <span>📤 Xuất Sổ tay Ôn thi (PDF A4 / Anki CSV)</span>
+                    </button>
+                  )}
                 </div>
               ) : (
                 <form onSubmit={handleSubmitAdmin} className="space-y-3">
@@ -921,8 +1017,33 @@ export function UserProfileModal({
               notesStore={adminVaultNotes}
               meta={adminVaultMeta}
               onUpdateNote={onUpdateAdminVaultNote}
+              onJumpToNote={onJumpToAdminNote}
+              onOpenStudyNotebookExport={onOpenStudyNotebookExport}
               onExportVault={onExportAdminVault}
               onImportVault={onImportAdminVault}
+            />
+          )}
+
+          {/* TAB 4: CLOUD SYNC (SUPABASE REST API — PHONE <-> LAPTOP) */}
+          {activeTab === 'cloud' && (
+            <CloudSyncPanel
+              isDark={isDark}
+              isAdmin={isAdmin}
+              activeProfile={activeProfile}
+              config={cloudConfig}
+              status={cloudStatus}
+              isOnline={cloudIsOnline}
+              lastSyncedAt={cloudLastSyncedAt}
+              lastError={cloudLastError}
+              pendingPush={cloudPendingPush}
+              onSaveConfig={onSaveCloudConfig}
+              onResetDefaultConfig={onResetDefaultCloudConfig}
+              onToggleAutoSync={onToggleCloudAutoSync}
+              onTestConnection={onTestCloudConnection}
+              onManualPush={onManualCloudPush}
+              onManualPull={onManualCloudPull}
+              onSwitchToRegularTab={() => handleTabChange('regular')}
+              onSwitchToAdminTab={() => handleTabChange('admin')}
             />
           )}
         </div>

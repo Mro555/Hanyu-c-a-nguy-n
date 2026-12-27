@@ -63,6 +63,7 @@ interface FlashcardStudioProps {
   autoPronounce?: boolean;
   onSetAutoPronounce?: (enabled: boolean) => void;
   vocabNotes: Record<string, string>;
+  vocabNoteMetaMap?: Record<string, import('../../utils/adminAuthVault').AdminNoteMeta>;
   isAdmin?: boolean;
   initialCardMode?: 'normal' | 'srs';
   srsMap?: AdminSrsMap;
@@ -74,7 +75,14 @@ interface FlashcardStudioProps {
   customDeckKind?: 'multi' | 'wrong' | 'srs';
   backButtonLabel?: string;
   onToggleBookmark: (card: FlashcardItem) => void;
-  onSaveNote: (hanzi: string, note: string) => void;
+  onSaveNote: (
+    hanzi: string,
+    note: string,
+    meta?: {
+      tags?: import('../../utils/adminAuthVault').AdminNoteTagId[];
+      pinned?: boolean;
+    }
+  ) => void;
   onWordStudied?: (card: FlashcardItem) => void;
   onWordWrong?: (card: FlashcardItem) => void;
   onWordCorrect?: (card: FlashcardItem) => void;
@@ -170,6 +178,7 @@ export function FlashcardStudio({
   autoPronounce = true,
   onSetAutoPronounce,
   vocabNotes,
+  vocabNoteMetaMap,
   isAdmin = false,
   initialCardMode = 'normal',
   srsMap,
@@ -561,6 +570,7 @@ export function FlashcardStudio({
               autoPronounce={autoPronounce}
               onSetAutoPronounce={onSetAutoPronounce}
               vocabNotes={vocabNotes}
+              vocabNoteMetaMap={vocabNoteMetaMap}
               curriculum={curriculum}
               lessonId={currentLesson.id}
               isAdmin={isAdmin}
@@ -651,6 +661,7 @@ export function FlashcardStudio({
               vocabSet={vocabSet}
               pinyinMode={pinyinMode}
               vocabNotes={vocabNotes}
+              vocabNoteMetaMap={vocabNoteMetaMap}
               isAdmin={isAdmin}
               onSaveNote={onSaveNote}
               onWordClick={onWordClick}

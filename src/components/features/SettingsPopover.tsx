@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  BatteryCharging,
   Check,
   Crown,
   Eye,
@@ -63,6 +64,7 @@ interface SettingsPopoverProps {
   touchEffectMode: TouchEffectMode;
   hapticEnabled: boolean;
   card3dFxEnabled: boolean;
+  smoothMode: boolean;
   autoPronounce: boolean;
   isAdmin?: boolean;
   vipThemeConfig?: AdminVipThemeConfig;
@@ -78,6 +80,7 @@ interface SettingsPopoverProps {
   onSetTouchEffectMode: (mode: TouchEffectMode) => void;
   onSetHapticEnabled: (enabled: boolean) => void;
   onSetCard3dFxEnabled: (enabled: boolean) => void;
+  onSetSmoothMode: (enabled: boolean) => void;
   onClose: () => void;
   anchorRef?: React.RefObject<HTMLElement | null>;
 }
@@ -96,7 +99,7 @@ const FONT_SIZE_OPTIONS: { key: SlideFontSize; label: string }[] = [
   { key: 'large', label: 'To' },
 ];
 
-const TOTAL_SETTING_ROWS = 12;
+const TOTAL_SETTING_ROWS = 13;
 
 function rowMotionProps(index: number) {
   const delaySec = computeStaggerDelayMs(index, 30, 260, TOTAL_SETTING_ROWS) / 1000;
@@ -134,6 +137,7 @@ export function SettingsPopover({
   touchEffectMode,
   hapticEnabled,
   card3dFxEnabled,
+  smoothMode,
   autoPronounce,
   isAdmin = false,
   vipThemeConfig,
@@ -149,6 +153,7 @@ export function SettingsPopover({
   onSetTouchEffectMode,
   onSetHapticEnabled,
   onSetCard3dFxEnabled,
+  onSetSmoothMode,
   onClose,
   anchorRef,
 }: SettingsPopoverProps) {
@@ -972,6 +977,56 @@ export function SettingsPopover({
                 aria-checked={card3dFxEnabled}
                 aria-label="Bật hoặc tắt Hiệu ứng 3D và Ánh sáng thẻ"
                 onClick={() => onSetCard3dFxEnabled(!card3dFxEnabled)}
+                className="ios-switch shrink-0"
+              >
+                <span className="ios-switch-thumb" />
+              </button>
+            </motion.div>
+
+            {/* 12. 🔋 Chế độ Mượt (Tiết kiệm pin) — 1-tap master switch disabling GPU-heavy effects */}
+            <motion.div
+              {...rowMotionProps(11)}
+              data-testid="smooth-mode-settings-section"
+              className={`rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2.5 ${
+                smoothMode
+                  ? isDark
+                    ? 'bg-emerald-950/45 border-emerald-500/60'
+                    : 'bg-emerald-50/90 border-emerald-300'
+                  : isDark
+                    ? 'bg-[#0F172A]/70 border-[#334155]'
+                    : 'bg-slate-50/85 border-slate-200/90'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <BatteryCharging
+                  className={`w-4 h-4 shrink-0 ${
+                    smoothMode
+                      ? isDark
+                        ? 'text-emerald-300'
+                        : 'text-emerald-700'
+                      : 'text-slate-400'
+                  }`}
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold">12. 🔋 Chế độ Mượt (Tiết kiệm pin)</p>
+                  <p
+                    className={`text-[11px] truncate ${
+                      isDark ? 'text-slate-400' : 'text-slate-500'
+                    }`}
+                  >
+                    {smoothMode
+                      ? 'Đang tắt WebGL, 3D, viền sáng & hạt động'
+                      : '1 chạm tắt hiệu ứng GPU nặng, giữ nguyên cài đặt cũ'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                data-testid="settings-smooth-mode-switch"
+                aria-checked={smoothMode}
+                aria-label="Bật hoặc tắt Chế độ Mượt Tiết kiệm pin"
+                onClick={() => onSetSmoothMode(!smoothMode)}
                 className="ios-switch shrink-0"
               >
                 <span className="ios-switch-thumb" />

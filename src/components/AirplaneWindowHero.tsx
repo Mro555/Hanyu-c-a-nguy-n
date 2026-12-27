@@ -22,6 +22,7 @@ import {
   needsIosDeviceOrientationPermission,
   subscribeCard3dFxEnabled,
 } from '../utils/card3dEffects';
+import { isSmoothModeEnabled, subscribeSmoothMode } from '../utils/smoothMode';
 
 interface AirplaneWindowHeroProps {
   curriculum?: HskCurriculum;
@@ -515,6 +516,7 @@ export function AirplaneWindowHero({
   const [card3dFxEnabled, setCard3dFxEnabled] = useState<boolean>(() =>
     isCard3dFxEnabled()
   );
+  const [smoothMode, setSmoothMode] = useState<boolean>(() => isSmoothModeEnabled());
   const [needsIosGyroPerm, setNeedsIosGyroPerm] = useState<boolean>(() =>
     needsIosDeviceOrientationPermission()
   );
@@ -814,11 +816,17 @@ export function AirplaneWindowHero({
   // Cleanup spring/cycle timers on unmount
   useEffect(() => cancelAnimations, [cancelAnimations]);
 
-  // Subscribe to global `✨ Hiệu ứng 3D & Ánh sáng thẻ` toggle & re-check iOS gyro capability
+  // Subscribe to global `✨ Hiệu ứng 3D & Ánh sáng thẻ` toggle & Smooth Mode
   useEffect(() => {
     setCard3dFxEnabled(isCard3dFxEnabled());
+    setSmoothMode(isSmoothModeEnabled());
     setNeedsIosGyroPerm(needsIosDeviceOrientationPermission());
-    return subscribeCard3dFxEnabled(setCard3dFxEnabled);
+    const unsub3d = subscribeCard3dFxEnabled(setCard3dFxEnabled);
+    const unsubSmooth = subscribeSmoothMode(setSmoothMode);
+    return () => {
+      unsub3d();
+      unsubSmooth();
+    };
   }, []);
 
   // iOS Safari explicit DeviceOrientation permission handler
@@ -982,14 +990,14 @@ export function AirplaneWindowHero({
 
     const drawFrame = (nowMs: number) => {
       const { w, h } = syncCanvasSize();
-      const tSec = prefersReduced ? 1.8 : (nowMs - startMs) / 1000;
+      const tSec = prefersReduced || smoothMode ? 1.8 : (nowMs - startMs) / 1000;
       renderSkySceneToCanvas(ctx, w, h, tSec, activeScene);
     };
 
     // Always paint immediately so scene swaps render on frame 0
     drawFrame(performance.now());
 
-    if (!isPageVisible || !isInView || prefersReduced) {
+    if (!isPageVisible || !isInView || prefersReduced || smoothMode) {
       return;
     }
 
@@ -1002,7 +1010,7 @@ export function AirplaneWindowHero({
     return () => {
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
-  }, [activeScene, isPageVisible, isInView, isExpanded, isMobileMode]);
+  }, [activeScene, isPageVisible, isInView, isExpanded, isMobileMode, smoothMode]);
 
   const lighting = useMemo(() => computeCabinLighting(openRatio), [openRatio]);
 

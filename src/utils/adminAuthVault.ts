@@ -16,6 +16,7 @@ import {
   STORAGE_USER_PROFILES_INDEX_KEY,
   StorageLike,
 } from './userProfileStorage';
+import { stripPinyinTones, stripVietnameseAccents } from './globalSearchEngine';
 
 export const ADMIN_DISPLAY_NAME = 'A nguyên nè';
 export const ADMIN_PROFILE_VAULT_ID = '__admin_a_nguyen_ne__';
@@ -37,6 +38,148 @@ export const ADMIN_VAULT_BACKUP_VERSION = 1;
 export type AdminVaultCourse = HskCurriculum;
 export type AdminNoteSlideType = 'vocab' | 'study_summary' | 'slide_note';
 
+export type AdminNoteTagId =
+  | 'hay_nham'
+  | 'ngu_phap'
+  | 'meo_nho'
+  | 'thi_hsk'
+  | 'quan_trong';
+
+export interface AdminNoteTagOption {
+  id: AdminNoteTagId;
+  emoji: string;
+  label: string;
+  shortLabel: string;
+  csvTag: string;
+  searchKeywords: string;
+  chipIdleClass: string;
+  chipActiveClass: string;
+  badgeClass: string;
+  printBg: string;
+  printColor: string;
+  printBorder: string;
+}
+
+export const ADMIN_NOTE_TAG_OPTIONS: readonly AdminNoteTagOption[] = [
+  {
+    id: 'hay_nham',
+    emoji: '🔴',
+    label: '🔴 #hay_nhầm',
+    shortLabel: '#hay_nhầm',
+    csvTag: 'hay_nham',
+    searchKeywords: 'hay nham hay_nham do nham lan',
+    chipIdleClass:
+      'bg-rose-50/70 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/70 text-rose-700 dark:text-rose-300 hover:bg-rose-100/80 dark:hover:bg-rose-900/50',
+    chipActiveClass:
+      'bg-rose-600 dark:bg-rose-500 border-rose-700 dark:border-rose-400 text-white shadow-2xs',
+    badgeClass:
+      'bg-rose-100 dark:bg-rose-950/70 border-rose-300 dark:border-rose-700/80 text-rose-800 dark:text-rose-200',
+    printBg: '#FEE2E2',
+    printColor: '#991B1B',
+    printBorder: '#FCA5A5',
+  },
+  {
+    id: 'ngu_phap',
+    emoji: '🔵',
+    label: '🔵 #ngữ_pháp',
+    shortLabel: '#ngữ_pháp',
+    csvTag: 'ngu_phap',
+    searchKeywords: 'ngu phap ngu_phap cau truc grammar',
+    chipIdleClass:
+      'bg-sky-50/70 dark:bg-sky-950/30 border-sky-200 dark:border-sky-800/70 text-sky-700 dark:text-sky-300 hover:bg-sky-100/80 dark:hover:bg-sky-900/50',
+    chipActiveClass:
+      'bg-sky-600 dark:bg-sky-500 border-sky-700 dark:border-sky-400 text-white shadow-2xs',
+    badgeClass:
+      'bg-sky-100 dark:bg-sky-950/70 border-sky-300 dark:border-sky-700/80 text-sky-800 dark:text-sky-200',
+    printBg: '#DBEAFE',
+    printColor: '#1E40AF',
+    printBorder: '#93C5FD',
+  },
+  {
+    id: 'meo_nho',
+    emoji: '🟡',
+    label: '🟡 #mẹo_nhớ',
+    shortLabel: '#mẹo_nhớ',
+    csvTag: 'meo_nho',
+    searchKeywords: 'meo nho meo_nho chiet tu goi nho',
+    chipIdleClass:
+      'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/70 text-amber-800 dark:text-amber-300 hover:bg-amber-100/80 dark:hover:bg-amber-900/50',
+    chipActiveClass:
+      'bg-amber-500 dark:bg-amber-500 border-amber-600 dark:border-amber-400 text-slate-950 shadow-2xs',
+    badgeClass:
+      'bg-amber-100 dark:bg-amber-950/70 border-amber-300 dark:border-amber-700/80 text-amber-900 dark:text-amber-200',
+    printBg: '#FEF3C7',
+    printColor: '#92400E',
+    printBorder: '#FCD34D',
+  },
+  {
+    id: 'thi_hsk',
+    emoji: '🟢',
+    label: '🟢 #thi_HSK',
+    shortLabel: '#thi_HSK',
+    csvTag: 'thi_HSK',
+    searchKeywords: 'thi hsk thi_hsk on thi de thi',
+    chipIdleClass:
+      'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/70 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-900/50',
+    chipActiveClass:
+      'bg-emerald-600 dark:bg-emerald-500 border-emerald-700 dark:border-emerald-400 text-white shadow-2xs',
+    badgeClass:
+      'bg-emerald-100 dark:bg-emerald-950/70 border-emerald-300 dark:border-emerald-700/80 text-emerald-800 dark:text-emerald-200',
+    printBg: '#DCFCE7',
+    printColor: '#166534',
+    printBorder: '#86EFAC',
+  },
+  {
+    id: 'quan_trong',
+    emoji: '🟣',
+    label: '🟣 #quan_trọng',
+    shortLabel: '#quan_trọng',
+    csvTag: 'quan_trong',
+    searchKeywords: 'quan trong quan_trong trong tam luu y',
+    chipIdleClass:
+      'bg-purple-50/80 dark:bg-purple-950/30 border-purple-200 dark:border-purple-800/70 text-purple-800 dark:text-purple-300 hover:bg-purple-100/80 dark:hover:bg-purple-900/50',
+    chipActiveClass:
+      'bg-purple-600 dark:bg-purple-500 border-purple-700 dark:border-purple-400 text-white shadow-2xs',
+    badgeClass:
+      'bg-purple-100 dark:bg-purple-950/70 border-purple-300 dark:border-purple-700/80 text-purple-800 dark:text-purple-200',
+    printBg: '#F3E8FF',
+    printColor: '#6B21A8',
+    printBorder: '#D8B4FE',
+  },
+] as const;
+
+const VALID_ADMIN_NOTE_TAG_SET = new Set<string>(
+  ADMIN_NOTE_TAG_OPTIONS.map((t) => t.id)
+);
+
+export function sanitizeAdminNoteTags(input: unknown): AdminNoteTagId[] {
+  if (!Array.isArray(input)) return [];
+  const seen = new Set<AdminNoteTagId>();
+  const out: AdminNoteTagId[] = [];
+  for (const item of input) {
+    if (typeof item === 'string' && VALID_ADMIN_NOTE_TAG_SET.has(item)) {
+      const id = item as AdminNoteTagId;
+      if (!seen.has(id)) {
+        seen.add(id);
+        out.push(id);
+      }
+    }
+  }
+  return out;
+}
+
+export function getAdminNoteTagOption(tagId: AdminNoteTagId): AdminNoteTagOption {
+  return (
+    ADMIN_NOTE_TAG_OPTIONS.find((opt) => opt.id === tagId) ??
+    ADMIN_NOTE_TAG_OPTIONS[0]
+  );
+}
+
+export interface AdminNoteMeta {
+  tags: AdminNoteTagId[];
+  pinned: boolean;
+}
+
 export interface AdminSession {
   active: true;
   role: 'admin';
@@ -49,6 +192,8 @@ export interface AdminVaultNoteEntry {
   label: string;
   content: string;
   updatedAt: number;
+  tags?: AdminNoteTagId[];
+  pinned?: boolean;
   migratedAt?: number;
   sourceKey?: string;
 }
@@ -79,6 +224,8 @@ export interface FlattenedAdminNote {
   label: string;
   content: string;
   updatedAt: number;
+  tags: AdminNoteTagId[];
+  pinned: boolean;
   migratedAt?: number;
 }
 
@@ -362,6 +509,8 @@ export function parseAdminVaultNotesStore(raw: string | null): AdminVaultNotesSt
                 label: cleanId,
                 content: cleaned,
                 updatedAt: Date.now(),
+                tags: [],
+                pinned: false,
               };
             } else if (entryRaw && typeof entryRaw === 'object' && !Array.isArray(entryRaw)) {
               const rec = entryRaw as Partial<AdminVaultNoteEntry>;
@@ -383,6 +532,8 @@ export function parseAdminVaultNotesStore(raw: string | null): AdminVaultNotesSt
                   typeof rec.updatedAt === 'number' && Number.isFinite(rec.updatedAt)
                     ? rec.updatedAt
                     : Date.now(),
+                tags: sanitizeAdminNoteTags(rec.tags),
+                pinned: rec.pinned === true,
                 ...(typeof rec.migratedAt === 'number' && Number.isFinite(rec.migratedAt)
                   ? { migratedAt: rec.migratedAt }
                   : {}),
@@ -520,6 +671,8 @@ export function upsertAdminVaultNote(
     id: string;
     label?: string;
     content: string;
+    tags?: AdminNoteTagId[];
+    pinned?: boolean;
     now?: number;
     migratedAt?: number;
     sourceKey?: string;
@@ -551,11 +704,22 @@ export function upsertAdminVaultNote(
     }
   } else {
     const existing = nextSlideMap[cleanId];
+    const resolvedTags =
+      params.tags !== undefined
+        ? sanitizeAdminNoteTags(params.tags)
+        : sanitizeAdminNoteTags(existing?.tags);
+    const resolvedPinned =
+      params.pinned !== undefined
+        ? params.pinned === true
+        : existing?.pinned === true;
+
     nextSlideMap[cleanId] = {
       id: cleanId,
       label: (params.label ?? existing?.label ?? cleanId).trim() || cleanId,
       content: cleanedContent,
       updatedAt: now,
+      tags: resolvedTags,
+      pinned: resolvedPinned,
       ...(params.migratedAt ?? existing?.migratedAt
         ? { migratedAt: params.migratedAt ?? existing?.migratedAt }
         : {}),
@@ -620,6 +784,33 @@ export function projectAdminVocabNotesMap(
 }
 
 /**
+ * Projects Admin Vault vocabulary note metadata (`tags`, `pinned`) keyed by `hanzi` for a course.
+ */
+export function projectAdminVocabNoteMetaMap(
+  store: AdminVaultNotesStore,
+  course: AdminVaultCourse
+): Record<string, AdminNoteMeta> {
+  const result: Record<string, AdminNoteMeta> = {};
+  const timestamps: Record<string, number> = {};
+  const courseMap = store[course] ?? {};
+
+  for (const slideTypes of Object.values(courseMap)) {
+    const vocabEntries = slideTypes?.vocab ?? {};
+    for (const [hanzi, entry] of Object.entries(vocabEntries)) {
+      if (!entry?.content) continue;
+      if (!result[hanzi] || entry.updatedAt >= (timestamps[hanzi] ?? 0)) {
+        result[hanzi] = {
+          tags: sanitizeAdminNoteTags(entry.tags),
+          pinned: entry.pinned === true,
+        };
+        timestamps[hanzi] = entry.updatedAt;
+      }
+    }
+  }
+  return result;
+}
+
+/**
  * Reads Admin's Study Summary reflection note (`goalNote`) for a specific course + lesson.
  */
 export function getAdminStudySummaryNote(
@@ -632,13 +823,38 @@ export function getAdminStudySummaryNote(
 }
 
 /**
+ * Reads Admin's Study Summary reflection note metadata (`tags`, `pinned`).
+ */
+export function getAdminStudySummaryNoteMeta(
+  store: AdminVaultNotesStore,
+  course: AdminVaultCourse,
+  lessonId: number
+): AdminNoteMeta {
+  const lessonKey = String(Math.max(0, Math.floor(lessonId)));
+  const entry = store[course]?.[lessonKey]?.study_summary?.goalNote;
+  return {
+    tags: sanitizeAdminNoteTags(entry?.tags),
+    pinned: entry?.pinned === true,
+  };
+}
+
+function normalizeVaultSearchText(text: string): string {
+  return stripVietnameseAccents(stripPinyinTones(text))
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
  * Flattens all Admin Vault notes for search, filtering, and management UI.
+ * Pinned notes always sort to the top, followed by most recently updated.
  */
 export function flattenAdminVaultNotes(
   store: AdminVaultNotesStore,
   filters?: {
     course?: 'all' | AdminVaultCourse;
     lessonId?: number | null;
+    tag?: 'all' | AdminNoteTagId;
+    pinnedOnly?: boolean;
     query?: string;
   }
 ): FlattenedAdminNote[] {
@@ -646,7 +862,10 @@ export function flattenAdminVaultNotes(
   const courses: AdminVaultCourse[] =
     !filters?.course || filters.course === 'all' ? ['hsk3', 'hsk4'] : [filters.course];
 
-  const q = (filters?.query ?? '').trim().toLowerCase();
+  const rawQuery = (filters?.query ?? '').trim().toLowerCase();
+  const normalizedQuery = normalizeVaultSearchText(rawQuery);
+  const tagFilter = filters?.tag && filters.tag !== 'all' ? filters.tag : null;
+  const pinnedOnly = filters?.pinnedOnly === true;
 
   for (const course of courses) {
     const lessons = store[course] ?? {};
@@ -664,10 +883,31 @@ export function flattenAdminVaultNotes(
         const slideType = normalizeSlideType(slideTypeRaw);
         for (const entry of Object.values(noteMap ?? {})) {
           if (!entry?.content) continue;
-          if (q) {
-            const hay = `${entry.label} ${entry.content} bài ${lessonId} ${course}`.toLowerCase();
-            if (!hay.includes(q)) continue;
+          const tags = sanitizeAdminNoteTags(entry.tags);
+          const pinned = entry.pinned === true;
+
+          if (pinnedOnly && !pinned) continue;
+          if (tagFilter && !tags.includes(tagFilter)) continue;
+
+          if (rawQuery) {
+            const tagTokens = tags
+              .map((t) => {
+                const opt = getAdminNoteTagOption(t);
+                return `${opt.shortLabel} ${opt.searchKeywords}`;
+              })
+              .join(' ');
+            const rawHay = `${entry.label} ${entry.content} bài ${lessonId} ${course} ${tagTokens}`.toLowerCase();
+            const normHay = normalizeVaultSearchText(rawHay);
+            const rawMatchesWhole = rawHay.includes(rawQuery);
+            const normTokens = normalizedQuery ? normalizedQuery.split(' ').filter(Boolean) : [];
+            const allTokensMatch =
+              normTokens.length > 0 &&
+              normTokens.every((tok) => normHay.includes(tok) || rawHay.includes(tok));
+            if (!rawMatchesWhole && !allTokensMatch) {
+              continue;
+            }
           }
+
           items.push({
             course,
             lessonId,
@@ -676,6 +916,8 @@ export function flattenAdminVaultNotes(
             label: entry.label,
             content: entry.content,
             updatedAt: entry.updatedAt,
+            tags,
+            pinned,
             migratedAt: entry.migratedAt,
           });
         }
@@ -683,7 +925,10 @@ export function flattenAdminVaultNotes(
     }
   }
 
-  return items.sort((a, b) => b.updatedAt - a.updatedAt);
+  return items.sort((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    return b.updatedAt - a.updatedAt;
+  });
 }
 
 /**

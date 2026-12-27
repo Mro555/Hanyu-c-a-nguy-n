@@ -51,6 +51,11 @@ import {
   MasteredParticles,
   MasteredParticlesHandle,
 } from '../MasteredParticles';
+import { AdminNoteMeta, AdminNoteTagId } from '../../utils/adminAuthVault';
+import {
+  AdminNoteTagBadges,
+  AdminNoteTagPicker,
+} from '../features/AdminNoteTagPicker';
 
 interface CentralFlashcardProps {
   deck: FlashcardItem[];
@@ -58,13 +63,18 @@ interface CentralFlashcardProps {
   autoPronounce?: boolean;
   onSetAutoPronounce?: (enabled: boolean) => void;
   vocabNotes: Record<string, string>;
+  vocabNoteMetaMap?: Record<string, AdminNoteMeta>;
   curriculum?: HskCurriculum;
   lessonId?: number;
   isAdmin?: boolean;
   srsEnabled?: boolean;
   srsMap?: AdminSrsMap;
   onRateSrsCard?: (card: FlashcardItem, rating: SrsRating) => void;
-  onSaveNote: (hanzi: string, note: string) => void;
+  onSaveNote: (
+    hanzi: string,
+    note: string,
+    meta?: { tags?: AdminNoteTagId[]; pinned?: boolean }
+  ) => void;
   onWordStudied?: (card: FlashcardItem) => void;
   onWordWrong?: (card: FlashcardItem) => void;
   onWordCorrect?: (card: FlashcardItem) => void;
@@ -78,6 +88,7 @@ export function CentralFlashcard({
   autoPronounce = true,
   onSetAutoPronounce,
   vocabNotes,
+  vocabNoteMetaMap,
   curriculum = 'hsk3',
   lessonId = 1,
   isAdmin = false,
@@ -115,6 +126,8 @@ export function CentralFlashcard({
   const [showWritePad, setShowWritePad] = useState(false);
   const [showNoteEditor, setShowNoteEditor] = useState(false);
   const [draftNote, setDraftNote] = useState('');
+  const [draftTags, setDraftTags] = useState<AdminNoteTagId[]>([]);
+  const [draftPinned, setDraftPinned] = useState(false);
 
   // Quick mic check on card
   const [isListening, setIsListening] = useState(false);
@@ -164,6 +177,7 @@ export function CentralFlashcard({
     ? srsQueue[0]
     : (orderedDeck[currentIndex] ?? orderedDeck[0]);
   const savedNote = activeCard ? (vocabNotes[activeCard.hanzi] ?? '').trim() : '';
+  const savedNoteMeta = activeCard ? vocabNoteMetaMap?.[activeCard.hanzi] : undefined;
 
   const activeSrsMeta = useMemo(() => {
     if (!activeCard) return null;
@@ -569,7 +583,14 @@ export function CentralFlashcard({
   };
 
   const handleSaveCardNote = () => {
-    onSaveNote(activeCard.hanzi, draftNote);
+    if (isAdmin) {
+      onSaveNote(activeCard.hanzi, draftNote, {
+        tags: draftTags,
+        pinned: draftPinned,
+      });
+    } else {
+      onSaveNote(activeCard.hanzi, draftNote);
+    }
     setShowNoteEditor(false);
   };
 
@@ -705,6 +726,8 @@ export function CentralFlashcard({
               type="button"
               onClick={() => {
                 setDraftNote(savedNote);
+                setDraftTags(savedNoteMeta?.tags ?? []);
+                setDraftPinned(savedNoteMeta?.pinned === true);
                 setShowNoteEditor(true);
               }}
               className="text-[11px] font-semibold text-[#2E7D32] dark:text-emerald-300 hover:underline cursor-pointer"
@@ -712,6 +735,16 @@ export function CentralFlashcard({
               Sửa
             </button>
           </div>
+          {isAdmin &&
+            (savedNoteMeta?.pinned || (savedNoteMeta?.tags?.length ?? 0) > 0) && (
+              <div className="mb-1">
+                <AdminNoteTagBadges
+                  tags={savedNoteMeta?.tags}
+                  pinned={savedNoteMeta?.pinned}
+                  compact={true}
+                />
+              </div>
+            )}
           <p className="text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-words leading-relaxed max-h-20 overflow-y-auto slide-scroll">
             {savedNote}
           </p>
@@ -756,6 +789,8 @@ export function CentralFlashcard({
               onClick={() => {
                 setShowWritePad(false);
                 setDraftNote(savedNote);
+                setDraftTags(savedNoteMeta?.tags ?? []);
+                setDraftPinned(savedNoteMeta?.pinned === true);
                 setShowNoteEditor((v) => !v);
               }}
               aria-label={savedNote ? 'Sửa ghi chú cá nhân' : 'Thêm ghi chú cá nhân'}
@@ -932,6 +967,17 @@ export function CentralFlashcard({
             <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">
               Đồng bộ tự động với khung tra từ trên Slide (lưu theo chữ Hán).
             </p>
+            {isAdmin && (
+              <div className="mb-2">
+                <AdminNoteTagPicker
+                  selectedTags={draftTags}
+                  pinned={draftPinned}
+                  onChangeTags={setDraftTags}
+                  onChangePinned={setDraftPinned}
+                  compact={true}
+                />
+              </div>
+            )}
             <textarea
               id="central-card-note-textarea"
               rows={4}
@@ -945,6 +991,8 @@ export function CentralFlashcard({
                 type="button"
                 onClick={() => {
                   setDraftNote(savedNote);
+                  setDraftTags(savedNoteMeta?.tags ?? []);
+                  setDraftPinned(savedNoteMeta?.pinned === true);
                   setShowNoteEditor(false);
                 }}
                 className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer"

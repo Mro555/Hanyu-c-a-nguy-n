@@ -34,6 +34,11 @@ import {
 } from '../../utils/learnEngine';
 import { speakChinese, stopSpeaking } from '../../utils/speech';
 import { TonePinyin } from '../shared/TonePinyin';
+import { AdminNoteMeta, AdminNoteTagId } from '../../utils/adminAuthVault';
+import {
+  AdminNoteTagBadges,
+  AdminNoteTagPicker,
+} from '../features/AdminNoteTagPicker';
 
 interface LearnModeProps {
   deck: FlashcardItem[];
@@ -43,8 +48,13 @@ interface LearnModeProps {
   vocabSet: Set<string>;
   pinyinMode: PinyinDisplayMode;
   vocabNotes: Record<string, string>;
+  vocabNoteMetaMap?: Record<string, AdminNoteMeta>;
   isAdmin?: boolean;
-  onSaveNote: (hanzi: string, note: string) => void;
+  onSaveNote: (
+    hanzi: string,
+    note: string,
+    meta?: { tags?: AdminNoteTagId[]; pinned?: boolean }
+  ) => void;
   onWordClick: (
     word: string,
     entry: DictionaryEntry,
@@ -165,6 +175,7 @@ export function LearnMode({
   vocabSet,
   pinyinMode,
   vocabNotes,
+  vocabNoteMetaMap,
   isAdmin = false,
   onSaveNote,
   onWordClick,
@@ -194,6 +205,8 @@ export function LearnMode({
   // Inline personal note editor (inside Wrong / Don't Know feedback state)
   const [isEditingNote, setIsEditingNote] = useState(false);
   const [draftNote, setDraftNote] = useState('');
+  const [draftTags, setDraftTags] = useState<AdminNoteTagId[]>([]);
+  const [draftPinned, setDraftPinned] = useState(false);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const noteTextareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -208,6 +221,8 @@ export function LearnMode({
     setShowExampleVn(false);
     setIsEditingNote(false);
     setDraftNote('');
+    setDraftTags([]);
+    setDraftPinned(false);
   }, [deck]);
 
   useEffect(() => {
@@ -217,6 +232,7 @@ export function LearnMode({
   const activeHanzi = learnState.currentWord;
   const activeCard = activeHanzi ? cardMap.get(activeHanzi) : undefined;
   const savedNote = activeCard ? (vocabNotes[activeCard.hanzi] ?? '').trim() : '';
+  const savedNoteMeta = activeCard ? vocabNoteMetaMap?.[activeCard.hanzi] : undefined;
 
   // Auto-pronounce & focus input when a new question card appears
   useEffect(() => {
@@ -224,6 +240,8 @@ export function LearnMode({
     setShowExampleVn(false);
     setIsEditingNote(false);
     setDraftNote((vocabNotes[activeCard.hanzi] ?? '').trim());
+    setDraftTags(vocabNoteMetaMap?.[activeCard.hanzi]?.tags ?? []);
+    setDraftPinned(vocabNoteMetaMap?.[activeCard.hanzi]?.pinned === true);
     if (autoSpeak && direction === 'hanzi_to_vn') {
       speakChinese(activeCard.hanzi, speechRate);
     }
@@ -542,7 +560,14 @@ export function LearnMode({
   };
 
   const handleSaveInlineNote = () => {
-    onSaveNote(activeCard.hanzi, draftNote);
+    if (isAdmin) {
+      onSaveNote(activeCard.hanzi, draftNote, {
+        tags: draftTags,
+        pinned: draftPinned,
+      });
+    } else {
+      onSaveNote(activeCard.hanzi, draftNote);
+    }
     setIsEditingNote(false);
   };
 
@@ -941,6 +966,15 @@ export function LearnMode({
                             </span>
                           )}
                         </label>
+                        {isAdmin && (
+                          <AdminNoteTagPicker
+                            selectedTags={draftTags}
+                            pinned={draftPinned}
+                            onChangeTags={setDraftTags}
+                            onChangePinned={setDraftPinned}
+                            compact={true}
+                          />
+                        )}
                         <textarea
                           ref={noteTextareaRef}
                           id="learn-inline-note-textarea"
@@ -955,6 +989,8 @@ export function LearnMode({
                             type="button"
                             onClick={() => {
                               setDraftNote(savedNote);
+                              setDraftTags(savedNoteMeta?.tags ?? []);
+                              setDraftPinned(savedNoteMeta?.pinned === true);
                               setIsEditingNote(false);
                             }}
                             className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white/80 dark:bg-slate-900/60 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
@@ -972,29 +1008,43 @@ export function LearnMode({
                         </div>
                       </div>
                     ) : savedNote ? (
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="text-xs leading-relaxed text-slate-800 dark:text-amber-100 whitespace-pre-wrap break-words">
-                          <span className="font-bold text-amber-800 dark:text-amber-300">
-                            {isAdmin ? '🔒 Ghi chú riêng của Admin: ' : '📝 Ghi chú của bạn: '}
-                          </span>
-                          {savedNote}
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDraftNote(savedNote);
-                            setIsEditingNote(true);
-                          }}
-                          className="shrink-0 text-[11px] font-bold text-[#991B1B] dark:text-red-300 hover:underline cursor-pointer"
-                        >
-                          Sửa
-                        </button>
+                      <div className="space-y-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-xs leading-relaxed text-slate-800 dark:text-amber-100 whitespace-pre-wrap break-words">
+                            <span className="font-bold text-amber-800 dark:text-amber-300">
+                              {isAdmin ? '🔒 Ghi chú riêng của Admin: ' : '📝 Ghi chú của bạn: '}
+                            </span>
+                            {savedNote}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDraftNote(savedNote);
+                              setDraftTags(savedNoteMeta?.tags ?? []);
+                              setDraftPinned(savedNoteMeta?.pinned === true);
+                              setIsEditingNote(true);
+                            }}
+                            className="shrink-0 text-[11px] font-bold text-[#991B1B] dark:text-red-300 hover:underline cursor-pointer"
+                          >
+                            Sửa
+                          </button>
+                        </div>
+                        {isAdmin &&
+                          (savedNoteMeta?.pinned || (savedNoteMeta?.tags?.length ?? 0) > 0) && (
+                            <AdminNoteTagBadges
+                              tags={savedNoteMeta?.tags}
+                              pinned={savedNoteMeta?.pinned}
+                              compact={true}
+                            />
+                          )}
                       </div>
                     ) : (
                       <button
                         type="button"
                         onClick={() => {
                           setDraftNote('');
+                          setDraftTags([]);
+                          setDraftPinned(false);
                           setIsEditingNote(true);
                         }}
                         className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-dashed border-red-300 dark:border-red-500/50 bg-white/60 dark:bg-black/20 text-xs font-bold text-[#991B1B] dark:text-red-200 hover:border-red-500 hover:bg-white dark:hover:bg-black/35 transition-colors cursor-pointer"

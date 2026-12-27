@@ -1,18 +1,22 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  ArrowUpRight,
   BookOpen,
   Check,
   Clock,
   Download,
   Edit3,
   Lock,
+  Pin,
   Search,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import {
+  ADMIN_NOTE_TAG_OPTIONS,
   AdminNoteSlideType,
+  AdminNoteTagId,
   AdminVaultCourse,
   AdminVaultImportResult,
   AdminVaultMeta,
@@ -20,6 +24,7 @@ import {
   FlattenedAdminNote,
   flattenAdminVaultNotes,
 } from '../../utils/adminAuthVault';
+import { AdminNoteTagBadges, AdminNoteTagPicker } from './AdminNoteTagPicker';
 
 interface AdminNotesVaultPanelProps {
   isDark: boolean;
@@ -32,6 +37,13 @@ interface AdminNotesVaultPanelProps {
     id: string;
     label: string;
     content: string;
+    tags?: AdminNoteTagId[];
+    pinned?: boolean;
+  }) => void;
+  onJumpToNote?: (item: FlattenedAdminNote) => void;
+  onOpenStudyNotebookExport?: (preset?: {
+    adminNoteTagFilter?: 'all' | AdminNoteTagId;
+    adminPinnedOnly?: boolean;
   }) => void;
   onExportVault: () => void;
   onImportVault: (rawJson: string) => AdminVaultImportResult;
@@ -63,14 +75,20 @@ export function AdminNotesVaultPanel({
   notesStore,
   meta,
   onUpdateNote,
+  onJumpToNote,
+  onOpenStudyNotebookExport,
   onExportVault,
   onImportVault,
 }: AdminNotesVaultPanelProps) {
   const [courseFilter, setCourseFilter] = useState<'all' | AdminVaultCourse>('all');
   const [lessonFilter, setLessonFilter] = useState<string>('all');
+  const [tagFilter, setTagFilter] = useState<'all' | AdminNoteTagId>('all');
+  const [pinnedOnly, setPinnedOnly] = useState(false);
   const [query, setQuery] = useState('');
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [draftContent, setDraftContent] = useState('');
+  const [draftTags, setDraftTags] = useState<AdminNoteTagId[]>([]);
+  const [draftPinned, setDraftPinned] = useState(false);
   const [vaultFeedback, setVaultFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -79,6 +97,11 @@ export function AdminNotesVaultPanel({
   const importFileRef = useRef<HTMLInputElement | null>(null);
 
   const allNotes = useMemo(() => flattenAdminVaultNotes(notesStore), [notesStore]);
+
+  const pinnedCount = useMemo(
+    () => allNotes.filter((item) => item.pinned).length,
+    [allNotes]
+  );
 
   const availableLessons = useMemo(() => {
     const set = new Set<number>();
@@ -92,13 +115,19 @@ export function AdminNotesVaultPanel({
 
   const filteredNotes = useMemo(() => {
     const lessonNum =
-      lessonFilter === 'all' ? null : Number.isFinite(Number(lessonFilter)) ? Number(lessonFilter) : null;
+      lessonFilter === 'all'
+        ? null
+        : Number.isFinite(Number(lessonFilter))
+          ? Number(lessonFilter)
+          : null;
     return flattenAdminVaultNotes(notesStore, {
       course: courseFilter,
       lessonId: lessonNum,
+      tag: tagFilter,
+      pinnedOnly,
       query,
     });
-  }, [notesStore, courseFilter, lessonFilter, query]);
+  }, [notesStore, courseFilter, lessonFilter, tagFilter, pinnedOnly, query]);
 
   const makeItemKey = (item: FlattenedAdminNote) =>
     `${item.course}:${item.lessonId}:${item.slideType}:${item.id}`;
@@ -106,6 +135,8 @@ export function AdminNotesVaultPanel({
   const handleStartEdit = (item: FlattenedAdminNote) => {
     setEditingKey(makeItemKey(item));
     setDraftContent(item.content);
+    setDraftTags(item.tags);
+    setDraftPinned(item.pinned);
   };
 
   const handleSaveEdit = (item: FlattenedAdminNote) => {
@@ -116,14 +147,37 @@ export function AdminNotesVaultPanel({
       id: item.id,
       label: item.label,
       content: draftContent,
+      tags: draftTags,
+      pinned: draftPinned,
     });
     setEditingKey(null);
     setDraftContent('');
+    setDraftTags([]);
+    setDraftPinned(false);
     setVaultFeedback({
       type: 'success',
       text: draftContent.trim()
         ? `Đã cập nhật ghi chú "${item.label}" trong kho Admin.`
         : `Đã xóa ghi chú "${item.label}" khỏi kho Admin.`,
+    });
+  };
+
+  const handleQuickTogglePin = (item: FlattenedAdminNote) => {
+    onUpdateNote({
+      course: item.course,
+      lessonId: item.lessonId,
+      slideType: item.slideType,
+      id: item.id,
+      label: item.label,
+      content: item.content,
+      tags: item.tags,
+      pinned: !item.pinned,
+    });
+    setVaultFeedback({
+      type: 'success',
+      text: !item.pinned
+        ? `Đã ghim "${item.label}" lên đầu Kho ghi chú.`
+        : `Đã bỏ ghim "${item.label}".`,
     });
   };
 
@@ -183,37 +237,64 @@ export function AdminNotesVaultPanel({
     reader.readAsText(file, 'utf-8');
   };
 
+  const hasActiveFilter =
+    courseFilter !== 'all' ||
+    lessonFilter !== 'all' ||
+    tagFilter !== 'all' ||
+    pinnedOnly ||
+    query.trim().length > 0;
+
   return (
-    <div data-testid="admin-notes-vault-panel" className="space-y-3">
-      {/* Stats Header */}
+    <div data-testid="admin-notes-vault-panel" className="space-y-3 min-w-0">
+      {/* Stats Header + Export Study Notebook Action */}
       <div
-        className={`rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 ${
+        className={`rounded-xl border px-3 sm:px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 min-w-0 ${
           isDark
             ? 'bg-amber-950/30 border-amber-700/50 text-amber-100'
             : 'bg-amber-50/80 border-amber-200 text-amber-950'
         }`}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-          <div>
+          <div className="min-w-0">
             <p className="text-xs font-extrabold leading-tight">
               Kho lưu trữ ghi chú độc quyền Admin
             </p>
-            <p className="text-[11px] text-amber-800/85 dark:text-amber-300/85 tabular-nums">
-              <span data-testid="admin-vault-total-count">{meta?.totalNotes ?? allNotes.length}</span> ghi chú · Cập nhật:{' '}
-              {formatDateTime(meta?.updatedAt)}
+            <p className="text-[11px] text-amber-800/85 dark:text-amber-300/85 tabular-nums break-words">
+              <span data-testid="admin-vault-total-count">
+                {meta?.totalNotes ?? allNotes.length}
+              </span>{' '}
+              ghi chú · {pinnedCount} ghim · Cập nhật: {formatDateTime(meta?.updatedAt)}
             </p>
           </div>
         </div>
-        {meta?.lastBackupAt && (
-          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-800/80 dark:text-amber-300/80 tabular-nums">
-            <Clock className="w-3 h-3" />
-            <span>Sao lưu: {formatDateTime(meta.lastBackupAt)}</span>
-          </span>
-        )}
+
+        <div className="flex items-center gap-2 flex-wrap">
+          {onOpenStudyNotebookExport && (
+            <button
+              type="button"
+              data-testid="vault-open-export-btn"
+              onClick={() =>
+                onOpenStudyNotebookExport({
+                  adminNoteTagFilter: tagFilter,
+                  adminPinnedOnly: pinnedOnly,
+                })
+              }
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#559E2D] hover:bg-[#2E7D32] text-white text-[11px] font-extrabold shadow-2xs transition-colors cursor-pointer"
+            >
+              <span>📤 Xuất Sổ tay Ôn thi</span>
+            </button>
+          )}
+          {meta?.lastBackupAt && (
+            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-800/80 dark:text-amber-300/80 tabular-nums">
+              <Clock className="w-3 h-3" />
+              <span>Sao lưu: {formatDateTime(meta.lastBackupAt)}</span>
+            </span>
+          )}
+        </div>
       </div>
 
-      {/* Search & Course / Lesson Filters */}
+      {/* Instant Search & Smart Filter Bars */}
       <div className="space-y-2">
         <div className="relative">
           <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -222,7 +303,7 @@ export function AdminNotesVaultPanel({
             data-testid="admin-vault-search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm chữ Hán, nội dung ghi chú hoặc số bài..."
+            placeholder="Tìm chữ Hán, nội dung ghi chú (không cần dấu) hoặc số bài..."
             className={`w-full pl-8 pr-8 py-1.5 rounded-xl border text-xs font-medium focus:outline-none focus:ring-2 focus:ring-amber-500/40 ${
               isDark
                 ? 'bg-[#0F172A] border-slate-700 text-slate-100 placeholder:text-slate-500'
@@ -241,6 +322,7 @@ export function AdminNotesVaultPanel({
           )}
         </div>
 
+        {/* Row 1: Course filter + Lesson dropdown + Pinned-only toggle */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="inline-flex items-center gap-1 rounded-lg p-0.5 border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70">
             {(
@@ -274,24 +356,99 @@ export function AdminNotesVaultPanel({
             })}
           </div>
 
-          <select
-            data-testid="admin-vault-lesson-filter"
-            aria-label="Lọc ghi chú theo số bài"
-            value={lessonFilter}
-            onChange={(e) => setLessonFilter(e.target.value)}
-            className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer focus:outline-none ${
-              isDark
-                ? 'bg-[#0F172A] border-slate-700 text-slate-100'
-                : 'bg-white border-slate-300 text-slate-800'
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              data-testid="admin-vault-pinned-only-btn"
+              aria-pressed={pinnedOnly}
+              onClick={() => setPinnedOnly((v) => !v)}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
+                pinnedOnly
+                  ? 'bg-amber-500 border-amber-600 text-slate-950 shadow-2xs'
+                  : isDark
+                    ? 'bg-slate-800/70 border-slate-700 text-amber-300 hover:border-amber-500'
+                    : 'bg-white border-slate-300 text-amber-800 hover:border-amber-400'
+              }`}
+            >
+              <span aria-hidden="true">📌</span>
+              <span>Chỉ hiện đã ghim</span>
+            </button>
+
+            <select
+              data-testid="admin-vault-lesson-filter"
+              aria-label="Lọc ghi chú theo số bài"
+              value={lessonFilter}
+              onChange={(e) => setLessonFilter(e.target.value)}
+              className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer focus:outline-none ${
+                isDark
+                  ? 'bg-[#0F172A] border-slate-700 text-slate-100'
+                  : 'bg-white border-slate-300 text-slate-800'
+              }`}
+            >
+              <option value="all">Tất cả bài ({availableLessons.length})</option>
+              {availableLessons.map((num) => (
+                <option key={num} value={String(num)}>
+                  {num === 0 ? 'Ghi chú chung' : `Bài ${num}`}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Row 2: 5 Color Tag Filter Chips */}
+        <div
+          data-testid="admin-vault-tag-filter-bar"
+          className="flex items-center flex-wrap gap-1.5"
+        >
+          <button
+            type="button"
+            data-testid="admin-vault-tag-filter-all"
+            aria-pressed={tagFilter === 'all'}
+            onClick={() => setTagFilter('all')}
+            className={`px-2.5 py-0.5 rounded-full border text-[11px] font-bold transition-colors cursor-pointer ${
+              tagFilter === 'all'
+                ? 'bg-slate-800 dark:bg-slate-100 border-slate-900 dark:border-white text-white dark:text-slate-900'
+                : isDark
+                  ? 'bg-slate-800/70 border-slate-700 text-slate-300 hover:text-white'
+                  : 'bg-white border-slate-300 text-slate-600 hover:text-slate-900'
             }`}
           >
-            <option value="all">Tất cả bài ({availableLessons.length})</option>
-            {availableLessons.map((num) => (
-              <option key={num} value={String(num)}>
-                {num === 0 ? 'Ghi chú chung' : `Bài ${num}`}
-              </option>
-            ))}
-          </select>
+            Tất cả thẻ
+          </button>
+
+          {ADMIN_NOTE_TAG_OPTIONS.map((opt) => {
+            const active = tagFilter === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                data-testid={`admin-vault-tag-filter-${opt.id}`}
+                aria-pressed={active}
+                onClick={() => setTagFilter(active ? 'all' : opt.id)}
+                className={`px-2.5 py-0.5 rounded-full border text-[11px] font-bold transition-colors cursor-pointer ${
+                  active ? opt.chipActiveClass : opt.chipIdleClass
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+
+          {hasActiveFilter && (
+            <button
+              type="button"
+              onClick={() => {
+                setCourseFilter('all');
+                setLessonFilter('all');
+                setTagFilter('all');
+                setPinnedOnly(false);
+                setQuery('');
+              }}
+              className="ml-auto text-[11px] font-bold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 underline cursor-pointer"
+            >
+              Xóa bộ lọc
+            </button>
+          )}
         </div>
       </div>
 
@@ -314,10 +471,10 @@ export function AdminNotesVaultPanel({
         </div>
       )}
 
-      {/* Notes List */}
+      {/* Notes List (Pinned always first) */}
       <div
         data-testid="admin-vault-list"
-        className="space-y-2 max-h-60 overflow-y-auto slide-scroll pr-0.5"
+        className="space-y-2 max-h-64 overflow-y-auto slide-scroll pr-0.5"
       >
         {filteredNotes.length === 0 ? (
           <div
@@ -341,10 +498,15 @@ export function AdminNotesVaultPanel({
               <div
                 key={key}
                 data-testid={`admin-vault-item-${item.course}-${item.lessonId}-${item.id}`}
-                className={`rounded-xl border p-3 space-y-1.5 ${
-                  isDark
-                    ? 'bg-slate-800/70 border-slate-700/80'
-                    : 'bg-slate-50/90 border-slate-200/90'
+                data-pinned={item.pinned ? 'true' : 'false'}
+                className={`rounded-xl border p-3 space-y-1.5 transition-colors ${
+                  item.pinned
+                    ? isDark
+                      ? 'bg-amber-950/25 border-amber-500/60'
+                      : 'bg-amber-50/75 border-amber-300/90'
+                    : isDark
+                      ? 'bg-slate-800/70 border-slate-700/80'
+                      : 'bg-slate-50/90 border-slate-200/90'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -377,6 +539,40 @@ export function AdminNotesVaultPanel({
 
                   {!isEditing && (
                     <div className="flex items-center gap-1 shrink-0">
+                      {onJumpToNote && item.lessonId > 0 && (
+                        <button
+                          type="button"
+                          data-testid={`admin-vault-jump-${item.course}-${item.lessonId}-${item.id}`}
+                          onClick={() => onJumpToNote(item)}
+                          title={`Đi tới ${item.course.toUpperCase()} Bài ${item.lessonId}`}
+                          className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md border text-[10px] font-extrabold transition-colors cursor-pointer ${
+                            isDark
+                              ? 'border-emerald-700/70 bg-emerald-950/50 text-emerald-300 hover:bg-emerald-900/60'
+                              : 'border-emerald-300 bg-emerald-50 text-[#2E7D32] hover:bg-emerald-100'
+                          }`}
+                        >
+                          <ArrowUpRight className="w-3 h-3" />
+                          <span>Đi tới bài</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        data-testid={`admin-vault-pin-${item.course}-${item.lessonId}-${item.id}`}
+                        onClick={() => handleQuickTogglePin(item)}
+                        aria-label={
+                          item.pinned
+                            ? `Bỏ ghim ghi chú ${item.label}`
+                            : `Ghim ghi chú ${item.label}`
+                        }
+                        title={item.pinned ? 'Bỏ ghim' : 'Ghim lên đầu'}
+                        className={`p-1 rounded-md transition-colors cursor-pointer ${
+                          item.pinned
+                            ? 'text-amber-600 dark:text-amber-300 bg-amber-200/70 dark:bg-amber-900/60'
+                            : 'text-slate-400 hover:text-amber-600 dark:hover:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40'
+                        }`}
+                      >
+                        <Pin className="w-3.5 h-3.5" />
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleStartEdit(item)}
@@ -397,8 +593,23 @@ export function AdminNotesVaultPanel({
                   )}
                 </div>
 
+                {!isEditing && (item.pinned || item.tags.length > 0) && (
+                  <AdminNoteTagBadges
+                    tags={item.tags}
+                    pinned={item.pinned}
+                    compact={true}
+                  />
+                )}
+
                 {isEditing ? (
-                  <div className="space-y-1.5 pt-1">
+                  <div className="space-y-2 pt-1">
+                    <AdminNoteTagPicker
+                      selectedTags={draftTags}
+                      pinned={draftPinned}
+                      onChangeTags={setDraftTags}
+                      onChangePinned={setDraftPinned}
+                      compact={true}
+                    />
                     <textarea
                       rows={3}
                       value={draftContent}
@@ -453,7 +664,7 @@ export function AdminNotesVaultPanel({
             type="button"
             data-testid="admin-vault-export-btn"
             onClick={handleExportClick}
-            className={`oppo-water-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer whitespace-nowrap ${
+            className={`oppo-water-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer text-center ${
               isDark ? 'text-amber-200' : 'text-amber-900'
             }`}
           >
@@ -465,7 +676,7 @@ export function AdminNotesVaultPanel({
             type="button"
             data-testid="admin-vault-import-btn"
             onClick={() => importFileRef.current?.click()}
-            className={`oppo-water-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer whitespace-nowrap ${
+            className={`oppo-water-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer text-center ${
               isDark ? 'text-slate-100' : 'text-slate-800'
             }`}
           >

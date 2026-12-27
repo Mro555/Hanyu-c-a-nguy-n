@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import {
   Car,
   Flame,
@@ -28,10 +28,18 @@ import {
   loadDriftBestScore,
   saveArcadeLives,
 } from '../utils/neonDriftEngine';
-import { AviatorChineseGame } from './AviatorChineseGame';
-import { LanternNinjaGame } from './LanternNinjaGame';
-import { MeteorDefenseGame } from './MeteorDefenseGame';
-import { NeonDriftGame } from './NeonDriftGame';
+const AviatorChineseGame = React.lazy(() =>
+  import('./AviatorChineseGame').then((m) => ({ default: m.AviatorChineseGame }))
+);
+const LanternNinjaGame = React.lazy(() =>
+  import('./LanternNinjaGame').then((m) => ({ default: m.LanternNinjaGame }))
+);
+const MeteorDefenseGame = React.lazy(() =>
+  import('./MeteorDefenseGame').then((m) => ({ default: m.MeteorDefenseGame }))
+);
+const NeonDriftGame = React.lazy(() =>
+  import('./NeonDriftGame').then((m) => ({ default: m.NeonDriftGame }))
+);
 import { HoloTiltCard } from './HoloTiltCard';
 import { useSpotlightGrid } from '../hooks/useSpotlightGrid';
 
@@ -113,70 +121,87 @@ export function GameArcadeHub({
     selectedPool.primaryPool.length > 0 &&
     selectedPool.distractorPool.length >= 2;
 
-  // Sub-game #1: Existing AviatorChineseGame (100% preserved)
+  const gameLoadingFallback = (
+    <div className="fixed inset-0 z-[80] flex flex-col items-center justify-center gap-3 bg-slate-950/90 text-white">
+      <div className="w-10 h-10 rounded-full border-4 border-emerald-400/30 border-t-emerald-400 animate-spin" />
+      <p className="text-sm font-bold tracking-wide text-slate-200">
+        Đang tải trò chơi...
+      </p>
+    </div>
+  );
+
+  // Sub-game #1: Existing AviatorChineseGame (100% preserved, lazy-loaded)
   if (activeGame === 'aviator') {
     return (
-      <AviatorChineseGame
-        hsk3LessonsMap={hsk3LessonsMap}
-        hsk4LessonsMap={hsk4LessonsMap}
-        wrongWords={wrongWords}
-        speechRate={speechRate}
-        initialVocabSource={vocabSource}
-        initialShowPinyin={showPinyin}
-        initialSpeakOnCorrect={speakOnCorrect}
-        onClose={() => setActiveGame('hub')}
-      />
+      <Suspense fallback={gameLoadingFallback}>
+        <AviatorChineseGame
+          hsk3LessonsMap={hsk3LessonsMap}
+          hsk4LessonsMap={hsk4LessonsMap}
+          wrongWords={wrongWords}
+          speechRate={speechRate}
+          initialVocabSource={vocabSource}
+          initialShowPinyin={showPinyin}
+          initialSpeakOnCorrect={speakOnCorrect}
+          onClose={() => setActiveGame('hub')}
+        />
+      </Suspense>
     );
   }
 
-  // Sub-game #2: Lantern Ninja Canvas 2D Game
+  // Sub-game #2: Lantern Ninja Canvas 2D Game (lazy-loaded)
   if (activeGame === 'lantern') {
     return (
-      <LanternNinjaGame
-        primaryPool={selectedPool.primaryPool}
-        distractorPool={selectedPool.distractorPool}
-        vocabSource={vocabSource}
-        showPinyin={showPinyin}
-        speakOnCorrect={speakOnCorrect}
-        speechRate={speechRate}
-        initialLives={arcadeLives}
-        onBackToArcade={() => setActiveGame('hub')}
-        onScoreSaved={(best) => setLanternBest(best)}
-      />
+      <Suspense fallback={gameLoadingFallback}>
+        <LanternNinjaGame
+          primaryPool={selectedPool.primaryPool}
+          distractorPool={selectedPool.distractorPool}
+          vocabSource={vocabSource}
+          showPinyin={showPinyin}
+          speakOnCorrect={speakOnCorrect}
+          speechRate={speechRate}
+          initialLives={arcadeLives}
+          onBackToArcade={() => setActiveGame('hub')}
+          onScoreSaved={(best) => setLanternBest(best)}
+        />
+      </Suspense>
     );
   }
 
-  // Sub-game #3: Neon Drift 3-Lane Racing Canvas 2D Game
+  // Sub-game #3: Neon Drift 3-Lane Racing Canvas 2D Game (lazy-loaded)
   if (activeGame === 'drift') {
     return (
-      <NeonDriftGame
-        primaryPool={selectedPool.primaryPool}
-        distractorPool={selectedPool.distractorPool}
-        vocabSource={vocabSource}
-        showPinyin={showPinyin}
-        speakOnCorrect={speakOnCorrect}
-        speechRate={speechRate}
-        initialLives={arcadeLives}
-        onBackToArcade={() => setActiveGame('hub')}
-        onScoreSaved={(best) => setDriftBest(best)}
-      />
+      <Suspense fallback={gameLoadingFallback}>
+        <NeonDriftGame
+          primaryPool={selectedPool.primaryPool}
+          distractorPool={selectedPool.distractorPool}
+          vocabSource={vocabSource}
+          showPinyin={showPinyin}
+          speakOnCorrect={speakOnCorrect}
+          speechRate={speechRate}
+          initialLives={arcadeLives}
+          onBackToArcade={() => setActiveGame('hub')}
+          onScoreSaved={(best) => setDriftBest(best)}
+        />
+      </Suspense>
     );
   }
 
-  // Sub-game #4: Meteor Defense Cosmic Laser Canvas 2D Game (UNLOCKED Batch 3)
+  // Sub-game #4: Meteor Defense Cosmic Laser Canvas 2D Game (lazy-loaded)
   if (activeGame === 'meteor') {
     return (
-      <MeteorDefenseGame
-        primaryPool={selectedPool.primaryPool}
-        distractorPool={selectedPool.distractorPool}
-        vocabSource={vocabSource}
-        showPinyin={showPinyin}
-        speakOnCorrect={speakOnCorrect}
-        speechRate={speechRate}
-        initialLives={arcadeLives}
-        onBackToArcade={() => setActiveGame('hub')}
-        onScoreSaved={(best) => setMeteorBest(best)}
-      />
+      <Suspense fallback={gameLoadingFallback}>
+        <MeteorDefenseGame
+          primaryPool={selectedPool.primaryPool}
+          distractorPool={selectedPool.distractorPool}
+          vocabSource={vocabSource}
+          showPinyin={showPinyin}
+          speakOnCorrect={speakOnCorrect}
+          speechRate={speechRate}
+          initialLives={arcadeLives}
+          onBackToArcade={() => setActiveGame('hub')}
+          onScoreSaved={(best) => setMeteorBest(best)}
+        />
+      </Suspense>
     );
   }
 

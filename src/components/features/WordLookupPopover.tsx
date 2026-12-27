@@ -28,18 +28,25 @@ import { VoiceWaveBars } from '../shared/VoiceWaveBars';
 import { TonePinyin } from '../shared/TonePinyin';
 import { HanziStrokeBox } from '../shared/HanziStrokeBox';
 import { VocabVisualBadge } from '../shared/VocabVisualBadge';
+import { AdminNoteMeta, AdminNoteTagId } from '../../utils/adminAuthVault';
+import { AdminNoteTagBadges, AdminNoteTagPicker } from './AdminNoteTagPicker';
 
 interface WordLookupPopoverProps {
   lookup: ActiveWordLookup | null;
   speechRate: number;
   isBookmarked: boolean;
   note: string;
+  noteMeta?: AdminNoteMeta;
   isAdmin?: boolean;
   showVocabVisuals?: boolean;
   isMobileMode?: boolean;
   onClose: () => void;
   onToggleBookmark: () => void;
-  onSaveNote: (hanzi: string, note: string) => void;
+  onSaveNote: (
+    hanzi: string,
+    note: string,
+    meta?: { tags?: AdminNoteTagId[]; pinned?: boolean }
+  ) => void;
 }
 
 function itemStagger(index: number) {
@@ -66,6 +73,7 @@ export function WordLookupPopover({
   speechRate,
   isBookmarked,
   note,
+  noteMeta,
   isAdmin = false,
   showVocabVisuals = true,
   isMobileMode = false,
@@ -76,6 +84,8 @@ export function WordLookupPopover({
   const [showStrokes, setShowStrokes] = useState(false);
   const [isEditingNote, setIsEditingNote] = useState(false);
   const [draftNote, setDraftNote] = useState('');
+  const [draftTags, setDraftTags] = useState<AdminNoteTagId[]>([]);
+  const [draftPinned, setDraftPinned] = useState(false);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const openedAtRef = useRef<number>(0);
@@ -84,7 +94,9 @@ export function WordLookupPopover({
     setShowStrokes(false);
     setIsEditingNote(false);
     setDraftNote(note);
-  }, [lookup?.word, note]);
+    setDraftTags(noteMeta?.tags ?? []);
+    setDraftPinned(noteMeta?.pinned === true);
+  }, [lookup?.word, note, noteMeta?.pinned, noteMeta?.tags]);
 
   useEffect(() => {
     if (lookup) {
@@ -161,17 +173,28 @@ export function WordLookupPopover({
 
   const openNoteEditor = () => {
     setDraftNote(note);
+    setDraftTags(noteMeta?.tags ?? []);
+    setDraftPinned(noteMeta?.pinned === true);
     setIsEditingNote(true);
   };
 
   const handleSaveNote = () => {
     if (!entry) return;
-    onSaveNote(entry.hanzi, draftNote);
+    if (isAdmin) {
+      onSaveNote(entry.hanzi, draftNote, {
+        tags: draftTags,
+        pinned: draftPinned,
+      });
+    } else {
+      onSaveNote(entry.hanzi, draftNote);
+    }
     setIsEditingNote(false);
   };
 
   const handleCancelNote = () => {
     setDraftNote(note);
+    setDraftTags(noteMeta?.tags ?? []);
+    setDraftPinned(noteMeta?.pinned === true);
     setIsEditingNote(false);
   };
 
@@ -201,6 +224,15 @@ export function WordLookupPopover({
               </span>
             )}
           </label>
+          {isAdmin && (
+            <AdminNoteTagPicker
+              selectedTags={draftTags}
+              pinned={draftPinned}
+              onChangeTags={setDraftTags}
+              onChangePinned={setDraftPinned}
+              compact={compact}
+            />
+          )}
           <textarea
             id="vocab-note-textarea"
             ref={textareaRef}
@@ -247,9 +279,9 @@ export function WordLookupPopover({
           data-testid="vocab-personal-note"
           className={`${
             compact ? 'mt-2' : 'mt-2.5'
-          } rounded-lg border border-[#FFC107]/75 bg-[#FFFDF2] px-2.5 py-2`}
+          } rounded-lg border border-[#FFC107]/75 bg-[#FFFDF2] px-2.5 py-2 space-y-1.5`}
         >
-          <div className="flex items-center justify-between gap-2 mb-1">
+          <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 flex-wrap text-[11px] font-bold text-[#B45309]">
               <span aria-hidden="true">📝</span>
               <span>{isAdmin ? '🔒 Ghi chú riêng của Admin' : 'Ghi chú của bạn'}</span>
@@ -262,6 +294,13 @@ export function WordLookupPopover({
               Sửa
             </button>
           </div>
+          {isAdmin && (noteMeta?.pinned || (noteMeta?.tags?.length ?? 0) > 0) && (
+            <AdminNoteTagBadges
+              tags={noteMeta?.tags}
+              pinned={noteMeta?.pinned}
+              compact={true}
+            />
+          )}
           <p className="text-xs text-slate-800 leading-relaxed whitespace-pre-wrap break-words max-h-28 overflow-y-auto slide-scroll">
             {trimmedNote}
           </p>

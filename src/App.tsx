@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
 import {
   ChevronDown,
@@ -8,6 +8,7 @@ import {
   Menu,
   Minimize2,
   Music,
+  Search,
   Settings,
   Sparkles,
   User,
@@ -79,7 +80,6 @@ import { SlideFrame } from './components/shared/SlideFrame';
 import { CurriculumSwitcher } from './components/shared/CurriculumSwitcher';
 import { LiquidPhysicsLayer } from './components/shared/LiquidPhysicsLayer';
 import { LiquidPrismCursor } from './components/shared/LiquidPrismCursor';
-import { FluidPrismCursor } from './components/FluidPrismCursor';
 import {
   loadPrismCursorMode,
   PrismCursorMode,
@@ -104,6 +104,15 @@ import {
   loadCard3dFxEnabled,
   saveCard3dFxEnabled,
 } from './utils/card3dEffects';
+import {
+  computeEffectiveGpuEffects,
+  loadSmoothModeEnabled,
+  saveSmoothModeEnabled,
+} from './utils/smoothMode';
+import {
+  GlobalSearchEntry,
+  resolveSearchTargetSlideIndex,
+} from './utils/globalSearchEngine';
 import { ensurePointerOriginTracker } from './utils/uiBatch3Motion';
 import { MorphingTabIndicator } from './components/shared/MorphingTabIndicator';
 import { CoverSlide } from './components/slides/CoverSlide';
@@ -139,11 +148,37 @@ import { LessonSidebar } from './components/features/LessonSidebar';
 import { AiLessonImporterModal } from './components/features/AiLessonImporterModal';
 import { HomeDashboard } from './components/features/HomeDashboard';
 import { UserProfileModal } from './components/features/UserProfileModal';
+import {
+  StudyNotebookExportModal,
+  StudyNotebookExportPreset,
+} from './components/features/StudyNotebookExportModal';
 import { SelectionAiTutorButton } from './components/features/SelectionAiTutorButton';
 import { AiTutorDrawer } from './components/features/AiTutorDrawer';
-import { MockTestStudio, MockStudioTab } from './components/mocktest/MockTestStudio';
-import { GameArcadeHub } from './components/GameArcadeHub';
+import type { MockStudioTab } from './components/mocktest/MockTestStudio';
+import { GlobalSearchModal } from './components/GlobalSearchModal';
+import {
+  QuickDrillCompletionPayload,
+  QuickDrillModal,
+} from './components/QuickDrillModal';
 import { OfflineStatusBadge } from './components/shared/PwaStatusAndInstall';
+import { useCloudSync } from './hooks/useCloudSync';
+import type { CloudSyncRole } from './utils/cloudSync';
+
+const FluidPrismCursor = lazy(() =>
+  import('./components/FluidPrismCursor').then((m) => ({
+    default: m.FluidPrismCursor,
+  }))
+);
+const MockTestStudio = lazy(() =>
+  import('./components/mocktest/MockTestStudio').then((m) => ({
+    default: m.MockTestStudio,
+  }))
+);
+const GameArcadeHub = lazy(() =>
+  import('./components/GameArcadeHub').then((m) => ({
+    default: m.GameArcadeHub,
+  }))
+);
 import {
   resolveInitialAutoPronounce,
   shouldAutoSpeakWordLookup,
@@ -218,6 +253,7 @@ import {
   ADMIN_DISPLAY_NAME,
   AdminLoginResult,
   AdminNoteSlideType,
+  AdminNoteTagId,
   AdminSession,
   AdminVaultCourse,
   AdminVaultImportResult,
@@ -227,12 +263,15 @@ import {
   createAdminVaultBackupPayload,
   createEmptyAdminVaultNotes,
   findExistingVocabNoteLessonId,
+  FlattenedAdminNote,
   getAdminStudySummaryNote,
+  getAdminStudySummaryNoteMeta,
   importAdminVaultBackupJson,
   loadAdminSession,
   loadAdminVaultMeta,
   loadAdminVaultNotes,
   loginAdminAccount,
+  projectAdminVocabNoteMetaMap,
   projectAdminVocabNotesMap,
   runOneTimeAdminVaultMigration,
   saveAdminVault,
@@ -452,8 +491,18 @@ export default function App() {
       : loadVocabNotes(curriculum)
   );
 
+  const adminVocabNoteMetaMap = useMemo(
+    () =>
+      isAdmin ? projectAdminVocabNoteMetaMap(adminVaultNotes, curriculum) : {},
+    [isAdmin, adminVaultNotes, curriculum]
+  );
+
   const handleSaveVocabNote = useCallback(
-    (hanzi: string, noteText: string) => {
+    (
+      hanzi: string,
+      noteText: string,
+      meta?: { tags?: AdminNoteTagId[]; pinned?: boolean }
+    ) => {
       if (isAdmin) {
         setAdminVaultNotes((prevVault) => {
           const existingLesson = findExistingVocabNoteLessonId(
@@ -476,6 +525,8 @@ export default function App() {
             id: hanzi,
             label: hanzi,
             content: noteText,
+            ...(meta?.tags !== undefined ? { tags: meta.tags } : {}),
+            ...(meta?.pinned !== undefined ? { pinned: meta.pinned } : {}),
           });
           const nextMeta = saveAdminVault(nextVault);
           setAdminVaultMeta(nextMeta);
@@ -495,7 +546,12 @@ export default function App() {
   );
 
   const handleSaveAdminStudySummaryNote = useCallback(
-    (targetCourse: AdminVaultCourse, targetLessonId: number, noteText: string) => {
+    (
+      targetCourse: AdminVaultCourse,
+      targetLessonId: number,
+      noteText: string,
+      meta?: { tags?: AdminNoteTagId[]; pinned?: boolean }
+    ) => {
       if (!isAdmin) return;
       setAdminVaultNotes((prevVault) => {
         const nextVault = upsertAdminVaultNote(prevVault, {
@@ -505,6 +561,8 @@ export default function App() {
           id: 'goalNote',
           label: `Ghi chú ôn tập Bài ${targetLessonId}`,
           content: noteText,
+          ...(meta?.tags !== undefined ? { tags: meta.tags } : {}),
+          ...(meta?.pinned !== undefined ? { pinned: meta.pinned } : {}),
         });
         const nextMeta = saveAdminVault(nextVault);
         setAdminVaultMeta(nextMeta);
@@ -522,6 +580,8 @@ export default function App() {
       id: string;
       label: string;
       content: string;
+      tags?: AdminNoteTagId[];
+      pinned?: boolean;
     }) => {
       if (!isAdmin) return;
       setAdminVaultNotes((prevVault) => {
@@ -572,6 +632,11 @@ export default function App() {
   const [importerOpen, setImporterOpen] = useState(false);
   const [importerTargetId, setImporterTargetId] = useState(4);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [quickDrillOpen, setQuickDrillOpen] = useState(false);
+  const [studyNotebookExportOpen, setStudyNotebookExportOpen] = useState(false);
+  const [studyNotebookExportPreset, setStudyNotebookExportPreset] =
+    useState<StudyNotebookExportPreset | null>(null);
 
   // Admin Pro #4 (SM-2 SRS) & Admin Pro #6 (Selection AI Tutor Drawer)
   const [adminSrsMap, setAdminSrsMap] = useState<AdminSrsMap>(() =>
@@ -1148,6 +1213,29 @@ export default function App() {
     loadCard3dFxEnabled()
   );
 
+  const [smoothMode, setSmoothMode] = useState<boolean>(() =>
+    loadSmoothModeEnabled()
+  );
+
+  const effectiveGpu = useMemo(
+    () =>
+      computeEffectiveGpuEffects({
+        smoothMode,
+        prismCursorMode,
+        card3dFxEnabled,
+        homeAmbientBg: isAdmin && adminVipTheme.homeAmbientBg,
+        vipCelebration: isAdmin && adminVipTheme.vipCelebration,
+      }),
+    [
+      smoothMode,
+      prismCursorMode,
+      card3dFxEnabled,
+      isAdmin,
+      adminVipTheme.homeAmbientBg,
+      adminVipTheme.vipCelebration,
+    ]
+  );
+
   const handleSetThemeMode = useCallback(
     (nextMode: ThemeMode, event?: React.MouseEvent<HTMLElement>) => {
       if (nextMode === themeMode) return;
@@ -1334,6 +1422,13 @@ export default function App() {
   useEffect(() => {
     saveCard3dFxEnabled(card3dFxEnabled);
   }, [card3dFxEnabled]);
+
+  useEffect(() => {
+    saveSmoothModeEnabled(smoothMode);
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.smoothMode = smoothMode ? 'true' : 'false';
+    }
+  }, [smoothMode]);
 
   useEffect(() => {
     try {
@@ -1544,10 +1639,27 @@ export default function App() {
     [slides.length]
   );
 
-  // Keyboard navigation (← / →) and Escape to close overlays
+  // Keyboard navigation (Ctrl/Cmd + K Global Search, ← / → slides, Escape overlays)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSettingsOpen(false);
+        setSoundCenterOpen(false);
+        setActiveLookup(null);
+        setGlobalSearchOpen((prev) => !prev);
+        return;
+      }
+
       if (e.key === 'Escape') {
+        if (globalSearchOpen) {
+          setGlobalSearchOpen(false);
+          return;
+        }
+        if (quickDrillOpen) {
+          setQuickDrillOpen(false);
+          return;
+        }
         if (aiTutorState.open) {
           setAiTutorState((prev) => ({ ...prev, open: false }));
           return;
@@ -1580,6 +1692,8 @@ export default function App() {
 
       if (
         activeView === 'home' ||
+        globalSearchOpen ||
+        quickDrillOpen ||
         sidebarOpen ||
         flashcardOpen ||
         importerOpen ||
@@ -1609,6 +1723,8 @@ export default function App() {
     slideIndex,
     goToSlide,
     activeLookup,
+    globalSearchOpen,
+    quickDrillOpen,
     sidebarOpen,
     flashcardOpen,
     importerOpen,
@@ -1849,6 +1965,109 @@ export default function App() {
     },
     [isAdmin]
   );
+
+  // Cloud Sync (Supabase REST API — Phone <-> Laptop): track state mutations & rehydrate on pull
+  const [cloudMutationEpoch, setCloudMutationEpoch] = useState(0);
+  const cloudMutationMountedRef = useRef(false);
+
+  useEffect(() => {
+    if (!cloudMutationMountedRef.current) {
+      cloudMutationMountedRef.current = true;
+      return;
+    }
+    if (!activeProfile && !isAdmin) return;
+    setCloudMutationEpoch((prev) => prev + 1);
+  }, [
+    adminVaultNotes,
+    adminSrsMap,
+    adminMockHistory,
+    adminFocusStats,
+    adminVipTheme,
+    adminVocabVisualsEnabled,
+    completedLessons,
+    lessonFurthestSlides,
+    dailyStudyLog,
+    dailyGoal,
+    wrongWordsMap,
+    vocabNotes,
+    bookmarks,
+    homeworkProgressMap,
+    readingSettings,
+    viewMode,
+    themeMode,
+    slideFontSize,
+    prismCursorMode,
+    touchEffectMode,
+    hapticEnabled,
+    card3dFxEnabled,
+    smoothMode,
+    autoPronounce,
+    clickSoundType,
+    bgmState.volume,
+    bgmState.loopMode,
+    bgmState.sourceMode,
+    bgmState.currentTrackId,
+    bgmState.youtubeTracks,
+    bgmState.currentYoutubeTrack,
+    lessonsMap,
+  ]);
+
+  const handleCloudPayloadApplied = useCallback(
+    (role: CloudSyncRole) => {
+      setSmoothMode(loadSmoothModeEnabled());
+      if (role === 'admin') {
+        const reloadedVault = loadAdminVaultNotes(undefined, true);
+        const reloadedMeta = loadAdminVaultMeta(undefined, true);
+        const reloadedSrs = loadAdminSrsMap(undefined, true);
+        const reloadedMock = loadAdminMockHistory(undefined, true);
+        const reloadedFocus = loadAdminFocusStats(undefined, true);
+        const reloadedVipTheme = loadAdminVipThemeConfig(undefined, true);
+        let reloadedVocabVisuals = true;
+        try {
+          reloadedVocabVisuals =
+            window.localStorage.getItem('hanyu_admin_vocab_visuals_v1') !== 'false';
+        } catch {
+          reloadedVocabVisuals = true;
+        }
+
+        setAdminVaultNotes(reloadedVault);
+        setAdminVaultMeta(reloadedMeta);
+        setAdminSrsMap(reloadedSrs);
+        setAdminMockHistory(reloadedMock);
+        setAdminFocusStats(reloadedFocus);
+        setPomodoroPresetId(reloadedFocus.lastPresetId);
+        setAdminVipTheme(reloadedVipTheme);
+        applyVipThemeToDocument(reloadedVipTheme.themeId);
+        setAdminVocabVisualsEnabled(reloadedVocabVisuals);
+        rehydrateAllStateFromStorage(true, reloadedVault);
+        return;
+      }
+
+      rehydrateAllStateFromStorage(false);
+    },
+    [rehydrateAllStateFromStorage]
+  );
+
+  const {
+    cloudConfig,
+    cloudStatus,
+    cloudIsOnline,
+    cloudLastSyncedAt,
+    cloudLastError,
+    cloudPendingPush,
+    cloudToast,
+    handleSaveCloudConfig,
+    handleResetDefaultCloudConfig,
+    handleToggleCloudAutoSync,
+    handleTestCloudConnection,
+    handleManualCloudPush,
+    handleManualCloudPull,
+  } = useCloudSync({
+    isAdmin,
+    activeProfile,
+    changeToken: `${isAdmin ? 'admin' : activeProfile?.id ?? 'guest'}:${cloudMutationEpoch}`,
+    onCloudPayloadApplied: handleCloudPayloadApplied,
+  });
 
   const handleSignInOrSwitchProfile = useCallback(
     (rawName: string): ProfileSwitchResult => {
@@ -2091,6 +2310,214 @@ export default function App() {
     [curriculum, currentLessonId, slideIndex, isAdmin, adminVaultNotes]
   );
 
+  // Global Search (#3): 1-click jump across HSK 3 & HSK 4 straight to the exact lesson & slide
+  const handleJumpToSearchResult = useCallback(
+    (entry: GlobalSearchEntry) => {
+      stopSpeaking();
+      setGlobalSearchOpen(false);
+      setActiveLookup(null);
+      setFlashcardOpen(false);
+      setCustomFlashcardSession(null);
+      setSidebarOpen(false);
+
+      if (entry.curriculum !== curriculum) {
+        persistLastLessonId(curriculum, currentLessonId);
+        persistSlideIndex(curriculum, currentLessonId, slideIndex);
+
+        const nextLessonsMap = loadCurriculumLessonsMap(entry.curriculum);
+        const targetLesson =
+          nextLessonsMap[entry.lessonId] ??
+          getBaseLessonsForCurriculum(entry.curriculum)[entry.lessonId] ??
+          getBaseLessonsForCurriculum(entry.curriculum)[1];
+        const targetSlideIdx = resolveSearchTargetSlideIndex(
+          targetLesson,
+          entry.slideTarget
+        );
+        const nextKeys = getCurriculumStorageKeys(entry.curriculum);
+
+        setCurriculum(entry.curriculum);
+        setLessonsMap(nextLessonsMap);
+        setCurrentLessonId(targetLesson.id);
+        setSlideDirection('none');
+        setSlideIndex(targetSlideIdx);
+        setBookmarks(loadFromStorage<BookmarkedWord[]>(nextKeys.bookmarks, []));
+        setVocabNotes(
+          isAdmin
+            ? projectAdminVocabNotesMap(adminVaultNotes, entry.curriculum)
+            : loadVocabNotes(entry.curriculum)
+        );
+        setHomeworkProgressMap(loadHomeworkProgressMap(entry.curriculum));
+        setCompletedLessons(loadCompletedLessons(entry.curriculum));
+        setLessonFurthestSlides(loadLessonFurthestSlides(entry.curriculum));
+        setExerciseScores({});
+        setVisitedSlides(new Set());
+        setReadingSettings((prev) => ({ ...prev, maskedSpeaker: null }));
+        setActiveView('lesson');
+        return;
+      }
+
+      const targetLesson =
+        lessonsMap[entry.lessonId] ??
+        getBaseLessonsForCurriculum(curriculum)[entry.lessonId] ??
+        lessonsMap[currentLessonId];
+      if (!targetLesson) return;
+      const targetSlideIdx = resolveSearchTargetSlideIndex(
+        targetLesson,
+        entry.slideTarget
+      );
+      setCurrentLessonId(targetLesson.id);
+      setSlideDirection('forward');
+      setSlideIndex(targetSlideIdx);
+      setReadingSettings((prev) => ({ ...prev, maskedSpeaker: null }));
+      setActiveView('lesson');
+    },
+    [curriculum, currentLessonId, slideIndex, isAdmin, adminVaultNotes, lessonsMap]
+  );
+
+  // Admin Vault (#9): 1-click jump from any Admin note straight to its exact course, lesson, and slide
+  const handleJumpToAdminNote = useCallback(
+    (note: FlattenedAdminNote) => {
+      stopSpeaking();
+      setProfileModalOpen(false);
+      setActiveLookup(null);
+      setFlashcardOpen(false);
+      setCustomFlashcardSession(null);
+      setSidebarOpen(false);
+
+      const resolveNoteSlideIndex = (lesson: LessonData): number => {
+        const slides = buildLessonSlides(lesson);
+        if (note.slideType === 'study_summary') {
+          const idx = slides.findIndex((s) => s.type === 'study_summary');
+          if (idx >= 0) return idx;
+        }
+        if (note.slideType === 'vocab') {
+          const idx = slides.findIndex((s) => s.type === 'vocab');
+          if (idx >= 0) return idx;
+        }
+        const fallbackIdx = slides.findIndex((s) => s.type === 'vocab');
+        return fallbackIdx >= 0 ? fallbackIdx : 0;
+      };
+
+      const targetLessonId = note.lessonId > 0 ? note.lessonId : 1;
+
+      if (note.course !== curriculum) {
+        persistLastLessonId(curriculum, currentLessonId);
+        persistSlideIndex(curriculum, currentLessonId, slideIndex);
+
+        const nextLessonsMap = loadCurriculumLessonsMap(note.course);
+        const targetLesson =
+          nextLessonsMap[targetLessonId] ??
+          getBaseLessonsForCurriculum(note.course)[targetLessonId] ??
+          getBaseLessonsForCurriculum(note.course)[1];
+        const targetSlideIdx = resolveNoteSlideIndex(targetLesson);
+        const nextKeys = getCurriculumStorageKeys(note.course);
+
+        setCurriculum(note.course);
+        setLessonsMap(nextLessonsMap);
+        setCurrentLessonId(targetLesson.id);
+        setSlideDirection('none');
+        setSlideIndex(targetSlideIdx);
+        setBookmarks(loadFromStorage<BookmarkedWord[]>(nextKeys.bookmarks, []));
+        setVocabNotes(
+          isAdmin
+            ? projectAdminVocabNotesMap(adminVaultNotes, note.course)
+            : loadVocabNotes(note.course)
+        );
+        setHomeworkProgressMap(loadHomeworkProgressMap(note.course));
+        setCompletedLessons(loadCompletedLessons(note.course));
+        setLessonFurthestSlides(loadLessonFurthestSlides(note.course));
+        setExerciseScores({});
+        setVisitedSlides(new Set());
+        setReadingSettings((prev) => ({ ...prev, maskedSpeaker: null }));
+        setActiveView('lesson');
+        return;
+      }
+
+      const targetLesson =
+        lessonsMap[targetLessonId] ??
+        getBaseLessonsForCurriculum(curriculum)[targetLessonId] ??
+        lessonsMap[currentLessonId];
+      if (!targetLesson) return;
+      const targetSlideIdx = resolveNoteSlideIndex(targetLesson);
+      setCurrentLessonId(targetLesson.id);
+      setSlideDirection('forward');
+      setSlideIndex(targetSlideIdx);
+      setReadingSettings((prev) => ({ ...prev, maskedSpeaker: null }));
+      setActiveView('lesson');
+    },
+    [curriculum, currentLessonId, slideIndex, isAdmin, adminVaultNotes, lessonsMap]
+  );
+
+  // Study Notebook Export (#10): launch modal cleanly from Admin Vault or User Profile Modal
+  const handleOpenStudyNotebookExport = useCallback(
+    (preset?: StudyNotebookExportPreset) => {
+      setProfileModalOpen(false);
+      setStudyNotebookExportPreset(preset ?? null);
+      setStudyNotebookExportOpen(true);
+    },
+    []
+  );
+
+  // Quick Drill 5-Minute Sprint (#6): record practiced words into Daily Study Log (Streak) & Wrong Words
+  const handleCompleteQuickDrill = useCallback(
+    (payload: QuickDrillCompletionPayload) => {
+      if (payload.results.length === 0) return;
+      const now = new Date();
+      const todayKey = toLocalDateKey(now);
+
+      setDailyStudyLog((prev) => {
+        const beforeCount = getStudiedCountForDate(prev, todayKey);
+        let next = prev;
+        for (const item of payload.results) {
+          const wordKey = makeStudiedWordKey(
+            item.word.curriculum,
+            item.word.lessonId,
+            item.word.hanzi
+          );
+          const updated = recordStudiedWord(next, wordKey, todayKey);
+          next = updated.nextLog;
+        }
+        saveDailyStudyLog(next);
+        const afterCount = getStudiedCountForDate(next, todayKey);
+        if (beforeCount < dailyGoal && afterCount >= dailyGoal) {
+          triggerVipCelebration();
+        }
+        return next;
+      });
+
+      setWrongWordsMap((prev) => {
+        let next = prev;
+        for (const item of payload.results) {
+          if (item.isCorrect) {
+            const key = makeWrongWordKey(
+              item.word.curriculum,
+              item.word.lessonId,
+              item.word.hanzi
+            );
+            next = recordCorrectReview(next, key);
+          } else {
+            next = recordWrongWord(next, {
+              curriculum: item.word.curriculum,
+              lessonId: item.word.lessonId,
+              hanzi: item.word.hanzi,
+              pinyin: item.word.pinyin,
+              pos: item.word.pos,
+              meaning: item.word.meaning,
+              hanViet: item.word.hanViet,
+              hskLevel: item.word.hskLevel,
+              exampleCn: item.word.exampleCn,
+              examplePinyin: item.word.examplePinyin,
+              exampleVn: item.word.exampleVn,
+            });
+          }
+        }
+        saveWrongWordsMap(next);
+        return next;
+      });
+    },
+    [dailyGoal, triggerVipCelebration]
+  );
+
   const handleRecordScore = (key: string, correct: number, total: number) => {
     setExerciseScores((prev) => ({ ...prev, [key]: { correct, total } }));
   };
@@ -2317,8 +2744,13 @@ export default function App() {
                 ? getAdminStudySummaryNote(adminVaultNotes, curriculum, currentLesson.id)
                 : ''
             }
-            onSaveAdminGoalNote={(noteText) =>
-              handleSaveAdminStudySummaryNote(curriculum, currentLesson.id, noteText)
+            adminGoalNoteMeta={
+              isAdmin
+                ? getAdminStudySummaryNoteMeta(adminVaultNotes, curriculum, currentLesson.id)
+                : undefined
+            }
+            onSaveAdminGoalNote={(noteText, meta) =>
+              handleSaveAdminStudySummaryNote(curriculum, currentLesson.id, noteText, meta)
             }
             isMobileMode={isMobileMode}
           />
@@ -2362,7 +2794,7 @@ export default function App() {
   };
 
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion={smoothMode ? 'always' : 'user'}>
     <div
       ref={stageRef}
       data-theme={themeMode}
@@ -2374,8 +2806,12 @@ export default function App() {
     >
       {/* Global ColorOS 17 Luminous Glass & Liquid Physics Layer */}
       <LiquidPhysicsLayer />
-      <LiquidPrismCursor enabled={!aviatorGameOpen && prismCursorMode === 'lens'} />
-      <FluidPrismCursor enabled={!aviatorGameOpen && prismCursorMode === 'fluid'} isDark={isDark} />
+      <LiquidPrismCursor enabled={!aviatorGameOpen && effectiveGpu.prismCursorMode === 'lens'} />
+      {!aviatorGameOpen && effectiveGpu.prismCursorMode === 'fluid' && (
+        <Suspense fallback={null}>
+          <FluidPrismCursor enabled isDark={isDark} />
+        </Suspense>
+      )}
 
       {/* Ultra-Slim Single-Row Top Header (Mobile < 768px: 1-row horizontally scrollable compact pill bar | Desktop >= 768px: 100% preserved) */}
       <header
@@ -2484,8 +2920,31 @@ export default function App() {
           )}
         </div>
 
-        {/* Right: Flashcard, (Desktop AI Creator), Sound Center, (Desktop Fullscreen), Profile/Admin, Settings */}
+        {/* Right: Global Search, Flashcard, (Desktop AI Creator), Sound Center, Profile/Admin, Fullscreen, Settings */}
         <div className="contents md:flex md:items-center md:gap-1.5 md:shrink-0">
+          <button
+            type="button"
+            data-testid="navbar-search-btn"
+            onClick={() => {
+              setSettingsOpen(false);
+              setSoundCenterOpen(false);
+              setActiveLookup(null);
+              scheduleWaterDropAction(() => setGlobalSearchOpen(true));
+            }}
+            aria-label="Tìm kiếm toàn cục HSK 3 và HSK 4 (Ctrl+K)"
+            title="Tìm kiếm toàn cục (Ctrl + K)"
+            className={`inline-flex items-center justify-center h-[28px] px-2.5 gap-1 rounded-full md:w-8 md:h-8 md:p-0 md:rounded-xl border text-[11px] md:text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              globalSearchOpen
+                ? 'oppo-water-btn-green text-white'
+                : isDark
+                  ? 'oppo-water-btn text-slate-100'
+                  : 'oppo-water-btn text-slate-800'
+            }`}
+          >
+            <Search className="w-3.5 h-3.5 md:w-4 md:h-4 shrink-0" />
+            <span className="md:hidden">Tìm</span>
+          </button>
+
           <button
             type="button"
             data-testid="nav-flashcard-btn"
@@ -2773,6 +3232,7 @@ export default function App() {
               touchEffectMode={touchEffectMode}
               hapticEnabled={hapticEnabled}
               card3dFxEnabled={card3dFxEnabled}
+              smoothMode={smoothMode}
               autoPronounce={autoPronounce}
               isAdmin={isAdmin}
               vipThemeConfig={isAdmin ? adminVipTheme : undefined}
@@ -2789,6 +3249,7 @@ export default function App() {
               onSetTouchEffectMode={setTouchEffectMode}
               onSetHapticEnabled={setHapticEnabled}
               onSetCard3dFxEnabled={setCard3dFxEnabled}
+              onSetSmoothMode={setSmoothMode}
               onClose={() => setSettingsOpen(false)}
             />
           </div>
@@ -2804,6 +3265,17 @@ export default function App() {
           className="fixed top-[46px] md:top-[60px] left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-full bg-slate-900/95 text-white border border-slate-700/80 shadow-lg text-xs font-semibold whitespace-nowrap max-w-[92vw] truncate pointer-events-none"
         >
           {fullscreenNotice}
+        </div>
+      )}
+
+      {/* Gentle Cloud Sync Toast Notification (above modals, never covers header) */}
+      {cloudToast && (
+        <div
+          role="status"
+          data-testid="cloud-sync-toast"
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] px-4 py-2 rounded-full bg-slate-900/95 text-white border border-sky-500/50 shadow-xl text-xs font-bold whitespace-nowrap max-w-[92vw] truncate pointer-events-none"
+        >
+          {cloudToast}
         </div>
       )}
 
@@ -2886,6 +3358,7 @@ export default function App() {
               autoPronounce={autoPronounce}
               onSetAutoPronounce={setAutoPronounce}
               vocabNotes={vocabNotes}
+              vocabNoteMetaMap={isAdmin ? adminVocabNoteMetaMap : undefined}
               isAdmin={isAdmin}
               initialCardMode={customFlashcardSession?.initialCardMode ?? 'normal'}
               srsMap={isAdmin ? adminSrsMap : undefined}
@@ -2971,7 +3444,7 @@ export default function App() {
                     }
                   : undefined
               }
-              homeAmbientBg={isAdmin && adminVipTheme.homeAmbientBg}
+              homeAmbientBg={effectiveGpu.homeAmbientBgEnabled}
               vipThemeId={isAdmin ? adminVipTheme.themeId : 'default'}
               speechRate={readingSettings.speechRate}
               isDark={isDark}
@@ -2979,6 +3452,13 @@ export default function App() {
               activeProfileName={isAdmin ? ADMIN_DISPLAY_NAME : (activeProfile?.name ?? null)}
               isAdmin={isAdmin}
               onOpenProfileModal={() => setProfileModalOpen(true)}
+              onOpenQuickDrill={() => {
+                stopSpeaking();
+                setActiveLookup(null);
+                setSettingsOpen(false);
+                setSoundCenterOpen(false);
+                setQuickDrillOpen(true);
+              }}
               onOpenAviatorGame={() => {
                 stopSpeaking();
                 setActiveLookup(null);
@@ -3017,6 +3497,8 @@ export default function App() {
                 flashcardOpen ||
                 aviatorGameOpen ||
                 mockTestOpen ||
+                globalSearchOpen ||
+                quickDrillOpen ||
                 aiTutorState.open ||
                 Boolean(activeLookup)
               }
@@ -3078,22 +3560,33 @@ export default function App() {
               setAiTutorState((prev) => ({ ...prev, open: false }))
             }
           />
-          <MockTestStudio
-            open={mockTestOpen}
-            initialTab={mockTestInitialTab}
-            onClose={() => setMockTestOpen(false)}
-            hsk3LessonsMap={hsk3AllLessonsMap}
-            hsk4LessonsMap={hsk4AllLessonsMap}
-            completedHsk3={completedHsk3Ids}
-            completedHsk4={completedHsk4Ids}
-            history={adminMockHistory}
-            onSaveResult={handleSaveMockResult}
-            onPushWrongItemsToSrs={handlePushMockWrongsToSrs}
-            srsSummary={adminSrsSummary}
-            speechRate={readingSettings.speechRate}
-            isDark={isDark}
-            onTriggerSmartAction={handleTriggerAnalyticsSmartAction}
-          />
+          {mockTestOpen && (
+            <Suspense
+              fallback={
+                <div className="fixed inset-0 z-[80] flex flex-col items-center justify-center gap-3 bg-slate-950/75 text-white">
+                  <div className="w-10 h-10 rounded-full border-4 border-amber-400/30 border-t-amber-400 animate-spin" />
+                  <p className="text-sm font-bold">Đang tải Phòng thi thử &amp; Radar...</p>
+                </div>
+              }
+            >
+              <MockTestStudio
+                open={mockTestOpen}
+                initialTab={mockTestInitialTab}
+                onClose={() => setMockTestOpen(false)}
+                hsk3LessonsMap={hsk3AllLessonsMap}
+                hsk4LessonsMap={hsk4AllLessonsMap}
+                completedHsk3={completedHsk3Ids}
+                completedHsk4={completedHsk4Ids}
+                history={adminMockHistory}
+                onSaveResult={handleSaveMockResult}
+                onPushWrongItemsToSrs={handlePushMockWrongsToSrs}
+                srsSummary={adminSrsSummary}
+                speechRate={readingSettings.speechRate}
+                isDark={isDark}
+                onTriggerSmartAction={handleTriggerAnalyticsSmartAction}
+              />
+            </Suspense>
+          )}
           <PomodoroMiniPill
             visible={isAdmin && pomodoroRunning && !soundCenterOpen && !settingsOpen}
             phase={pomodoroPhase}
@@ -3109,7 +3602,7 @@ export default function App() {
               setSoundCenterOpen(true);
             }}
           />
-          {adminVipTheme.vipCelebration && (
+          {effectiveGpu.vipCelebrationEnabled && (
             <VipCelebrationCanvas
               triggerId={vipCelebrationTrigger}
               themeId={adminVipTheme.themeId}
@@ -3126,6 +3619,11 @@ export default function App() {
           activeLookup ? bookmarkedSet.has(activeLookup.entry.hanzi) : false
         }
         note={activeLookup ? vocabNotes[activeLookup.entry.hanzi] ?? '' : ''}
+        noteMeta={
+          isAdmin && activeLookup
+            ? adminVocabNoteMetaMap[activeLookup.entry.hanzi]
+            : undefined
+        }
         isAdmin={isAdmin}
         showVocabVisuals={isAdmin && adminVocabVisualsEnabled}
         isMobileMode={isMobileMode}
@@ -3174,6 +3672,18 @@ export default function App() {
         adminSession={adminSession}
         adminVaultNotes={adminVaultNotes}
         adminVaultMeta={adminVaultMeta}
+        cloudConfig={cloudConfig}
+        cloudStatus={cloudStatus}
+        cloudIsOnline={cloudIsOnline}
+        cloudLastSyncedAt={cloudLastSyncedAt}
+        cloudLastError={cloudLastError}
+        cloudPendingPush={cloudPendingPush}
+        onSaveCloudConfig={handleSaveCloudConfig}
+        onResetDefaultCloudConfig={handleResetDefaultCloudConfig}
+        onToggleCloudAutoSync={handleToggleCloudAutoSync}
+        onTestCloudConnection={handleTestCloudConnection}
+        onManualCloudPush={handleManualCloudPush}
+        onManualCloudPull={handleManualCloudPull}
         onSignInOrSwitch={handleSignInOrSwitchProfile}
         onDeleteProfile={handleDeleteProfile}
         onExportBackup={handleExportProfileBackup}
@@ -3181,22 +3691,78 @@ export default function App() {
         onAdminLogin={handleAdminLogin}
         onAdminLogout={handleAdminLogout}
         onUpdateAdminVaultNote={handleUpdateAdminVaultNote}
+        onJumpToAdminNote={handleJumpToAdminNote}
+        onOpenStudyNotebookExport={handleOpenStudyNotebookExport}
         onExportAdminVault={handleExportAdminVault}
         onImportAdminVault={handleImportAdminVault}
         onClose={() => setProfileModalOpen(false)}
       />
 
-      {/* On-demand Mini Game Arcade Hub Overlay (never runs games in background) */}
+      {/* On-demand Mini Game Arcade Hub Overlay (lazy-loaded, never runs games in background) */}
       {aviatorGameOpen && (
-        <GameArcadeHub
-          hsk3LessonsMap={hsk3AllLessonsMap}
-          hsk4LessonsMap={hsk4AllLessonsMap}
-          wrongWords={sortedWrongWords}
-          speechRate={readingSettings.speechRate}
-          isDark={isDark}
-          onClose={() => setAviatorGameOpen(false)}
-        />
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-[75] flex flex-col items-center justify-center gap-3 bg-slate-950/80 text-white">
+              <div className="w-10 h-10 rounded-full border-4 border-emerald-400/30 border-t-emerald-400 animate-spin" />
+              <p className="text-sm font-bold">Đang mở Giải trí cùng Nguyên...</p>
+            </div>
+          }
+        >
+          <GameArcadeHub
+            hsk3LessonsMap={hsk3AllLessonsMap}
+            hsk4LessonsMap={hsk4AllLessonsMap}
+            wrongWords={sortedWrongWords}
+            speechRate={readingSettings.speechRate}
+            isDark={isDark}
+            onClose={() => {
+              setAviatorGameOpen(false);
+              if (isAdmin || activeProfile) {
+                setCloudMutationEpoch((prev) => prev + 1);
+              }
+            }}
+          />
+        </Suspense>
       )}
+
+      {/* Global Search Modal (#3 — Ctrl+K or 🔍 navbar trigger) */}
+      <GlobalSearchModal
+        isOpen={globalSearchOpen}
+        onClose={() => setGlobalSearchOpen(false)}
+        hsk3Lessons={hsk3AllLessonsMap}
+        hsk4Lessons={hsk4AllLessonsMap}
+        speechRate={readingSettings.speechRate}
+        onSelectResult={handleJumpToSearchResult}
+      />
+
+      {/* Quick Drill 5-Minute Sprint Modal (#6 — 10-question daily sprint) */}
+      <QuickDrillModal
+        isOpen={quickDrillOpen}
+        onClose={() => setQuickDrillOpen(false)}
+        hsk3Lessons={hsk3AllLessonsMap}
+        hsk4Lessons={hsk4AllLessonsMap}
+        srsDueCards={isAdmin ? adminSrsSummary?.dueCards : undefined}
+        wrongWords={sortedWrongWords}
+        completedHsk3={completedHsk3Ids}
+        completedHsk4={completedHsk4Ids}
+        speechRate={readingSettings.speechRate}
+        onCompleteSession={handleCompleteQuickDrill}
+      />
+
+      {/* Study Notebook Export Modal (#10 — A4 Print/PDF & Anki/Quizlet CSV) */}
+      <StudyNotebookExportModal
+        open={studyNotebookExportOpen}
+        isDark={isDark}
+        isAdmin={isAdmin}
+        currentCurriculum={curriculum}
+        currentLessonId={currentLessonId}
+        adminVaultNotes={adminVaultNotes}
+        wrongWords={sortedWrongWords}
+        hsk3Lessons={hsk3AllLessonsMap}
+        hsk4Lessons={hsk4AllLessonsMap}
+        preset={studyNotebookExportPreset}
+        onClose={() => setStudyNotebookExportOpen(false)}
+      />
+
       {/* Subtle Offline Status Indicator Badge (visible only when offline) */}
       <OfflineStatusBadge />
     </div>

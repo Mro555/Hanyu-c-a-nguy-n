@@ -2909,5 +2909,24 @@ html.dark[data-vip-theme] [data-testid="slide-canvas"] .answer-text-wrong {
   color: #f87171 !important;
 }
 
+/* ============================================================================
+   18. SMOOTH MODE (BATTERY SAVER / LOW-GPU MODE — IMPROVEMENT BATCH 1/3 #7)
+   ============================================================================ */
+html[data-smooth-mode="true"] .liquid-ambient-glow,
+html[data-smooth-mode="true"] .holo-foil-overlay,
+html[data-smooth-mode="true"] .spotlight-border-glow,
+html[data-smooth-mode="true"] .vip-ambient-orb-a,
+html[data-smooth-mode="true"] .vip-ambient-orb-b,
+html[data-smooth-mode="true"] .vip-ambient-spark {
+  display: none !important;
+  animation: none !important;
+}
+
+html[data-smooth-mode="true"] [class*="backdrop-blur"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+
 
 

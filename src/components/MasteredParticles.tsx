@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { isSmoothModeEnabled } from '../utils/smoothMode';
 import { prefersReducedMotion } from '../utils/uiBatch3Motion';
 import {
   createMasteredParticles,
@@ -222,7 +223,7 @@ export const MasteredParticles = forwardRef<MasteredParticlesHandle>(
           targetPoint?: ParticlePoint,
           count: number = MASTERED_PARTICLE_DEFAULT_COUNT
         ) {
-          if (typeof window === 'undefined' || prefersReducedMotion()) return;
+          if (typeof window === 'undefined' || prefersReducedMotion() || isSmoothModeEnabled()) return;
 
           const fallbackTarget: ParticlePoint = {
             x: Math.max(60, window.innerWidth - 96),

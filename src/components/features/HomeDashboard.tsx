@@ -16,6 +16,7 @@ import {
   Trophy,
   User,
   Volume2,
+  Zap,
 } from 'lucide-react';
 import { HskCurriculum, LessonData, LessonOutline } from '../../types/lesson';
 import { CURRICULUM_META } from '../../utils/curriculum';
@@ -73,6 +74,7 @@ interface HomeDashboardProps {
   isAdmin?: boolean;
   onOpenProfileModal?: () => void;
   onOpenAviatorGame?: () => void;
+  onOpenQuickDrill?: () => void;
 }
 
 const HEATMAP_DAY_LABELS: Record<number, string> = {
@@ -138,6 +140,7 @@ export function HomeDashboard({
   isAdmin = false,
   onOpenProfileModal,
   onOpenAviatorGame,
+  onOpenQuickDrill,
 }: HomeDashboardProps) {
   const [selectedLessonIds, setSelectedLessonIds] = useState<number[]>([]);
   const [hoveredCell, setHoveredCell] = useState<HeatmapCell | null>(null);
@@ -561,6 +564,23 @@ export function HomeDashboard({
                 <span className="truncate">
                   {activeProfileName || 'Nhập tên'}
                 </span>
+              </button>
+            )}
+
+            {onOpenQuickDrill && (
+              <button
+                type="button"
+                data-testid="home-quick-drill-btn"
+                onClick={onOpenQuickDrill}
+                title="Sprint 10 câu hỏi ngắn từ SRS đến hạn, từ hay sai & bài đã học để giữ Streak hôm nay"
+                className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-black transition-all cursor-pointer shrink-0 whitespace-nowrap shadow-sm ${
+                  isDark
+                    ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 border-amber-300/60 text-slate-950 shadow-amber-950/40'
+                    : 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 border-amber-600/30 text-white shadow-amber-600/20'
+                }`}
+              >
+                <Zap className="w-4 h-4 fill-current shrink-0" />
+                <span>Luyện nhanh 5 phút hôm nay</span>
               </button>
             )}
 

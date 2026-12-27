@@ -9,6 +9,8 @@ import {
 import { getStudySummaryStorageKey } from '../../utils/curriculum';
 import { speakChinese } from '../../utils/speech';
 import { InteractiveChineseText } from '../shared/InteractiveChineseText';
+import { AdminNoteMeta, AdminNoteTagId } from '../../utils/adminAuthVault';
+import { AdminNoteTagPicker } from '../features/AdminNoteTagPicker';
 
 interface StudySummarySlideProps {
   curriculum?: HskCurriculum;
@@ -25,7 +27,11 @@ interface StudySummarySlideProps {
   ) => void;
   isAdmin?: boolean;
   adminGoalNote?: string;
-  onSaveAdminGoalNote?: (note: string) => void;
+  adminGoalNoteMeta?: AdminNoteMeta;
+  onSaveAdminGoalNote?: (
+    note: string,
+    meta?: { tags?: AdminNoteTagId[]; pinned?: boolean }
+  ) => void;
   isMobileMode?: boolean;
 }
 
@@ -52,6 +58,7 @@ export function StudySummarySlide({
   onWordClick,
   isAdmin = false,
   adminGoalNote = '',
+  adminGoalNoteMeta,
   onSaveAdminGoalNote,
   isMobileMode = false,
 }: StudySummarySlideProps) {
@@ -87,13 +94,32 @@ export function StudySummarySlide({
   }, [progress, storageKey, isAdmin]);
 
   const activeGoalNote = isAdmin ? adminGoalNote : progress.goalNote;
+  const activeAdminTags = adminGoalNoteMeta?.tags ?? [];
+  const activeAdminPinned = adminGoalNoteMeta?.pinned === true;
 
   const handleGoalNoteChange = (nextValue: string) => {
     if (isAdmin && onSaveAdminGoalNote) {
-      onSaveAdminGoalNote(nextValue);
+      onSaveAdminGoalNote(nextValue, {
+        tags: activeAdminTags,
+        pinned: activeAdminPinned,
+      });
     } else {
       setProgress((prev) => ({ ...prev, goalNote: nextValue }));
     }
+  };
+
+  const handleAdminMetaChange = (metaUpdate: {
+    tags?: AdminNoteTagId[];
+    pinned?: boolean;
+  }) => {
+    if (!isAdmin || !onSaveAdminGoalNote) return;
+    const baseText = activeGoalNote.trim()
+      ? activeGoalNote
+      : `Ghi chú ôn tập Bài ${lessonId}`;
+    onSaveAdminGoalNote(baseText, {
+      tags: metaUpdate.tags ?? activeAdminTags,
+      pinned: metaUpdate.pinned ?? activeAdminPinned,
+    });
   };
 
   const toggleFlag = (field: 'understood' | 'canUse', id: string) => {
@@ -291,6 +317,15 @@ export function StudySummarySlide({
               </span>
             )}
           </label>
+          {isAdmin && (
+            <AdminNoteTagPicker
+              selectedTags={activeAdminTags}
+              pinned={activeAdminPinned}
+              onChangeTags={(nextTags) => handleAdminMetaChange({ tags: nextTags })}
+              onChangePinned={(nextPinned) => handleAdminMetaChange({ pinned: nextPinned })}
+              compact={true}
+            />
+          )}
           <textarea
             id={`summary-goal-${lessonId}`}
             data-testid={`summary-goal-textarea-${lessonId}`}
@@ -509,6 +544,17 @@ export function StudySummarySlide({
                 </span>
               )}
             </label>
+            {isAdmin && (
+              <div className="mb-1.5">
+                <AdminNoteTagPicker
+                  selectedTags={activeAdminTags}
+                  pinned={activeAdminPinned}
+                  onChangeTags={(nextTags) => handleAdminMetaChange({ tags: nextTags })}
+                  onChangePinned={(nextPinned) => handleAdminMetaChange({ pinned: nextPinned })}
+                  compact={true}
+                />
+              </div>
+            )}
             <textarea
               id={`summary-goal-${lessonId}`}
               data-testid={`summary-goal-textarea-${lessonId}`}

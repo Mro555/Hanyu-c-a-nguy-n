@@ -5,6 +5,8 @@
  * - #4: Gyroscope & Desktop Mouse 3D Parallax math (±10px sky vs ±4px opposite text)
  */
 
+import { isSmoothModeEnabled, subscribeSmoothMode } from './smoothMode';
+
 export const STORAGE_CARD_3D_FX_KEY = 'hanyu_card_3d_fx_enabled';
 
 export const DEFAULT_HOLO_MAX_DEG = 7;
@@ -18,6 +20,25 @@ export function resolveCard3dFxEnabled(saved: string | null): boolean {
 
 let cachedCard3dEnabled: boolean | null = null;
 const listeners = new Set<(enabled: boolean) => void>();
+let smoothUnsub: (() => void) | null = null;
+
+function notifyCard3dListeners(): void {
+  const effective = isCard3dFxEnabled();
+  listeners.forEach((cb) => {
+    try {
+      cb(effective);
+    } catch {
+      // ignore subscriber errors
+    }
+  });
+}
+
+function ensureSmoothModeBridge(): void {
+  if (smoothUnsub !== null) return;
+  smoothUnsub = subscribeSmoothMode(() => {
+    notifyCard3dListeners();
+  });
+}
 
 export function loadCard3dFxEnabled(): boolean {
   try {
@@ -39,16 +60,13 @@ export function saveCard3dFxEnabled(enabled: boolean): void {
   } catch {
     // ignore storage errors
   }
-  listeners.forEach((cb) => {
-    try {
-      cb(enabled);
-    } catch {
-      // ignore subscriber errors
-    }
-  });
+  notifyCard3dListeners();
 }
 
 export function isCard3dFxEnabled(): boolean {
+  if (isSmoothModeEnabled()) {
+    return false;
+  }
   if (cachedCard3dEnabled !== null) {
     return cachedCard3dEnabled;
   }
@@ -57,18 +75,13 @@ export function isCard3dFxEnabled(): boolean {
 
 export function setCard3dFxEnabled(enabled: boolean): void {
   cachedCard3dEnabled = enabled;
-  listeners.forEach((cb) => {
-    try {
-      cb(enabled);
-    } catch {
-      // ignore subscriber errors
-    }
-  });
+  notifyCard3dListeners();
 }
 
 export function subscribeCard3dFxEnabled(
   cb: (enabled: boolean) => void
 ): () => void {
+  ensureSmoothModeBridge();
   listeners.add(cb);
   return () => {
     listeners.delete(cb);
@@ -78,6 +91,10 @@ export function subscribeCard3dFxEnabled(
 export function resetCard3dFxStateForTests(): void {
   cachedCard3dEnabled = null;
   listeners.clear();
+  if (smoothUnsub) {
+    smoothUnsub();
+    smoothUnsub = null;
+  }
 }
 
 export function clampRange(value: number, min: number, max: number): number {
