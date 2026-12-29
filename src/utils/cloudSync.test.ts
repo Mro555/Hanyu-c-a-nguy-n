@@ -424,3 +424,27 @@ test('maskSupabaseKey and formatSyncClockHHmm produce readable display strings',
   assert.ok(masked.endsWith('sExg'));
   assert.match(formatSyncClockHHmm('2026-12-26T08:05:00.000Z'), /^\d{2}:\d{2}$/);
 });
+
+test('buildCloudSyncPayload and applyCloudSyncPayload round-trip hanyu_autoscroll_lead_v1', () => {
+  const sourceStorage = createMemoryStorage({
+    hanyu_autoscroll_lead_v1: '1.15',
+  });
+
+  const payload = buildCloudSyncPayload({
+    role: 'regular',
+    displayName: 'Minh Anh',
+    storage: sourceStorage,
+  });
+  assert.equal(payload.managedData.hanyu_autoscroll_lead_v1, '1.15');
+
+  const targetStorage = createMemoryStorage();
+  const applied = applyCloudSyncPayload({
+    role: 'regular',
+    payload,
+    storage: targetStorage,
+  });
+  assert.equal(applied.ok, true);
+  assert.equal(targetStorage.getItem('hanyu_autoscroll_lead_v1'), '1.15');
+});
+
+

@@ -3,6 +3,7 @@ import {
   ArrowDownToLine,
   BookMarked,
   Check,
+  ChevronDown,
   Eye,
   EyeOff,
   Lock,
@@ -20,13 +21,23 @@ import {
 } from '../../types/lesson';
 import { CURRICULUM_META } from '../../utils/curriculum';
 import {
+  AUTOSCROLL_LEAD_CHANGED_EVENT,
+  AUTOSCROLL_LEAD_STEP_SEC,
+  MAX_AUTOSCROLL_LEAD_SEC,
+  MIN_AUTOSCROLL_LEAD_SEC,
+  STORAGE_AUTOSCROLL_LEAD_KEY,
+  clampAutoScrollLeadSec,
   clampSeekTime,
+  computeEffectiveSyncTime,
   computeLineTimings,
   estimateTtsDuration,
   extractTextVocabulary,
   findActiveLineIndex,
+  formatAutoScrollLeadLabel,
   getVocabInLine,
+  loadAutoScrollLeadSec,
   resolveTextAudioUrl,
+  saveAutoScrollLeadSec,
 } from '../../utils/textAudioPlayer';
 import { speakChinese, stopSpeaking } from '../../utils/speech';
 import {
@@ -124,6 +135,10 @@ export function TextDialogueSlide({
     string | null
   >(null);
   const [autoScroll, setAutoScroll] = useState(true);
+  const [autoScrollLeadSec, setAutoScrollLeadSec] = useState<number>(() =>
+    loadAutoScrollLeadSec()
+  );
+  const [desktopLeadOpen, setDesktopLeadOpen] = useState(true);
   const [grammarPopupOpen, setGrammarPopupOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<'text' | 'vocab'>('text');
   const [logoMenuOpen, setLogoMenuOpen] = useState(false);
@@ -164,6 +179,8 @@ export function TextDialogueSlide({
   const useCompactLayout = isMobileMode || isNarrowViewport;
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const rafIdRef = useRef<number | null>(null);
+  const lastRafTimeRef = useRef<number>(-1);
   const speechRateRef = useRef(speechRate);
   const ttsRunIdRef = useRef(0);
   const ttsTimerRef = useRef<number | null>(null);
@@ -173,6 +190,35 @@ export function TextDialogueSlide({
   const desktopVocabScrollRef = useRef<HTMLDivElement | null>(null);
 
   speechRateRef.current = speechRate;
+
+  const handleChangeAutoScrollLead = useCallback((rawValue: number) => {
+    const next = saveAutoScrollLeadSec(rawValue);
+    setAutoScrollLeadSec(next);
+  }, []);
+
+  // Keep autoScrollLeadSec synchronized with Cloud Sync pulls or other tabs
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onLeadChanged = (e: Event) => {
+      const detail = (e as CustomEvent<{ seconds?: number }>).detail;
+      if (detail && typeof detail.seconds === 'number') {
+        setAutoScrollLeadSec(clampAutoScrollLeadSec(detail.seconds));
+      } else {
+        setAutoScrollLeadSec(loadAutoScrollLeadSec());
+      }
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_AUTOSCROLL_LEAD_KEY) {
+        setAutoScrollLeadSec(loadAutoScrollLeadSec());
+      }
+    };
+    window.addEventListener(AUTOSCROLL_LEAD_CHANGED_EVENT, onLeadChanged);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(AUTOSCROLL_LEAD_CHANGED_EVENT, onLeadChanged);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
 
   // Keep activeTextIndex aligned if user navigates to a different dialogue slide
   useEffect(() => {
@@ -213,10 +259,15 @@ export function TextDialogueSlide({
     [activeText, lessonVocabulary]
   );
 
+  const effectiveSyncTime = useMemo(
+    () => computeEffectiveSyncTime(currentTime, effectiveDuration, autoScrollLeadSec),
+    [currentTime, effectiveDuration, autoScrollLeadSec]
+  );
+
   const activeLineIdx = useMemo(() => {
     if (!hasPlaybackStarted && !isPlaying) return -1;
-    return findActiveLineIndex(lineTimings, currentTime);
-  }, [hasPlaybackStarted, isPlaying, lineTimings, currentTime]);
+    return findActiveLineIndex(lineTimings, effectiveSyncTime);
+  }, [hasPlaybackStarted, isPlaying, lineTimings, effectiveSyncTime]);
 
   const activeLine =
     singleLineSpeakingId
@@ -282,12 +333,77 @@ export function TextDialogueSlide({
     }
   }, [speechRate]);
 
-  // Auto-scroll active line smoothly into view
+  // High-precision requestAnimationFrame sync loop while MP3 dialogue audio is playing
+  useEffect(() => {
+    if (!isPlaying || audioSourceMode !== 'mp3') {
+      if (rafIdRef.current !== null) {
+        window.cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+      return;
+    }
+
+    let cancelled = false;
+    const tick = () => {
+      if (cancelled) return;
+      const audio = audioRef.current;
+      if (!audio || audio.paused || audio.ended) {
+        rafIdRef.current = null;
+        return;
+      }
+      const nextTime = audio.currentTime;
+      if (
+        Number.isFinite(nextTime) &&
+        Math.abs(nextTime - lastRafTimeRef.current) >= 0.015
+      ) {
+        lastRafTimeRef.current = nextTime;
+        setCurrentTime(nextTime);
+      }
+      rafIdRef.current = window.requestAnimationFrame(tick);
+    };
+
+    lastRafTimeRef.current = audioRef.current?.currentTime ?? -1;
+    rafIdRef.current = window.requestAnimationFrame(tick);
+
+    return () => {
+      cancelled = true;
+      if (rafIdRef.current !== null) {
+        window.cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+    };
+  }, [isPlaying, audioSourceMode, resolvedAudioUrl]);
+
+  // Auto-scroll active line smoothly into view inside the reader scroll container
   useEffect(() => {
     if (!autoScroll || !activeLineId) return;
     if (useCompactLayout && mobileTab !== 'text') return;
     const el = lineRefs.current[activeLineId];
-    if (el && typeof el.scrollIntoView === 'function') {
+    if (!el) return;
+
+    const container = useCompactLayout
+      ? mobileBodyScrollRef.current
+      : desktopReaderScrollRef.current;
+
+    if (container && typeof container.scrollTo === 'function') {
+      const containerRect = container.getBoundingClientRect();
+      const elRect = el.getBoundingClientRect();
+      const relativeTop = elRect.top - containerRect.top + container.scrollTop;
+      const comfortTop = container.scrollTop + 20;
+      const comfortBottom =
+        container.scrollTop + container.clientHeight - elRect.height - 32;
+
+      if (relativeTop < comfortTop || relativeTop > comfortBottom) {
+        const centeredTop = Math.max(
+          0,
+          relativeTop - Math.max(24, (container.clientHeight - elRect.height) * 0.34)
+        );
+        container.scrollTo({ top: centeredTop, behavior: 'smooth' });
+      }
+      return;
+    }
+
+    if (typeof el.scrollIntoView === 'function') {
       el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   }, [activeLineId, autoScroll, useCompactLayout, mobileTab]);
@@ -1027,7 +1143,16 @@ export function TextDialogueSlide({
         }}
         onTimeUpdate={(e) => {
           if (audioSourceMode === 'mp3') {
-            setCurrentTime(e.currentTarget.currentTime);
+            const t = e.currentTarget.currentTime;
+            lastRafTimeRef.current = t;
+            setCurrentTime(t);
+          }
+        }}
+        onSeeked={(e) => {
+          if (audioSourceMode === 'mp3') {
+            const t = e.currentTarget.currentTime;
+            lastRafTimeRef.current = t;
+            setCurrentTime(t);
           }
         }}
         onEnded={() => {
@@ -1109,7 +1234,7 @@ export function TextDialogueSlide({
                       role="menu"
                       aria-label="Tùy chọn chế độ Bài khóa"
                       data-testid="text-logo-mode-popover"
-                      className="absolute right-0 top-full mt-1.5 z-50 w-56 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1E293B] shadow-2xl p-2 space-y-1 ios-pop-in"
+                      className="absolute right-0 top-full mt-1.5 z-50 w-60 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1E293B] shadow-2xl p-2 space-y-1 ios-pop-in"
                     >
                       <div className="px-2 py-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-400">
                         Chế độ hiển thị Bài khóa
@@ -1188,6 +1313,59 @@ export function TextDialogueSlide({
                           {autoScroll ? 'Bật' : 'Tắt'}
                         </span>
                       </button>
+
+                      {/* 3b. Analog lead-time slider (0.5s - 1.5s) nested inside Logo menu */}
+                      <div
+                        data-testid="mobile-autoscroll-lead-panel"
+                        data-no-slide-scale="true"
+                        onClick={(e) => e.stopPropagation()}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onTouchStart={(e) => e.stopPropagation()}
+                        className={`px-2.5 py-2 rounded-xl border transition-colors ${
+                          autoScroll
+                            ? 'bg-[#F4FBF1] dark:bg-emerald-950/35 border-[#8CC63F]/45 dark:border-emerald-700/50'
+                            : 'bg-slate-50/90 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700/70 opacity-80'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                            Độ sớm lời
+                          </span>
+                          <span
+                            data-testid="mobile-autoscroll-lead-value"
+                            className="px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-900/90 border border-[#8CC63F]/45 dark:border-emerald-700/60 text-[10px] font-extrabold text-[#2E7D32] dark:text-emerald-300 tabular-nums"
+                          >
+                            {formatAutoScrollLeadLabel(autoScrollLeadSec)}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-400 tabular-nums shrink-0">
+                            0.5s
+                          </span>
+                          <input
+                            type="range"
+                            aria-label="Chỉnh độ sớm lời và Auto-scroll (0.5 đến 1.5 giây)"
+                            data-testid="mobile-autoscroll-lead-slider"
+                            min={MIN_AUTOSCROLL_LEAD_SEC}
+                            max={MAX_AUTOSCROLL_LEAD_SEC}
+                            step={AUTOSCROLL_LEAD_STEP_SEC}
+                            value={autoScrollLeadSec}
+                            onChange={(e) =>
+                              handleChangeAutoScrollLead(Number(e.target.value))
+                            }
+                            onInput={(e) =>
+                              handleChangeAutoScrollLead(
+                                Number((e.target as HTMLInputElement).value)
+                              )
+                            }
+                            className="w-full h-1.5 rounded-full appearance-none bg-emerald-200/90 dark:bg-slate-700 accent-[#559E2D] dark:accent-emerald-400 cursor-pointer touch-none"
+                          />
+                          <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-400 tabular-nums shrink-0">
+                            1.5s
+                          </span>
+                        </div>
+                      </div>
 
                       <div className="h-px bg-slate-200/80 dark:bg-slate-700/80 my-1" />
 
@@ -1332,25 +1510,107 @@ export function TextDialogueSlide({
                 </p>
               </div>
 
-              <div className="shrink-0 flex items-center flex-wrap justify-end gap-1.5 mt-0.5">
-                {renderProModeToolbar(false)}
+              <div className="shrink-0 flex flex-col items-end gap-1.5 mt-0.5">
+                <div className="flex items-center flex-wrap justify-end gap-1.5">
+                  {renderProModeToolbar(false)}
 
-                {effectiveProMode === 'normal' && (
-                  <button
-                    type="button"
+                  {effectiveProMode === 'normal' && (
+                    <div
+                      data-no-slide-scale="true"
+                      data-testid="desktop-autoscroll-control"
+                      className={`shrink-0 inline-flex items-center rounded-lg border overflow-hidden transition-colors ${
+                        autoScroll
+                          ? 'bg-[#E8F5E9] border-[#8CC63F]/60 text-[#2E7D32] dark:bg-[#1A3327] dark:border-[#4ADE80]/40 dark:text-[#86EFAC]'
+                          : 'bg-slate-50 border-slate-200 text-slate-500 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        data-testid="auto-scroll-toggle"
+                        aria-pressed={autoScroll}
+                        onClick={() => {
+                          setAutoScroll((prev) => {
+                            const next = !prev;
+                            setDesktopLeadOpen(next);
+                            return next;
+                          });
+                        }}
+                        className="inline-flex items-center gap-1.5 pl-2.5 pr-2 py-1 text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap hover:brightness-95"
+                      >
+                        <ArrowDownToLine className="w-3.5 h-3.5 shrink-0" />
+                        <span>Auto-scroll</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="auto-scroll-lead-toggle"
+                        aria-expanded={desktopLeadOpen}
+                        aria-label="Mở hoặc đóng thanh chỉnh độ sớm lời Auto-scroll"
+                        title={`Độ sớm lời & Auto-scroll: ${formatAutoScrollLeadLabel(autoScrollLeadSec)}`}
+                        onClick={() => setDesktopLeadOpen((prev) => !prev)}
+                        className={`inline-flex items-center gap-0.5 px-1.5 py-1 border-l text-[10px] font-extrabold tabular-nums transition-colors cursor-pointer whitespace-nowrap ${
+                          autoScroll
+                            ? 'border-[#8CC63F]/45 dark:border-[#4ADE80]/30 hover:bg-[#D8F0D8] dark:hover:bg-emerald-900/50'
+                            : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700/70'
+                        }`}
+                      >
+                        <span>{formatAutoScrollLeadLabel(autoScrollLeadSec)}</span>
+                        <ChevronDown
+                          className={`w-3 h-3 shrink-0 transition-transform duration-200 ${
+                            desktopLeadOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {effectiveProMode === 'normal' && desktopLeadOpen && (
+                  <div
                     data-no-slide-scale="true"
-                    data-testid="auto-scroll-toggle"
-                    aria-pressed={autoScroll}
-                    onClick={() => setAutoScroll((prev) => !prev)}
-                    className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                    data-testid="desktop-autoscroll-lead-panel"
+                    onClick={(e) => e.stopPropagation()}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg border text-[10px] transition-colors ${
                       autoScroll
-                        ? 'bg-[#E8F5E9] border-[#8CC63F]/60 text-[#2E7D32] dark:bg-[#1A3327] dark:border-[#4ADE80]/40 dark:text-[#86EFAC]'
-                        : 'bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-800 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400'
+                        ? 'bg-[#F4FBF1] border-[#8CC63F]/45 text-slate-700 dark:bg-[#13261E] dark:border-emerald-700/45 dark:text-slate-200'
+                        : 'bg-slate-50/90 border-slate-200 text-slate-500 dark:bg-slate-800/80 dark:border-slate-700 dark:text-slate-400'
                     }`}
                   >
-                    <ArrowDownToLine className="w-3.5 h-3.5 shrink-0" />
-                    <span>Auto-scroll</span>
-                  </button>
+                    <span className="font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                      Sớm lời
+                    </span>
+                    <span className="font-semibold text-slate-400 dark:text-slate-500 tabular-nums shrink-0">
+                      0.5s
+                    </span>
+                    <input
+                      type="range"
+                      aria-label="Chỉnh độ sớm lời và Auto-scroll (0.5 đến 1.5 giây)"
+                      data-testid="desktop-autoscroll-lead-slider"
+                      min={MIN_AUTOSCROLL_LEAD_SEC}
+                      max={MAX_AUTOSCROLL_LEAD_SEC}
+                      step={AUTOSCROLL_LEAD_STEP_SEC}
+                      value={autoScrollLeadSec}
+                      onChange={(e) =>
+                        handleChangeAutoScrollLead(Number(e.target.value))
+                      }
+                      onInput={(e) =>
+                        handleChangeAutoScrollLead(
+                          Number((e.target as HTMLInputElement).value)
+                        )
+                      }
+                      className="w-24 sm:w-28 h-1.5 rounded-full appearance-none bg-emerald-200/90 dark:bg-slate-700 accent-[#559E2D] dark:accent-emerald-400 cursor-pointer"
+                    />
+                    <span className="font-semibold text-slate-400 dark:text-slate-500 tabular-nums shrink-0">
+                      1.5s
+                    </span>
+                    <span
+                      data-testid="desktop-autoscroll-lead-value"
+                      className="min-w-[40px] text-right font-extrabold text-[#2E7D32] dark:text-emerald-300 tabular-nums"
+                    >
+                      {formatAutoScrollLeadLabel(autoScrollLeadSec)}
+                    </span>
+                  </div>
                 )}
               </div>
             </div>

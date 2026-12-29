@@ -1,16 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_AUTOSCROLL_LEAD_SEC,
+  MAX_AUTOSCROLL_LEAD_SEC,
+  MIN_AUTOSCROLL_LEAD_SEC,
+  STORAGE_AUTOSCROLL_LEAD_KEY,
+  clampAutoScrollLeadSec,
   clampSeekTime,
+  computeEffectiveSyncTime,
   computeLineTimings,
   countHanziChars,
   estimateTtsDuration,
   extractTextVocabulary,
   findActiveLineIndex,
   formatAudioTime,
+  formatAutoScrollLeadLabel,
   getTextAudioUrl,
   getVocabInLine,
+  loadAutoScrollLeadSec,
   resolveTextAudioUrl,
+  saveAutoScrollLeadSec,
 } from './textAudioPlayer';
 import { LESSON_1 } from '../data/lessonsData';
 import { INITIAL_LESSONS } from '../data/index';
@@ -139,3 +148,68 @@ test('Lesson 1-18 data has zero 白嘉月 typos and Lesson 1 matches verbatim Ne
     '晚上，一雪姐带我们去吃了一家很好吃的中国菜。'
   );
 });
+
+test('autoScrollLeadSec clamps within [0.5, 1.5], formats label, and persists cleanly', () => {
+  assert.equal(DEFAULT_AUTOSCROLL_LEAD_SEC, 0.8);
+  assert.equal(MIN_AUTOSCROLL_LEAD_SEC, 0.5);
+  assert.equal(MAX_AUTOSCROLL_LEAD_SEC, 1.5);
+
+  assert.equal(clampAutoScrollLeadSec(0.1), 0.5);
+  assert.equal(clampAutoScrollLeadSec(0.8), 0.8);
+  assert.equal(clampAutoScrollLeadSec(1.25), 1.25);
+  assert.equal(clampAutoScrollLeadSec(3.2), 1.5);
+  assert.equal(clampAutoScrollLeadSec(Number.NaN), 0.8);
+  assert.equal(clampAutoScrollLeadSec(Number.POSITIVE_INFINITY), 0.8);
+
+  assert.equal(formatAutoScrollLeadLabel(0.8), '+0.80s');
+  assert.equal(formatAutoScrollLeadLabel(1.25), '+1.25s');
+  assert.equal(formatAutoScrollLeadLabel(0.2), '+0.50s');
+  assert.equal(formatAutoScrollLeadLabel(2.0), '+1.50s');
+
+  const backing = new Map<string, string>();
+  const mockStorage = {
+    getItem: (k: string) => backing.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      backing.set(k, v);
+    },
+  };
+
+  assert.equal(loadAutoScrollLeadSec(mockStorage), 0.8);
+  const saved = saveAutoScrollLeadSec(1.2, mockStorage, { silent: true });
+  assert.equal(saved, 1.2);
+  assert.equal(backing.get(STORAGE_AUTOSCROLL_LEAD_KEY), '1.2');
+  assert.equal(loadAutoScrollLeadSec(mockStorage), 1.2);
+
+  // Corrupted or out-of-range storage values recover safely
+  backing.set(STORAGE_AUTOSCROLL_LEAD_KEY, '9.99');
+  assert.equal(loadAutoScrollLeadSec(mockStorage), 1.5);
+  backing.set(STORAGE_AUTOSCROLL_LEAD_KEY, 'not-a-number');
+  assert.equal(loadAutoScrollLeadSec(mockStorage), 0.8);
+});
+
+test('computeEffectiveSyncTime activates upcoming dialogue lines early by autoScrollLeadSec', () => {
+  const lines = [
+    { id: 'l1', cn: '第一句。', pinyin: '', vn: '', startTime: 0, endTime: 5 },
+    { id: 'l2', cn: '第二句。', pinyin: '', vn: '', startTime: 5, endTime: 10 },
+    { id: 'l3', cn: '第三句。', pinyin: '', vn: '', startTime: 10, endTime: 15 },
+  ];
+  const timings = computeLineTimings(lines, 15);
+
+  // At currentTime = 4.3s: without lead -> line 0; with +0.8s lead -> effectiveTime = 5.1s -> line 1!
+  assert.equal(findActiveLineIndex(timings, 4.3), 0);
+  const eff08 = computeEffectiveSyncTime(4.3, 15, 0.8);
+  assert.ok(Math.abs(eff08 - 5.1) < 1e-6);
+  assert.equal(findActiveLineIndex(timings, eff08), 1);
+
+  // Increasing slider live to +1.2s at currentTime = 8.9s advances immediately to line 2 (10.1s)
+  const eff05 = computeEffectiveSyncTime(8.9, 15, 0.5);
+  assert.equal(findActiveLineIndex(timings, eff05), 1);
+  const eff12 = computeEffectiveSyncTime(8.9, 15, 1.2);
+  assert.ok(Math.abs(eff12 - 10.1) < 1e-6);
+  assert.equal(findActiveLineIndex(timings, eff12), 2);
+
+  // Caps at audio duration and gracefully falls back to Infinity when duration is 0
+  assert.equal(computeEffectiveSyncTime(14.6, 15, 1.0), 15);
+  assert.ok(Math.abs(computeEffectiveSyncTime(4.0, 0, 0.8) - 4.8) < 1e-6);
+});
+

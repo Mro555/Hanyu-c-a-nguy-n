@@ -141,6 +141,7 @@ export const MANAGED_PROFILE_EXACT_KEYS: readonly string[] = [
   'prismCursorEnabled',
   'prismCursorMode',
   'hanyu_auto_pronounce_v1',
+  'hanyu_autoscroll_lead_v1',
   'hanyu_touch_fx_mode',
   'hanyu_haptic_enabled',
   'hanyu_card_3d_fx_enabled',

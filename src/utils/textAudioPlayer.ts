@@ -2,6 +2,13 @@ import { DialogueLine, HskCurriculum, LessonText, VocabItem } from '../types/les
 
 export const PLAYBACK_SPEED_OPTIONS = [0.5, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5] as const;
 
+export const STORAGE_AUTOSCROLL_LEAD_KEY = 'hanyu_autoscroll_lead_v1';
+export const AUTOSCROLL_LEAD_CHANGED_EVENT = 'hanyu:autoscroll-lead-changed';
+export const DEFAULT_AUTOSCROLL_LEAD_SEC = 0.8;
+export const MIN_AUTOSCROLL_LEAD_SEC = 0.5;
+export const MAX_AUTOSCROLL_LEAD_SEC = 1.5;
+export const AUTOSCROLL_LEAD_STEP_SEC = 0.05;
+
 export interface LineTiming {
   id: string;
   index: number;
@@ -208,3 +215,101 @@ export function getVocabInLine(
   }
   return matched;
 }
+
+/**
+ * Clamp auto-scroll lead offset strictly within [0.5, 1.5] seconds (2-decimal clean rounding).
+ */
+export function clampAutoScrollLeadSec(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_AUTOSCROLL_LEAD_SEC;
+  const clamped = Math.max(
+    MIN_AUTOSCROLL_LEAD_SEC,
+    Math.min(MAX_AUTOSCROLL_LEAD_SEC, value)
+  );
+  return Math.round(clamped * 100) / 100;
+}
+
+/**
+ * Load persisted auto-scroll lead offset from localStorage (`hanyu_autoscroll_lead_v1`).
+ * Defaults to 0.8s and always returns a clamped value in [0.5, 1.5].
+ */
+export function loadAutoScrollLeadSec(
+  storage?: Pick<Storage, 'getItem'> | null
+): number {
+  try {
+    const store =
+      storage !== undefined
+        ? storage
+        : typeof window !== 'undefined'
+          ? window.localStorage
+          : null;
+    if (!store) return DEFAULT_AUTOSCROLL_LEAD_SEC;
+    const raw = store.getItem(STORAGE_AUTOSCROLL_LEAD_KEY);
+    if (raw === null || raw.trim() === '') return DEFAULT_AUTOSCROLL_LEAD_SEC;
+    const parsed = Number.parseFloat(raw);
+    return clampAutoScrollLeadSec(parsed);
+  } catch {
+    return DEFAULT_AUTOSCROLL_LEAD_SEC;
+  }
+}
+
+/**
+ * Save auto-scroll lead offset to localStorage (`hanyu_autoscroll_lead_v1`)
+ * and broadcast a window event so Cloud Sync & any mounted listeners stay in sync.
+ */
+export function saveAutoScrollLeadSec(
+  seconds: number,
+  storage?: Pick<Storage, 'setItem'> | null,
+  options?: { silent?: boolean }
+): number {
+  const clamped = clampAutoScrollLeadSec(seconds);
+  try {
+    const store =
+      storage !== undefined
+        ? storage
+        : typeof window !== 'undefined'
+          ? window.localStorage
+          : null;
+    store?.setItem(STORAGE_AUTOSCROLL_LEAD_KEY, String(clamped));
+  } catch {
+    // ignore quota / restricted storage errors
+  }
+
+  if (!options?.silent && typeof window !== 'undefined') {
+    try {
+      window.dispatchEvent(
+        new CustomEvent(AUTOSCROLL_LEAD_CHANGED_EVENT, {
+          detail: { seconds: clamped, source: 'local' },
+        })
+      );
+    } catch {
+      // ignore if CustomEvent unavailable
+    }
+  }
+
+  return clamped;
+}
+
+/**
+ * Format lead offset for live analog slider readout (e.g. "+0.80s").
+ */
+export function formatAutoScrollLeadLabel(seconds: number): string {
+  return `+${clampAutoScrollLeadSec(seconds).toFixed(2)}s`;
+}
+
+/**
+ * Compute lead-adjusted effective time for early dialogue highlight & Auto-scroll:
+ * effectiveTime = Math.min(duration || Infinity, currentTime + autoScrollLeadSec)
+ */
+export function computeEffectiveSyncTime(
+  currentTime: number,
+  duration: number,
+  leadSec: number
+): number {
+  const safeCurrent =
+    Number.isFinite(currentTime) && currentTime > 0 ? currentTime : 0;
+  const safeDuration =
+    Number.isFinite(duration) && duration > 0 ? duration : Infinity;
+  const safeLead = clampAutoScrollLeadSec(leadSec);
+  return Math.min(safeDuration, safeCurrent + safeLead);
+}
+

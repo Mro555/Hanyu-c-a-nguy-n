@@ -110,6 +110,10 @@ import {
   saveSmoothModeEnabled,
 } from './utils/smoothMode';
 import {
+  AUTOSCROLL_LEAD_CHANGED_EVENT,
+  loadAutoScrollLeadSec,
+} from './utils/textAudioPlayer';
+import {
   GlobalSearchEntry,
   resolveSearchTargetSlideIndex,
 } from './utils/globalSearchEngine';
@@ -2012,9 +2016,34 @@ export default function App() {
     lessonsMap,
   ]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onLeadChanged = (e: Event) => {
+      const detail = (e as CustomEvent<{ source?: string }>).detail;
+      if (detail?.source !== 'local') return;
+      if (!activeProfile && !isAdmin) return;
+      setCloudMutationEpoch((prev) => prev + 1);
+    };
+    window.addEventListener(AUTOSCROLL_LEAD_CHANGED_EVENT, onLeadChanged);
+    return () => {
+      window.removeEventListener(AUTOSCROLL_LEAD_CHANGED_EVENT, onLeadChanged);
+    };
+  }, [activeProfile, isAdmin]);
+
   const handleCloudPayloadApplied = useCallback(
     (role: CloudSyncRole) => {
       setSmoothMode(loadSmoothModeEnabled());
+      if (typeof window !== 'undefined') {
+        try {
+          window.dispatchEvent(
+            new CustomEvent(AUTOSCROLL_LEAD_CHANGED_EVENT, {
+              detail: { seconds: loadAutoScrollLeadSec(), source: 'cloud' },
+            })
+          );
+        } catch {
+          // ignore
+        }
+      }
       if (role === 'admin') {
         const reloadedVault = loadAdminVaultNotes(undefined, true);
         const reloadedMeta = loadAdminVaultMeta(undefined, true);
