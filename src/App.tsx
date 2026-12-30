@@ -2891,8 +2891,9 @@ export default function App() {
         const sliceItems = currentLesson.fillBlankItems.slice(slice.start, slice.end);
         const scopedWordBank =
           currentLesson.id !== 1 &&
-          sliceItems.length === 5 &&
-          currentLesson.fillBlankWordBank.length === 10
+          currentLesson.fillBlankWordBank.length === currentLesson.fillBlankItems.length &&
+          ((sliceItems.length === 5 && currentLesson.fillBlankWordBank.length === 10) ||
+            (sliceItems.length === 6 && currentLesson.fillBlankWordBank.length === 12))
             ? currentLesson.fillBlankWordBank.slice(slice.start, slice.end)
             : currentLesson.fillBlankWordBank;
         return (

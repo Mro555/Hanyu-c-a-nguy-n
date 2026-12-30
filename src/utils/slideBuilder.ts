@@ -116,8 +116,8 @@ export function buildLessonSlides(lesson: LessonData): SlideDescriptor[] {
     });
 
     if (lesson.fillBlankItems.length > 0) {
-      // Split 10 fill-blank items into two clean 5-item slides so nothing overflows 16:9
-      const pageSize = 5;
+      // Split 10-item exercises into 5+5 and 12-item HSK 4 exercises into 6+6
+      const pageSize = lesson.fillBlankItems.length === 12 ? 6 : 5;
       for (let i = 0; i < lesson.fillBlankItems.length; i += pageSize) {
         const end = Math.min(i + pageSize, lesson.fillBlankItems.length);
         slides.push({

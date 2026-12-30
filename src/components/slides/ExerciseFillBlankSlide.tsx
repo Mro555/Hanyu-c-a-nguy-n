@@ -8,6 +8,7 @@ import {
 } from '../../types/lesson';
 import { gradeFillBlank } from '../../utils/chinese';
 import { InteractiveChineseText } from '../shared/InteractiveChineseText';
+import { StickyReferenceSection } from '../shared/StickyReferenceSection';
 
 interface ExerciseFillBlankSlideProps {
   wordBank: string[];
@@ -95,43 +96,45 @@ export function ExerciseFillBlankSlide({
           </span>
         </div>
 
-        {/* Touch-friendly Word Bank */}
-        <div className="rounded-xl bg-[#E1F5FE] border border-[#81D4FA] p-3 shrink-0">
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <span className="text-xs font-bold text-[#01579B]">
-              Chọn ô trống rồi chạm từ để điền:
-            </span>
-            <button
-              type="button"
-              onClick={handleReset}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white/80 text-xs font-bold text-[#0277BD] cursor-pointer shrink-0"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Xóa hết</span>
-            </button>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {wordBank.map((word) => {
-              const isUsed = usedWords.has(word);
-              return (
+        {/* Touch-friendly Sticky Word Bank + Vertical Cards */}
+        <StickyReferenceSection
+          reference={
+            <div className="rounded-xl bg-[#E1F5FE] border border-[#81D4FA] p-3 shadow-2xs">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <span className="text-xs font-bold text-[#01579B]">
+                  Chọn ô trống rồi chạm từ để điền:
+                </span>
                 <button
-                  key={word}
                   type="button"
-                  onClick={() => handleSelectWord(word)}
-                  className={`min-h-[40px] px-3.5 py-1.5 rounded-lg font-cn text-base font-bold border transition-all cursor-pointer ${
-                    isUsed
-                      ? 'bg-white/60 border-slate-300 text-slate-400 line-through'
-                      : 'bg-white border-[#4FC3F7] text-slate-900 hover:bg-[#FFF8E1] hover:border-[#FFC107] shadow-2xs'
-                  }`}
+                  onClick={handleReset}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white/80 text-xs font-bold text-[#0277BD] cursor-pointer shrink-0"
                 >
-                  {word}
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Xóa hết</span>
                 </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Vertical Fill-in-the-blank Cards */}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {wordBank.map((word) => {
+                  const isUsed = usedWords.has(word);
+                  return (
+                    <button
+                      key={word}
+                      type="button"
+                      onClick={() => handleSelectWord(word)}
+                      className={`min-h-[40px] px-3.5 py-1.5 rounded-lg font-cn text-base font-bold border transition-all cursor-pointer ${
+                        isUsed
+                          ? 'bg-white/60 border-slate-300 text-slate-400 line-through'
+                          : 'bg-white border-[#4FC3F7] text-slate-900 hover:bg-[#FFF8E1] hover:border-[#FFC107] shadow-2xs'
+                      }`}
+                    >
+                      {word}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          }
+        >
         <div className="space-y-2.5">
           {items.map((item) => {
             const userVal = answers[item.id] ?? '';
@@ -211,6 +214,7 @@ export function ExerciseFillBlankSlide({
             );
           })}
         </div>
+        </StickyReferenceSection>
 
         {/* Full-Width Check Button & Score */}
         <div className="flex flex-col gap-2 pt-1 pb-2 shrink-0">
@@ -259,44 +263,47 @@ export function ExerciseFillBlankSlide({
         </div>
       </div>
 
-      {/* Word Bank Box */}
-      <div className="rounded-lg bg-[#E1F5FE] border border-[#81D4FA] px-3 py-2 mb-2.5">
-        <div className="flex items-center justify-between mb-1.5">
-          <span className="text-[11px] font-bold text-[#01579B]">
-            Ngân hàng từ (nhấn chọn ô trống rồi nhấn vào từ để điền):
-          </span>
-          <button
-            type="button"
-            onClick={handleReset}
-            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0277BD] hover:underline cursor-pointer"
-          >
-            <RotateCcw className="w-3 h-3" />
-            <span>Xóa hết</span>
-          </button>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {wordBank.map((word) => {
-            const isUsed = usedWords.has(word);
-            return (
+      {/* Sticky Word Bank Box + Fill-in-the-blank Sentences */}
+      <StickyReferenceSection
+        className="flex-1"
+        reference={
+          <div className="rounded-lg bg-[#E1F5FE] border border-[#81D4FA] px-3 py-2 shadow-2xs">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-[11px] font-bold text-[#01579B]">
+                Ngân hàng từ (nhấn chọn ô trống rồi nhấn vào từ để điền):
+              </span>
               <button
-                key={word}
                 type="button"
-                onClick={() => handleSelectWord(word)}
-                className={`px-2.5 py-1 rounded font-cn text-sm font-bold border transition-all cursor-pointer ${
-                  isUsed
-                    ? 'bg-white/60 border-slate-300 text-slate-400 line-through'
-                    : 'bg-white border-[#4FC3F7] text-slate-900 hover:bg-[#FFF8E1] hover:border-[#FFC107] shadow-2xs'
-                }`}
+                onClick={handleReset}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0277BD] hover:underline cursor-pointer"
               >
-                {word}
+                <RotateCcw className="w-3 h-3" />
+                <span>Xóa hết</span>
               </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 5 Fill-in-the-blank Sentences */}
-      <div className="space-y-2 flex-1">
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {wordBank.map((word) => {
+                const isUsed = usedWords.has(word);
+                return (
+                  <button
+                    key={word}
+                    type="button"
+                    onClick={() => handleSelectWord(word)}
+                    className={`px-2.5 py-1 rounded font-cn text-sm font-bold border transition-all cursor-pointer ${
+                      isUsed
+                        ? 'bg-white/60 border-slate-300 text-slate-400 line-through'
+                        : 'bg-white border-[#4FC3F7] text-slate-900 hover:bg-[#FFF8E1] hover:border-[#FFC107] shadow-2xs'
+                    }`}
+                  >
+                    {word}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        }
+      >
+      <div className="space-y-2">
         {items.map((item) => {
           const userVal = answers[item.id] ?? '';
           const isFocused = selectedBlankId === item.id;
@@ -376,6 +383,7 @@ export function ExerciseFillBlankSlide({
           );
         })}
       </div>
+      </StickyReferenceSection>
 
       {/* Bottom Check Bar */}
       <div className="mt-2 flex items-center justify-between gap-3 pt-1">

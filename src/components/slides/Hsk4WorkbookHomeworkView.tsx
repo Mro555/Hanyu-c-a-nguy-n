@@ -33,6 +33,7 @@ import {
 } from '../../utils/aiListeningPlayer';
 import { AiListeningPlayerBar } from './AiListeningPlayerBar';
 import { VoiceWaveBars } from '../shared/VoiceWaveBars';
+import { StickyReferenceSection } from '../shared/StickyReferenceSection';
 
 type Hsk4HwTab = 'listening' | 'reading' | 'writing';
 
@@ -334,23 +335,25 @@ export const Hsk4WorkbookHomeworkView: React.FC<Hsk4WorkbookHomeworkViewProps> =
       >
         {/* ================= TAB 1: 一、听力 (AI LISTENING) ================= */}
         {activeTab === 'listening' && (
-          <>
-            <AiListeningPlayerBar
-              lessonId={lesson.id}
-              totalQuestions={homework.listening.length}
-              playbackState={playbackState}
-              speed={speed}
-              showScripts={scriptsVisible}
-              isSpeechSupported={speechSupported}
-              isMobileMode={isMobileMode}
-              onPlayAll={handlePlayAll}
-              onPause={() => controllerRef.current?.pause()}
-              onResume={() => controllerRef.current?.resume()}
-              onStop={() => controllerRef.current?.stop()}
-              onSpeedChange={setSpeed}
-              onToggleScripts={() => setShowScripts((prev) => !prev)}
-            />
-
+          <StickyReferenceSection
+            reference={
+              <AiListeningPlayerBar
+                lessonId={lesson.id}
+                totalQuestions={homework.listening.length}
+                playbackState={playbackState}
+                speed={speed}
+                showScripts={scriptsVisible}
+                isSpeechSupported={speechSupported}
+                isMobileMode={isMobileMode}
+                onPlayAll={handlePlayAll}
+                onPause={() => controllerRef.current?.pause()}
+                onResume={() => controllerRef.current?.resume()}
+                onStop={() => controllerRef.current?.stop()}
+                onSpeedChange={setSpeed}
+                onToggleScripts={() => setShowScripts((prev) => !prev)}
+              />
+            }
+          >
             <section aria-label="Phần Nghe hiểu bằng giọng AI" className="space-y-3 pb-2">
               <div className="flex items-baseline justify-between gap-2">
                 <h3 className="text-sm font-extrabold text-[#2E7D32] dark:text-[#86EFAC]">
@@ -593,7 +596,7 @@ export const Hsk4WorkbookHomeworkView: React.FC<Hsk4WorkbookHomeworkViewProps> =
                 })}
               </div>
             </section>
-          </>
+          </StickyReferenceSection>
         )}
 
         {/* ================= TAB 2: 二、阅读 (READING MCQ FILL-IN-BLANK) ================= */}
@@ -601,14 +604,16 @@ export const Hsk4WorkbookHomeworkView: React.FC<Hsk4WorkbookHomeworkViewProps> =
           <section aria-label="Phần Đọc hiểu chọn từ thích hợp" className="space-y-3 pb-2">
             <div className="flex items-baseline justify-between gap-2">
               <h3 className="text-sm font-extrabold text-[#2E7D32] dark:text-[#86EFAC]">
-                二、阅读 · Chọn từ thích hợp điền vào chỗ trống (选词填空 · 综合练习)
+                二、阅读 · Chọn từ/câu thích hợp điền vào chỗ trống (选词填空 · 完成短文)
               </h3>
               <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
                 {homework.reading.length} câu
               </span>
             </div>
 
-            <div className="space-y-3">
+            {(() => {
+              const readingList = (
+                <div className="space-y-3">
               {homework.reading.map((q) => {
                 const picked = responses.hsk4Reading[q.id];
                 const pickedOpt = q.options.find((o) => o.key === picked);
@@ -666,11 +671,17 @@ export const Hsk4WorkbookHomeworkView: React.FC<Hsk4WorkbookHomeworkViewProps> =
                       </div>
                     </div>
 
-                    <div
-                      className={`grid gap-2 ${
-                        isMobileMode ? 'grid-cols-2' : 'grid-cols-4'
-                      }`}
-                    >
+                    {(() => {
+                      const hasLongOptions = q.options.some((o) => o.cn.length > 5);
+                      const optGridClass = hasLongOptions
+                        ? isMobileMode
+                          ? 'grid-cols-1'
+                          : 'grid-cols-1 sm:grid-cols-2'
+                        : isMobileMode
+                          ? 'grid-cols-2'
+                          : 'grid-cols-2 md:grid-cols-4';
+                      return (
+                    <div className={`grid gap-2 ${optGridClass}`}>
                       {q.options.map((opt) => {
                         const isSelected = picked === opt.key;
                         const isOptCorrect = submitted && opt.key === q.correctKey;
@@ -709,7 +720,7 @@ export const Hsk4WorkbookHomeworkView: React.FC<Hsk4WorkbookHomeworkViewProps> =
                               {opt.key}
                             </span>
                             <div className="min-w-0 flex-1">
-                              <p className="font-cn text-sm sm:text-base font-bold leading-tight">
+                              <p className="font-cn text-sm sm:text-base font-bold leading-snug">
                                 {opt.cn}
                               </p>
                               {submitted && opt.pinyin && (
@@ -722,6 +733,8 @@ export const Hsk4WorkbookHomeworkView: React.FC<Hsk4WorkbookHomeworkViewProps> =
                         );
                       })}
                     </div>
+                      );
+                    })()}
 
                     {submitted && (
                       <div
@@ -752,6 +765,50 @@ export const Hsk4WorkbookHomeworkView: React.FC<Hsk4WorkbookHomeworkViewProps> =
                 );
               })}
             </div>
+              );
+
+              if (!homework.readingReference) return readingList;
+              const refBox = homework.readingReference;
+              return (
+                <StickyReferenceSection
+                  reference={
+                    <div
+                      data-testid="hsk4-reading-sticky-ref"
+                      className="rounded-xl border border-[#81D4FA] dark:border-sky-700/70 bg-[#E1F5FE]/95 dark:bg-[#132638]/95 p-2.5 sm:p-3 shadow-2xs space-y-1.5 sm:space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="text-xs font-extrabold text-[#01579B] dark:text-[#7DD3FC] font-cn">
+                          {refBox.titleCn}
+                        </span>
+                        <span className="hidden sm:inline text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                          {refBox.titleVn}
+                        </span>
+                      </div>
+                      <p className="font-cn text-xs sm:text-sm leading-relaxed text-slate-900 dark:text-slate-100 bg-white/80 dark:bg-slate-900/60 rounded-lg px-2.5 py-1.5 sm:py-2 border border-sky-200/80 dark:border-sky-800/60 max-h-20 sm:max-h-28 overflow-y-auto slide-scroll">
+                        {refBox.passageCn}
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 sm:gap-1.5">
+                        {refBox.options.map((opt) => (
+                          <div
+                            key={opt.key}
+                            className="flex items-center gap-1.5 rounded-lg bg-white/90 dark:bg-slate-900/70 border border-sky-200/80 dark:border-sky-800/60 px-2 py-1 text-xs"
+                          >
+                            <span className="shrink-0 w-5 h-5 rounded-md bg-[#0277BD] text-white font-extrabold text-[11px] flex items-center justify-center">
+                              {opt.key}
+                            </span>
+                            <span className="font-cn font-bold text-slate-900 dark:text-slate-100 truncate">
+                              {opt.cn}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  }
+                >
+                  {readingList}
+                </StickyReferenceSection>
+              );
+            })()}
           </section>
         )}
 
