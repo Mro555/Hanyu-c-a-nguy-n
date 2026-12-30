@@ -34,6 +34,12 @@ import {
 import { playMeteorSfx } from '../utils/meteorDefenseAudio';
 import { speakChinese, stopSpeaking } from '../utils/speech';
 
+import {
+  MeteorSkinId,
+  computeGameCoinReward,
+} from '../utils/coinEconomy';
+import type { GamePushSrsResult } from './GameArcadeHub';
+
 export interface MeteorDefenseGameProps {
   primaryPool: AviatorVocabEntry[];
   distractorPool: AviatorVocabEntry[];
@@ -42,6 +48,11 @@ export interface MeteorDefenseGameProps {
   speakOnCorrect: boolean;
   speechRate: number;
   initialLives?: number;
+  equippedSkinId?: MeteorSkinId;
+  isAdmin?: boolean;
+  onRecordWrongWord?: (entry: AviatorVocabEntry) => void;
+  onAwardCoins?: (coins: number) => void;
+  onPushWrongWordsToSrs?: (entries: AviatorVocabEntry[]) => GamePushSrsResult;
   onBackToArcade: () => void;
   onScoreSaved?: (bestScore: number) => void;
 }
@@ -222,12 +233,19 @@ export function MeteorDefenseGame({
   speakOnCorrect,
   speechRate,
   initialLives = DEFAULT_ARCADE_LIVES,
+  equippedSkinId = 'emerald_laser',
+  isAdmin = false,
+  onRecordWrongWord,
+  onAwardCoins,
+  onPushWrongWordsToSrs,
   onBackToArcade,
   onScoreSaved,
 }: MeteorDefenseGameProps) {
   const [phase, setPhase] = useState<MeteorGamePhase>('playing');
   const [muted, setMuted] = useState<boolean>(false);
   const [wrongWords, setWrongWords] = useState<MeteorWrongRecord[]>([]);
+  const [runCoinsEarned, setRunCoinsEarned] = useState<number>(0);
+  const [srsPushFeedback, setSrsPushFeedback] = useState<string | null>(null);
   const [hud, setHud] = useState<MeteorHudState>(() => ({
     score: 0,
     bestScore: loadMeteorBestScore(),
@@ -247,12 +265,16 @@ export function MeteorDefenseGame({
 
   const phaseRef = useRef<MeteorGamePhase>('playing');
   const mutedRef = useRef<boolean>(false);
+  const runCoinsAwardedRef = useRef<boolean>(false);
   const configRef = useRef({
     primaryPool,
     distractorPool,
     showPinyin,
     speakOnCorrect,
     speechRate,
+    equippedSkinId,
+    onRecordWrongWord,
+    onAwardCoins,
     onScoreSaved,
   });
 
@@ -274,6 +296,9 @@ export function MeteorDefenseGame({
       showPinyin,
       speakOnCorrect,
       speechRate,
+      equippedSkinId,
+      onRecordWrongWord,
+      onAwardCoins,
       onScoreSaved,
     };
   }, [
@@ -282,6 +307,9 @@ export function MeteorDefenseGame({
     showPinyin,
     speakOnCorrect,
     speechRate,
+    equippedSkinId,
+    onRecordWrongWord,
+    onAwardCoins,
     onScoreSaved,
   ]);
 
@@ -529,6 +557,7 @@ export function MeteorDefenseGame({
       if (target) {
         s.wrongRecords = recordMeteorWrongWord(s.wrongRecords, target);
         setWrongWords([...s.wrongRecords]);
+        configRef.current.onRecordWrongWord?.(target);
         s.reminderText = `Đáp án đúng: ${target.hanzi}${
           target.pinyin ? ` (${target.pinyin})` : ''
         }`;
@@ -573,6 +602,12 @@ export function MeteorDefenseGame({
         const updatedBest = saveMeteorBestScore(s.counters.score);
         s.bestScore = updatedBest;
         configRef.current.onScoreSaved?.(updatedBest);
+        const earnedCoins = computeGameCoinReward(s.counters.correctCount);
+        setRunCoinsEarned(earnedCoins);
+        if (!runCoinsAwardedRef.current && earnedCoins > 0) {
+          runCoinsAwardedRef.current = true;
+          configRef.current.onAwardCoins?.(earnedCoins);
+        }
         s.pendingGameOverTimer = 0.55;
       } else if (reason === 'station_hit') {
         s.meteors.forEach((m) => {
@@ -744,6 +779,9 @@ export function MeteorDefenseGame({
     for (const f of s.floats) f.active = false;
     for (const b of s.beams) b.active = false;
 
+    runCoinsAwardedRef.current = false;
+    setRunCoinsEarned(0);
+    setSrsPushFeedback(null);
     setWrongWords([]);
     setPhase('playing');
     spawnNextWave();
@@ -984,6 +1022,35 @@ export function MeteorDefenseGame({
     ) => {
       const tx = W * 0.5;
       const ty = H - 68;
+      const skin = configRef.current.equippedSkinId;
+      const isCrimson = skin === 'crimson_plasma';
+      const isGalaxy = skin === 'galaxy_violet';
+
+      const coreColor = isCrimson
+        ? '#FB7185'
+        : isGalaxy
+          ? '#C084FC'
+          : '#34D399';
+      const coreBright = isCrimson
+        ? '#FFF1F2'
+        : isGalaxy
+          ? '#FAE8FF'
+          : '#ECFDF5';
+      const railEdge = isCrimson
+        ? '#FB923C'
+        : isGalaxy
+          ? '#E879F9'
+          : '#38BDF8';
+      const barrelGlow = isCrimson
+        ? 'rgba(244, 63, 94, 0.3)'
+        : isGalaxy
+          ? 'rgba(168, 85, 247, 0.32)'
+          : 'rgba(16, 185, 129, 0.24)';
+      const shieldIdle = isCrimson
+        ? 'rgba(251, 146, 60, 0.3)'
+        : isGalaxy
+          ? 'rgba(192, 132, 252, 0.34)'
+          : 'rgba(56, 189, 248, 0.28)';
 
       // Planetary defense energy shield arc spanning bottom edge
       const shieldY = H - 122;
@@ -991,7 +1058,7 @@ export function MeteorDefenseGame({
       c.strokeStyle =
         shieldPulse > 0.05
           ? `rgba(244, 63, 94, ${(0.35 + shieldPulse * 0.55).toFixed(3)})`
-          : 'rgba(56, 189, 248, 0.28)';
+          : shieldIdle;
       c.lineWidth = shieldPulse > 0.05 ? 4 : 2;
       c.beginPath();
       c.moveTo(0, shieldY + 26);
@@ -1006,14 +1073,14 @@ export function MeteorDefenseGame({
       const ry = recoil;
 
       // Outer barrel glow pass
-      c.fillStyle = 'rgba(16, 185, 129, 0.24)';
+      c.fillStyle = barrelGlow;
       c.beginPath();
       c.roundRect(-13, -46 + ry, 26, 44, 6);
       c.fill();
 
       // Twin armored rails
-      c.fillStyle = '#1E293B';
-      c.strokeStyle = '#38BDF8';
+      c.fillStyle = isCrimson ? '#3B0A16' : isGalaxy ? '#2E1065' : '#1E293B';
+      c.strokeStyle = railEdge;
       c.lineWidth = 1.8;
       c.beginPath();
       c.roundRect(-11, -42 + ry, 7, 36, 3);
@@ -1021,8 +1088,8 @@ export function MeteorDefenseGame({
       c.fill();
       c.stroke();
 
-      // Central emerald plasma core conduit
-      c.fillStyle = '#34D399';
+      // Central energy plasma core conduit
+      c.fillStyle = coreColor;
       c.beginPath();
       c.roundRect(-3, -45 + ry, 6, 38, 2.5);
       c.fill();
@@ -1031,8 +1098,15 @@ export function MeteorDefenseGame({
       if (muzzleFlash > 0.04) {
         const mfGrad = c.createRadialGradient(0, -46 + ry, 2, 0, -46 + ry, 26 * muzzleFlash);
         mfGrad.addColorStop(0, '#FFFFFF');
-        mfGrad.addColorStop(0.4, '#34D399');
-        mfGrad.addColorStop(1, 'rgba(16, 185, 129, 0)');
+        mfGrad.addColorStop(0.4, coreColor);
+        mfGrad.addColorStop(
+          1,
+          isCrimson
+            ? 'rgba(244, 63, 94, 0)'
+            : isGalaxy
+              ? 'rgba(168, 85, 247, 0)'
+              : 'rgba(16, 185, 129, 0)'
+        );
         c.fillStyle = mfGrad;
         c.beginPath();
         c.arc(0, -46 + ry, 26 * muzzleFlash, 0, Math.PI * 2);
@@ -1044,8 +1118,22 @@ export function MeteorDefenseGame({
       c.save();
       c.translate(tx, ty);
       const baseGlow = c.createRadialGradient(0, 12, 8, 0, 12, 62);
-      baseGlow.addColorStop(0, 'rgba(52, 211, 153, 0.34)');
-      baseGlow.addColorStop(0.6, 'rgba(139, 92, 246, 0.16)');
+      baseGlow.addColorStop(
+        0,
+        isCrimson
+          ? 'rgba(244, 63, 94, 0.38)'
+          : isGalaxy
+            ? 'rgba(168, 85, 247, 0.42)'
+            : 'rgba(52, 211, 153, 0.34)'
+      );
+      baseGlow.addColorStop(
+        0.6,
+        isCrimson
+          ? 'rgba(251, 146, 60, 0.18)'
+          : isGalaxy
+            ? 'rgba(232, 121, 249, 0.2)'
+            : 'rgba(139, 92, 246, 0.16)'
+      );
       baseGlow.addColorStop(1, 'rgba(139, 92, 246, 0)');
       c.fillStyle = baseGlow;
       c.beginPath();
@@ -1053,9 +1141,19 @@ export function MeteorDefenseGame({
       c.fill();
 
       const domeGrad = c.createLinearGradient(0, -18, 0, 34);
-      domeGrad.addColorStop(0, '#334155');
-      domeGrad.addColorStop(0.55, '#1E293B');
-      domeGrad.addColorStop(1, '#0B1120');
+      if (isCrimson) {
+        domeGrad.addColorStop(0, '#7F1D1D');
+        domeGrad.addColorStop(0.55, '#450A0A');
+        domeGrad.addColorStop(1, '#111827');
+      } else if (isGalaxy) {
+        domeGrad.addColorStop(0, '#4C1D95');
+        domeGrad.addColorStop(0.55, '#2E1065');
+        domeGrad.addColorStop(1, '#0F0724');
+      } else {
+        domeGrad.addColorStop(0, '#334155');
+        domeGrad.addColorStop(0.55, '#1E293B');
+        domeGrad.addColorStop(1, '#0B1120');
+      }
       c.fillStyle = domeGrad;
       c.beginPath();
       c.arc(0, 16, 36, Math.PI, Math.PI * 2);
@@ -1063,16 +1161,16 @@ export function MeteorDefenseGame({
       c.lineTo(-44, 34);
       c.closePath();
       c.fill();
-      c.strokeStyle = '#67E8F9';
+      c.strokeStyle = isCrimson ? '#FB923C' : isGalaxy ? '#E879F9' : '#67E8F9';
       c.lineWidth = 2;
       c.stroke();
 
       // Central glowing reactor crystal
-      c.fillStyle = '#34D399';
+      c.fillStyle = coreColor;
       c.beginPath();
       c.arc(0, 6, 8, 0, Math.PI * 2);
       c.fill();
-      c.fillStyle = '#ECFDF5';
+      c.fillStyle = coreBright;
       c.beginPath();
       c.arc(0, 6, 3.6, 0, Math.PI * 2);
       c.fill();
@@ -1298,24 +1396,36 @@ export function MeteorDefenseGame({
       }
       ctx.globalAlpha = 1;
 
-      // 4. Emerald-Cyan Laser Beams (dual-pass glow, zero shadowBlur)
+      // 4. Skin-Aware Laser / Plasma / Galaxy Beams (dual-pass glow, zero shadowBlur)
+      const beamSkin = configRef.current.equippedSkinId;
       for (const b of s.beams) {
         if (!b.active) continue;
         const frac = Math.max(0, b.life / b.maxLife);
         ctx.save();
         ctx.lineCap = 'round';
-        ctx.strokeStyle = b.isCorrectShot
-          ? `rgba(16, 185, 129, ${(frac * 0.45).toFixed(3)})`
-          : `rgba(244, 63, 94, ${(frac * 0.42).toFixed(3)})`;
+        const outerColor = !b.isCorrectShot
+          ? `rgba(244, 63, 94, ${(frac * 0.42).toFixed(3)})`
+          : beamSkin === 'crimson_plasma'
+            ? `rgba(249, 115, 22, ${(frac * 0.55).toFixed(3)})`
+            : beamSkin === 'galaxy_violet'
+              ? `rgba(168, 85, 247, ${(frac * 0.56).toFixed(3)})`
+              : `rgba(16, 185, 129, ${(frac * 0.45).toFixed(3)})`;
+        const midColor = !b.isCorrectShot
+          ? `rgba(251, 113, 133, ${frac.toFixed(3)})`
+          : beamSkin === 'crimson_plasma'
+            ? `rgba(244, 63, 94, ${frac.toFixed(3)})`
+            : beamSkin === 'galaxy_violet'
+              ? `rgba(232, 121, 249, ${frac.toFixed(3)})`
+              : `rgba(52, 211, 153, ${frac.toFixed(3)})`;
+
+        ctx.strokeStyle = outerColor;
         ctx.lineWidth = 14 * frac;
         ctx.beginPath();
         ctx.moveTo(b.x1, b.y1);
         ctx.lineTo(b.x2, b.y2);
         ctx.stroke();
 
-        ctx.strokeStyle = b.isCorrectShot
-          ? `rgba(52, 211, 153, ${frac.toFixed(3)})`
-          : `rgba(251, 113, 133, ${frac.toFixed(3)})`;
+        ctx.strokeStyle = midColor;
         ctx.lineWidth = 6 * frac;
         ctx.beginPath();
         ctx.moveTo(b.x1, b.y1);
@@ -1759,11 +1869,56 @@ export function MeteorDefenseGame({
               </div>
             </div>
 
-            {/* Wrong Words Review List with TTS Speaker */}
+            {/* Wrong Words Review List with Coins & Push to SRS */}
             <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-2.5">
+              <div
+                data-testid="meteor-gameover-coins"
+                className="flex items-center justify-between gap-2 rounded-xl bg-amber-500/15 border border-amber-400/40 px-3.5 py-2 text-xs font-extrabold text-amber-200"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden="true">🪙</span>
+                  <span>Xu học tập kiếm được</span>
+                </span>
+                <span className="tabular-nums text-amber-300">
+                  +{runCoinsEarned} 🪙
+                </span>
+              </div>
+
+              {wrongWords.length > 0 && onPushWrongWordsToSrs && (
+                <button
+                  type="button"
+                  data-testid="meteor-push-srs-btn"
+                  disabled={!isAdmin || Boolean(srsPushFeedback)}
+                  onClick={() => {
+                    const res = onPushWrongWordsToSrs(
+                      wrongWords.map((w) => w.entry)
+                    );
+                    if (res.ok) {
+                      setSrsPushFeedback(
+                        `✓ Đã đẩy ${res.count} từ vào SRS ôn ngay!`
+                      );
+                    }
+                  }}
+                  className={`w-full py-2 px-3 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                    srsPushFeedback
+                      ? 'bg-emerald-600 text-white'
+                      : isAdmin
+                        ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm cursor-pointer'
+                        : 'bg-slate-800 border border-slate-700 text-slate-400 cursor-not-allowed'
+                  }`}
+                >
+                  <span>
+                    {srsPushFeedback ??
+                      (isAdmin
+                        ? '🧠 Đẩy toàn bộ từ sai vào SRS ôn ngay'
+                        : '🧠 Đăng nhập Admin để đẩy từ sai vào SRS')}
+                  </span>
+                </button>
+              )}
+
               <p className="text-xs font-bold text-slate-300">
                 {wrongWords.length > 0
-                  ? `Từ cần ôn lại (${wrongWords.length} từ) — bấm loa để nghe phát âm`
+                  ? `Từ cần ôn lại (${wrongWords.length} từ) — Đã lưu vào Từ hay sai:`
                   : 'Tuyệt đỉnh xạ thủ! Bạn chưa bỏ lỡ từ nào.'}
               </p>
 

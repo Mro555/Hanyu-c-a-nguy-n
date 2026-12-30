@@ -8,12 +8,18 @@ import {
   HSK4_WORKBOOK_HOMEWORK_MAP,
   Hsk4WorkbookHomework,
 } from './hsk4/homeworkData';
+import {
+  SBT_PART1_QUESTION_NUMBERS,
+  getHsk3ListeningPart1Data,
+  getListeningPart1ItemId,
+} from './hsk3ListeningPart1';
 
 export type { Hsk4WorkbookHomework } from './hsk4/homeworkData';
 export type {
   AiListeningScriptLine,
   HomeworkAudioMode,
 } from '../utils/aiListeningPlayer';
+export * from './hsk3ListeningPart1';
 
 export type HomeworkChoiceKey = 'A' | 'B' | 'C' | 'D';
 export type SbtThreeChoiceKey = 'A' | 'B' | 'C';
@@ -188,6 +194,7 @@ export interface HomeworkGrammarMcqQuestion {
 
 export interface GeneratedLessonHomework {
   kind: 'generated';
+  curriculum?: HskCurriculum;
   audioMode?: HomeworkAudioMode;
   lessonId: number;
   titleCn: string;
@@ -373,8 +380,18 @@ export function countHomeworkProgress(
       homework.writing.part2Sentences.length; // 6
     const writingAnswered = writingPinyinAnswered + writingSentenceAnswered;
 
-    const autoGradedTotal = readingTotal + homework.writing.part1Pinyin.length; // 17 (Câu 11–27)
-    const autoGradedAnswered = readingAnswered + writingPinyinAnswered;
+    const part1Data = getHsk3ListeningPart1Data(homework.lessonId);
+    const part1Total = part1Data ? SBT_PART1_QUESTION_NUMBERS.length : 0;
+    const part1Answered = part1Data
+      ? SBT_PART1_QUESTION_NUMBERS.filter((n) =>
+          Boolean(responses.sbtListening[n])
+        ).length
+      : 0;
+
+    const autoGradedTotal =
+      part1Total + readingTotal + homework.writing.part1Pinyin.length; // 20 (Câu 1–3 & 11–27)
+    const autoGradedAnswered =
+      part1Answered + readingAnswered + writingPinyinAnswered;
 
     return {
       listeningAnswered,
@@ -423,9 +440,24 @@ export function countHomeworkProgress(
     };
   }
 
+  const isHsk3Generated =
+    homework.curriculum !== 'hsk4' && homework.audioMode !== 'ai';
+  const genPart1Data = isHsk3Generated
+    ? getHsk3ListeningPart1Data(homework.lessonId)
+    : null;
+  const genPart1Total = genPart1Data ? SBT_PART1_QUESTION_NUMBERS.length : 0;
+  const genPart1Answered = genPart1Data
+    ? SBT_PART1_QUESTION_NUMBERS.filter((n) =>
+        Boolean(responses.sbtListening[n])
+      ).length
+    : 0;
+
   const listeningTotal =
-    homework.listening.trueFalse.length + homework.listening.mcq.length;
+    genPart1Total +
+    homework.listening.trueFalse.length +
+    homework.listening.mcq.length;
   const listeningAnswered =
+    genPart1Answered +
     homework.listening.trueFalse.filter(
       (q) => typeof responses.trueFalse[q.id] === 'boolean'
     ).length +
@@ -477,8 +509,23 @@ export function gradeHomework(
   const itemResults: Record<string, HomeworkItemGrade> = {};
 
   if (homework.kind === 'sbt_mock') {
+    let listeningCorrect = 0;
     let readingCorrect = 0;
     let writingCorrect = 0;
+
+    const part1Data = getHsk3ListeningPart1Data(homework.lessonId);
+    if (part1Data) {
+      for (const num of SBT_PART1_QUESTION_NUMBERS) {
+        const val = responses.sbtListening[num];
+        const answered = Boolean(val);
+        const correct = answered && val === part1Data.answers[num];
+        itemResults[getListeningPart1ItemId(homework.lessonId, num)] = {
+          answered,
+          correct,
+        };
+        if (correct) listeningCorrect += 1;
+      }
+    }
 
     for (const q of homework.reading.part1Items) {
       const val = responses.sbtReadingMatch[q.num];
@@ -518,21 +565,22 @@ export function gradeHomework(
       if (correct) writingCorrect += 1;
     }
 
+    const listeningTotal = part1Data ? SBT_PART1_QUESTION_NUMBERS.length : 0; // 3 (Câu 1–3)
     const readingTotal =
       homework.reading.part1Items.length +
       homework.reading.part2Items.length +
       part3Questions.length; // 14
     const writingTotal = homework.writing.part1Pinyin.length; // 3
-    const total = readingTotal + writingTotal; // 17
-    const correct = readingCorrect + writingCorrect;
+    const total = listeningTotal + readingTotal + writingTotal; // 20
+    const correct = listeningCorrect + readingCorrect + writingCorrect;
     const percentage = total > 0 ? Math.round((correct / total) * 100) : 0;
 
     return {
       correct,
       total,
       percentage,
-      listeningCorrect: 0,
-      listeningTotal: 0,
+      listeningCorrect,
+      listeningTotal,
       readingCorrect,
       readingTotal,
       writingCorrect,
@@ -584,6 +632,24 @@ export function gradeHomework(
   let listeningCorrect = 0;
   let readingCorrect = 0;
 
+  const isHsk3Generated =
+    homework.curriculum !== 'hsk4' && homework.audioMode !== 'ai';
+  const genPart1Data = isHsk3Generated
+    ? getHsk3ListeningPart1Data(homework.lessonId)
+    : null;
+  if (genPart1Data) {
+    for (const num of SBT_PART1_QUESTION_NUMBERS) {
+      const val = responses.sbtListening[num];
+      const answered = Boolean(val);
+      const correct = answered && val === genPart1Data.answers[num];
+      itemResults[getListeningPart1ItemId(homework.lessonId, num)] = {
+        answered,
+        correct,
+      };
+      if (correct) listeningCorrect += 1;
+    }
+  }
+
   for (const q of homework.listening.trueFalse) {
     const val = responses.trueFalse[q.id];
     const answered = typeof val === 'boolean';
@@ -630,8 +696,11 @@ export function gradeHomework(
     if (correct) readingCorrect += 1;
   }
 
+  const genPart1Total = genPart1Data ? SBT_PART1_QUESTION_NUMBERS.length : 0;
   const listeningTotal =
-    homework.listening.trueFalse.length + homework.listening.mcq.length;
+    genPart1Total +
+    homework.listening.trueFalse.length +
+    homework.listening.mcq.length;
   const readingTotal =
     homework.readingWriting.fillBlanks.length +
     homework.readingWriting.reorder.length +
@@ -5529,6 +5598,7 @@ function buildGeneratedHomework(
 
   return {
     kind: 'generated',
+    curriculum,
     audioMode: curriculum === 'hsk4' ? 'ai' : 'mp3',
     lessonId: lesson.id,
     titleCn: `${lesson.lessonNumberCn} · 课后作业`,

@@ -364,7 +364,11 @@ export function TextComprehensionSlide({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pl-7">
+                <div
+                  className={`grid grid-cols-1 ${
+                    q.options.length === 4 ? 'sm:grid-cols-2' : 'sm:grid-cols-3'
+                  } gap-2 pl-7`}
+                >
                   {q.options.map((opt) => {
                     const isPicked = selected === opt.key;
                     const isCorrectOpt = opt.key === q.correctKey;

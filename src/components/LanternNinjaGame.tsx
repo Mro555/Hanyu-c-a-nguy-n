@@ -35,6 +35,12 @@ import {
 import { playLanternSfx } from '../utils/lanternAudio';
 import { speakChinese, stopSpeaking } from '../utils/speech';
 
+import {
+  LanternSkinId,
+  computeGameCoinReward,
+} from '../utils/coinEconomy';
+import type { GamePushSrsResult } from './GameArcadeHub';
+
 export interface LanternNinjaGameProps {
   primaryPool: AviatorVocabEntry[];
   distractorPool: AviatorVocabEntry[];
@@ -43,6 +49,11 @@ export interface LanternNinjaGameProps {
   speakOnCorrect: boolean;
   speechRate: number;
   initialLives?: number;
+  equippedSkinId?: LanternSkinId;
+  isAdmin?: boolean;
+  onRecordWrongWord?: (entry: AviatorVocabEntry) => void;
+  onAwardCoins?: (coins: number) => void;
+  onPushWrongWordsToSrs?: (entries: AviatorVocabEntry[]) => GamePushSrsResult;
   onBackToArcade: () => void;
   onScoreSaved?: (bestScore: number) => void;
 }
@@ -229,12 +240,19 @@ export function LanternNinjaGame({
   speakOnCorrect,
   speechRate,
   initialLives = LANTERN_DEFAULT_LIVES,
+  equippedSkinId = 'classic_gold',
+  isAdmin = false,
+  onRecordWrongWord,
+  onAwardCoins,
+  onPushWrongWordsToSrs,
   onBackToArcade,
   onScoreSaved,
 }: LanternNinjaGameProps) {
   const [phase, setPhase] = useState<LanternGamePhase>('playing');
   const [muted, setMuted] = useState<boolean>(false);
   const [wrongWords, setWrongWords] = useState<LanternWrongRecord[]>([]);
+  const [runCoinsEarned, setRunCoinsEarned] = useState<number>(0);
+  const [srsPushFeedback, setSrsPushFeedback] = useState<string | null>(null);
   const [hud, setHud] = useState<HudState>(() => ({
     score: 0,
     bestScore: loadLanternBestScore(),
@@ -254,12 +272,16 @@ export function LanternNinjaGame({
 
   const phaseRef = useRef<LanternGamePhase>('playing');
   const mutedRef = useRef<boolean>(false);
+  const runCoinsAwardedRef = useRef<boolean>(false);
   const configRef = useRef({
     primaryPool,
     distractorPool,
     showPinyin,
     speakOnCorrect,
     speechRate,
+    equippedSkinId,
+    onRecordWrongWord,
+    onAwardCoins,
     onScoreSaved,
   });
 
@@ -281,9 +303,22 @@ export function LanternNinjaGame({
       showPinyin,
       speakOnCorrect,
       speechRate,
+      equippedSkinId,
+      onRecordWrongWord,
+      onAwardCoins,
       onScoreSaved,
     };
-  }, [primaryPool, distractorPool, showPinyin, speakOnCorrect, speechRate, onScoreSaved]);
+  }, [
+    primaryPool,
+    distractorPool,
+    showPinyin,
+    speakOnCorrect,
+    speechRate,
+    equippedSkinId,
+    onRecordWrongWord,
+    onAwardCoins,
+    onScoreSaved,
+  ]);
 
   // Clean up body data-state and speech on unmount
   useEffect(() => {
@@ -563,6 +598,7 @@ export function LanternNinjaGame({
       if (target) {
         s.wrongRecords = recordLanternWrongWord(s.wrongRecords, target, reason);
         setWrongWords([...s.wrongRecords]);
+        configRef.current.onRecordWrongWord?.(target);
         const pinyinPart = target.pinyin ? ` (${target.pinyin})` : '';
         s.reminderText = `Đáp án đúng: ${target.hanzi}${pinyinPart}`;
         s.reminderTimer = 1.5;
@@ -612,6 +648,12 @@ export function LanternNinjaGame({
         const updatedBest = saveLanternBestScore(s.counters.score);
         s.bestScore = updatedBest;
         configRef.current.onScoreSaved?.(updatedBest);
+        const earnedCoins = computeGameCoinReward(s.counters.correctCount);
+        setRunCoinsEarned(earnedCoins);
+        if (!runCoinsAwardedRef.current && earnedCoins > 0) {
+          runCoinsAwardedRef.current = true;
+          configRef.current.onAwardCoins?.(earnedCoins);
+        }
         s.pendingGameOverTimer = 0.55;
       } else {
         s.nextWaveTimer = 1.05;
@@ -728,6 +770,9 @@ export function LanternNinjaGame({
     for (const h of s.slicedHalves) h.active = false;
     for (const f of s.floats) f.active = false;
 
+    runCoinsAwardedRef.current = false;
+    setRunCoinsEarned(0);
+    setSrsPushFeedback(null);
     setWrongWords([]);
     setPhase('playing');
     syncHudFromSim();
@@ -1386,8 +1431,9 @@ export function LanternNinjaGame({
         ctx.restore();
       }
 
-      // 10. Luminous Gold-White Sword Slash Trail
+      // 10. Skin-Aware Luminous Sword Slash Trail
       if (s.trail.length >= 2) {
+        const bladeSkin = configRef.current.equippedSkinId;
         ctx.save();
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
@@ -1399,13 +1445,48 @@ export function LanternNinjaGame({
           const progressFrac = i / s.trail.length;
           const width = Math.max(2, 13.5 * lifeFrac * progressFrac);
 
-          // Outer golden sword glow
-          ctx.strokeStyle = `rgba(251, 191, 36, ${(lifeFrac * 0.72).toFixed(3)})`;
-          ctx.lineWidth = width * 2.25;
-          ctx.beginPath();
-          ctx.moveTo(prev.x, prev.y);
-          ctx.lineTo(curr.x, curr.y);
-          ctx.stroke();
+          if (bladeSkin === 'aurora_rainbow') {
+            const hue = (i * 26 + s.time * 280) % 360;
+            // Outer 7-color aurora rainbow glow
+            ctx.strokeStyle = `hsla(${hue}, 96%, 60%, ${(lifeFrac * 0.78).toFixed(3)})`;
+            ctx.lineWidth = width * 2.55;
+            ctx.beginPath();
+            ctx.moveTo(prev.x, prev.y);
+            ctx.lineTo(curr.x, curr.y);
+            ctx.stroke();
+
+            // Mid shifted rainbow ribbon
+            ctx.strokeStyle = `hsla(${(hue + 52) % 360}, 98%, 74%, ${(lifeFrac * 0.92).toFixed(3)})`;
+            ctx.lineWidth = width * 1.4;
+            ctx.beginPath();
+            ctx.moveTo(prev.x, prev.y);
+            ctx.lineTo(curr.x, curr.y);
+            ctx.stroke();
+          } else if (bladeSkin === 'ice_jade') {
+            // Outer icy cyan-jade glow
+            ctx.strokeStyle = `rgba(34, 211, 238, ${(lifeFrac * 0.76).toFixed(3)})`;
+            ctx.lineWidth = width * 2.45;
+            ctx.beginPath();
+            ctx.moveTo(prev.x, prev.y);
+            ctx.lineTo(curr.x, curr.y);
+            ctx.stroke();
+
+            // Frost jade edge
+            ctx.strokeStyle = `rgba(165, 243, 252, ${(lifeFrac * 0.9).toFixed(3)})`;
+            ctx.lineWidth = width * 1.35;
+            ctx.beginPath();
+            ctx.moveTo(prev.x, prev.y);
+            ctx.lineTo(curr.x, curr.y);
+            ctx.stroke();
+          } else {
+            // Classic golden sword glow
+            ctx.strokeStyle = `rgba(251, 191, 36, ${(lifeFrac * 0.72).toFixed(3)})`;
+            ctx.lineWidth = width * 2.25;
+            ctx.beginPath();
+            ctx.moveTo(prev.x, prev.y);
+            ctx.lineTo(curr.x, curr.y);
+            ctx.stroke();
+          }
 
           // Sharp luminous white core
           ctx.strokeStyle = `rgba(255, 255, 255, ${(lifeFrac * 0.98).toFixed(3)})`;
@@ -1840,11 +1921,56 @@ export function LanternNinjaGame({
               </div>
             </div>
 
-            {/* Wrong Words Review List with TTS Speaker */}
-            <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-2 bg-slate-900">
+            {/* Wrong Words Review List with Coins & Push to SRS */}
+            <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-2.5 bg-slate-900">
+              <div
+                data-testid="lantern-gameover-coins"
+                className="flex items-center justify-between gap-2 rounded-xl bg-amber-500/15 border border-amber-400/40 px-3.5 py-2 text-xs font-extrabold text-amber-200"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden="true">🪙</span>
+                  <span>Xu học tập kiếm được</span>
+                </span>
+                <span className="tabular-nums text-amber-300">
+                  +{runCoinsEarned} 🪙
+                </span>
+              </div>
+
+              {wrongWords.length > 0 && onPushWrongWordsToSrs && (
+                <button
+                  type="button"
+                  data-testid="lantern-push-srs-btn"
+                  disabled={!isAdmin || Boolean(srsPushFeedback)}
+                  onClick={() => {
+                    const res = onPushWrongWordsToSrs(
+                      wrongWords.map((w) => w.entry)
+                    );
+                    if (res.ok) {
+                      setSrsPushFeedback(
+                        `✓ Đã đẩy ${res.count} từ vào SRS ôn ngay!`
+                      );
+                    }
+                  }}
+                  className={`w-full py-2 px-3 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                    srsPushFeedback
+                      ? 'bg-emerald-600 text-white'
+                      : isAdmin
+                        ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm cursor-pointer'
+                        : 'bg-slate-800 border border-slate-700 text-slate-400 cursor-not-allowed'
+                  }`}
+                >
+                  <span>
+                    {srsPushFeedback ??
+                      (isAdmin
+                        ? '🧠 Đẩy toàn bộ từ sai vào SRS ôn ngay'
+                        : '🧠 Đăng nhập Admin để đẩy từ sai vào SRS')}
+                  </span>
+                </button>
+              )}
+
               <p className="text-xs font-bold text-slate-300">
                 {wrongWords.length > 0
-                  ? `Các từ vừa chém sai (${wrongWords.length} từ) — Bấm loa để nghe lại:`
+                  ? `Các từ vừa chém sai (${wrongWords.length} từ) — Đã lưu vào Từ hay sai:`
                   : 'Tuyệt đỉnh! Không có từ sai nào trong ván này.'}
               </p>
 

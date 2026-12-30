@@ -227,10 +227,28 @@ import {
   computeNextSrsState,
   loadAdminSrsMap,
   makeSrsCardKey,
+  pushWrongWordsToAdminSrs,
   saveAdminSrsMap,
   SrsRating,
   summarizeAdminSrsProgress,
 } from './utils/srsEngine';
+import type { AviatorVocabEntry } from './utils/aviatorGameEngine';
+import {
+  ARCADE_GAME_META,
+  ArcadeGameId,
+  awardCoins,
+  awardLessonCompletionCoins,
+  COIN_REWARD_FLASHCARD_GOOD,
+  COIN_REWARD_QUICK_DRILL,
+  CoinSkinWalletState,
+  computeMockTestCoinReward,
+  ensureAdminStarterCoins,
+  equipSkin,
+  loadCoinSkinWallet,
+  saveCoinSkinWallet,
+  unlockSkin,
+} from './utils/coinEconomy';
+import type { GamePushSrsResult } from './components/GameArcadeHub';
 import {
   computeLessonProgressPercent,
   LessonFurthestSlideMap,
@@ -668,6 +686,131 @@ export default function App() {
     loadWrongWordsMap()
   );
 
+  // Study Coin Economy & 4-Game Skin Shop (hanyu_coins_skins_v1, synced via Supabase Cloud Sync)
+  const [coinWallet, setCoinWallet] = useState<CoinSkinWalletState>(() => {
+    const loaded = loadCoinSkinWallet();
+    if (adminSession?.active) {
+      const checked = ensureAdminStarterCoins(loaded, true);
+      if (checked.granted) {
+        return saveCoinSkinWallet(checked.next);
+      }
+      return checked.next;
+    }
+    return loaded;
+  });
+  const [coinToast, setCoinToast] = useState<{
+    id: number;
+    amount: number;
+    label: string;
+  } | null>(null);
+  const coinToastTimerRef = useRef<number | null>(null);
+
+  const showCoinToast = useCallback((amount: number, label: string) => {
+    if (amount <= 0) return;
+    setCoinToast({ id: Date.now(), amount, label });
+    if (coinToastTimerRef.current !== null) {
+      window.clearTimeout(coinToastTimerRef.current);
+    }
+    coinToastTimerRef.current = window.setTimeout(() => {
+      setCoinToast(null);
+      coinToastTimerRef.current = null;
+    }, 2600);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (coinToastTimerRef.current !== null) {
+        window.clearTimeout(coinToastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const grantCoinsWithToast = useCallback(
+    (amount: number, label: string) => {
+      if (amount <= 0) return;
+      setCoinWallet((prev) => {
+        const res = awardCoins(prev, amount);
+        if (res.delta <= 0) return prev;
+        return saveCoinSkinWallet(res.next);
+      });
+      showCoinToast(amount, label);
+    },
+    [showCoinToast]
+  );
+
+  const handleUnlockSkin = useCallback(
+    (gameId: ArcadeGameId, skinId: string): boolean => {
+      const check = unlockSkin(coinWallet, gameId, skinId);
+      if (!check.ok) return false;
+      setCoinWallet((prev) => {
+        const res = unlockSkin(prev, gameId, skinId);
+        if (!res.ok) return prev;
+        return saveCoinSkinWallet(res.next);
+      });
+      return true;
+    },
+    [coinWallet]
+  );
+
+  const handleEquipSkin = useCallback(
+    (gameId: ArcadeGameId, skinId: string): boolean => {
+      const check = equipSkin(coinWallet, gameId, skinId);
+      if (!check.ok) return false;
+      setCoinWallet((prev) => {
+        const res = equipSkin(prev, gameId, skinId);
+        if (!res.ok) return prev;
+        return saveCoinSkinWallet(res.next);
+      });
+      return true;
+    },
+    [coinWallet]
+  );
+
+  const handleAwardGameCoins = useCallback(
+    (coins: number, gameId: ArcadeGameId) => {
+      if (coins <= 0) return;
+      const meta = ARCADE_GAME_META[gameId];
+      grantCoinsWithToast(coins, meta ? meta.title : 'Giải trí cùng Nguyên');
+    },
+    [grantCoinsWithToast]
+  );
+
+  const handleRecordGameWrongWord = useCallback((entry: AviatorVocabEntry) => {
+    setWrongWordsMap((prev) => {
+      const next = recordWrongWord(prev, {
+        curriculum: entry.curriculum,
+        lessonId: entry.lessonId,
+        hanzi: entry.hanzi,
+        pinyin: entry.pinyin,
+        pos: '',
+        meaning: entry.meaning,
+        hskLevel: entry.curriculum === 'hsk4' ? 'HSK 4' : 'HSK 3',
+      });
+      saveWrongWordsMap(next);
+      return next;
+    });
+  }, []);
+
+  const handlePushGameWrongWordsToSrs = useCallback(
+    (entries: AviatorVocabEntry[]): GamePushSrsResult => {
+      if (!isAdmin) {
+        return { ok: false, count: 0, reason: 'not_admin' };
+      }
+      if (entries.length === 0) {
+        return { ok: false, count: 0, reason: 'empty' };
+      }
+      const now = Date.now();
+      const preview = pushWrongWordsToAdminSrs(adminSrsMap, entries, now);
+      setAdminSrsMap((prev) => {
+        const res = pushWrongWordsToAdminSrs(prev, entries, now);
+        saveAdminSrsMap(res.nextMap, undefined, true);
+        return res.nextMap;
+      });
+      return { ok: true, count: preview.totalProcessed };
+    },
+    [isAdmin, adminSrsMap]
+  );
+
   const sortedWrongWords = useMemo(
     () => getSortedWrongWords(wrongWordsMap),
     [wrongWordsMap]
@@ -920,9 +1063,15 @@ export default function App() {
       setCompletedLessons(next);
       if (!wasCompleted && next.includes(lessonId)) {
         triggerVipCelebration();
+        setCoinWallet((prev) => {
+          const res = awardLessonCompletionCoins(prev, curriculum, lessonId);
+          if (res.delta <= 0) return prev;
+          showCoinToast(res.delta, `Hoàn thành Bài ${lessonId}`);
+          return saveCoinSkinWallet(res.next);
+        });
       }
     },
-    [completedLessons, curriculum, triggerVipCelebration]
+    [completedLessons, curriculum, triggerVipCelebration, showCoinToast]
   );
 
   const handleFlashcardWordStudied = useCallback(
@@ -972,8 +1121,9 @@ export default function App() {
         saveWrongWordsMap(next);
         return next;
       });
+      grantCoinsWithToast(COIN_REWARD_FLASHCARD_GOOD, 'Flashcard / SRS');
     },
-    [curriculum, currentLessonId]
+    [curriculum, currentLessonId, grantCoinsWithToast]
   );
 
   const handleMarkWrongWordMasteredByKey = useCallback((key: string) => {
@@ -991,8 +1141,9 @@ export default function App() {
       const cardLesson = card.lessonId ?? currentLessonId;
       const key = makeWrongWordKey(cardCur, cardLesson, card.hanzi);
       handleMarkWrongWordMasteredByKey(key);
+      grantCoinsWithToast(COIN_REWARD_FLASHCARD_GOOD, 'Đã thuộc chắc');
     },
-    [curriculum, currentLessonId, handleMarkWrongWordMasteredByKey]
+    [curriculum, currentLessonId, handleMarkWrongWordMasteredByKey, grantCoinsWithToast]
   );
 
   // Admin Pro #4: Cross-curriculum SRS summary across ALL loaded HSK 3 & HSK 4 vocabulary
@@ -1048,11 +1199,16 @@ export default function App() {
       if (!isAdmin) return;
       const updated = appendAdminMockResult(result, undefined, true);
       setAdminMockHistory(updated);
+      const reward = computeMockTestCoinReward(result.score100);
+      grantCoinsWithToast(
+        reward.total,
+        reward.bonus > 0 ? 'Thi thử xuất sắc (≥80đ)' : 'Hoàn thành Thi thử'
+      );
       if (result.score100 >= 80) {
         triggerVipCelebration();
       }
     },
-    [isAdmin, triggerVipCelebration]
+    [isAdmin, triggerVipCelebration, grantCoinsWithToast]
   );
 
   const handlePushMockWrongsToSrs = useCallback(
@@ -1944,6 +2100,17 @@ export default function App() {
       setDailyStudyLog(loadDailyStudyLog());
       setDailyGoal(loadDailyGoal());
       setWrongWordsMap(loadWrongWordsMap());
+      const reloadedCoins = loadCoinSkinWallet();
+      if (nextIsAdmin) {
+        const checkedCoins = ensureAdminStarterCoins(reloadedCoins, true);
+        setCoinWallet(
+          checkedCoins.granted
+            ? saveCoinSkinWallet(checkedCoins.next)
+            : checkedCoins.next
+        );
+      } else {
+        setCoinWallet(reloadedCoins);
+      }
       setReadingSettings(parsePersistedReadingSettings(savedReadingRaw));
       setViewMode(resolveInitialViewMode(savedViewRaw, width));
       setThemeMode(resolveInitialTheme(savedThemeRaw));
@@ -1993,6 +2160,7 @@ export default function App() {
     dailyStudyLog,
     dailyGoal,
     wrongWordsMap,
+    coinWallet,
     vocabNotes,
     bookmarks,
     homeworkProgressMap,
@@ -2543,8 +2711,10 @@ export default function App() {
         saveWrongWordsMap(next);
         return next;
       });
+
+      grantCoinsWithToast(COIN_REWARD_QUICK_DRILL, 'Luyện nhanh 5 phút');
     },
-    [dailyGoal, triggerVipCelebration]
+    [dailyGoal, triggerVipCelebration, grantCoinsWithToast]
   );
 
   const handleRecordScore = (key: string, correct: number, total: number) => {
@@ -3743,6 +3913,13 @@ export default function App() {
             wrongWords={sortedWrongWords}
             speechRate={readingSettings.speechRate}
             isDark={isDark}
+            isAdmin={isAdmin}
+            coinWallet={coinWallet}
+            onUnlockSkin={handleUnlockSkin}
+            onEquipSkin={handleEquipSkin}
+            onRecordGameWrongWord={handleRecordGameWrongWord}
+            onAwardGameCoins={handleAwardGameCoins}
+            onPushWrongWordsToSrs={handlePushGameWrongWordsToSrs}
             onClose={() => {
               setAviatorGameOpen(false);
               if (isAdmin || activeProfile) {
@@ -3791,6 +3968,24 @@ export default function App() {
         preset={studyNotebookExportPreset}
         onClose={() => setStudyNotebookExportOpen(false)}
       />
+
+      {/* Floating Coin Reward Toast (+XX 🪙) */}
+      {coinToast && (
+        <div
+          key={coinToast.id}
+          data-testid="coin-reward-toast"
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 right-4 sm:bottom-6 sm:right-6 z-[95] pointer-events-none flex items-center gap-2 rounded-2xl px-3.5 py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white border border-amber-300/70 shadow-xl shadow-amber-900/30 animate-bounce"
+        >
+          <span className="text-base font-black tabular-nums whitespace-nowrap">
+            +{coinToast.amount} 🪙
+          </span>
+          <span className="text-xs font-bold text-amber-50 whitespace-nowrap">
+            {coinToast.label}
+          </span>
+        </div>
+      )}
 
       {/* Subtle Offline Status Indicator Badge (visible only when offline) */}
       <OfflineStatusBadge />

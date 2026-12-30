@@ -25,11 +25,13 @@ import {
   createEmptyHomeworkResponses,
   GeneratedLessonHomework,
   getHomeworkForLesson,
+  getHsk3ListeningPart1Data,
   gradeHomework,
   HomeworkChoiceKey,
   HomeworkGradeResult,
   HomeworkLessonProgress,
   HomeworkResponses,
+  SbtPart1QuestionNum,
 } from '../../data/homework';
 import { CURRICULUM_META } from '../../utils/curriculum';
 import {
@@ -44,6 +46,7 @@ import { AiListeningPlayerBar } from './AiListeningPlayerBar';
 import { HomeworkAudioPlayer, SbtAudioStatus } from './HomeworkAudioPlayer';
 import { VoiceWaveBars } from '../shared/VoiceWaveBars';
 import { Hsk4WorkbookHomeworkView } from './Hsk4WorkbookHomeworkView';
+import { SbtListeningPart1Section } from './SbtListeningPart1Section';
 import SbtMockHomeworkView from './SbtMockHomeworkView';
 
 interface HomeworkSlideProps {
@@ -254,6 +257,25 @@ function GeneratedHomeworkSlideBody({
     () => new Set(Object.values(responses.fillBlank).filter(Boolean)),
     [responses.fillBlank]
   );
+
+  const hsk3Part1Data = useMemo(
+    () =>
+      !isAiMode && homework.curriculum !== 'hsk4'
+        ? getHsk3ListeningPart1Data(lesson.id)
+        : null,
+    [isAiMode, homework.curriculum, lesson.id]
+  );
+
+  const handleSetSbtPart1 = (
+    num: SbtPart1QuestionNum,
+    key: HomeworkChoiceKey
+  ) => {
+    setResponses((prev) => ({
+      ...prev,
+      sbtListening: { ...prev.sbtListening, [num]: key },
+    }));
+    if (submitted) setSubmitted(false);
+  };
 
   const handleSetTrueFalse = (qId: string, value: boolean) => {
     setResponses((prev) => ({
@@ -506,6 +528,19 @@ function GeneratedHomeworkSlideBody({
                   </p>
                 )}
               </>
+            )}
+
+            {/* HSK 3 SBT Part I: Câu 1–3 (4 thẻ minh họa A / B / C / D) for Lessons 16–18 */}
+            {hsk3Part1Data && (
+              <SbtListeningPart1Section
+                lessonId={lesson.id}
+                part1Data={hsk3Part1Data}
+                sbtListening={responses.sbtListening}
+                submitted={submitted}
+                grade={gradeResult}
+                isMobileMode={isMobileMode}
+                onSelect={handleSetSbtPart1}
+              />
             )}
 
             {/* Part 1A: True / False */}

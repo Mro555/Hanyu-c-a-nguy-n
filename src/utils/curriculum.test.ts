@@ -82,7 +82,7 @@ test('HSK 4 outlines contain all 20 exact lessons split into Tập Thượng (1-
   }
 });
 
-test('HSK 4 Lessons 1–8 contain complete verbatim datasets while Lessons 9–20 remain placeholders', () => {
+test('HSK 4 Lessons 1–10 contain complete verbatim datasets while Lessons 11–20 remain placeholders', () => {
   const expectedLessons = [
     {
       id: 1,
@@ -131,6 +131,18 @@ test('HSK 4 Lessons 1–8 contain complete verbatim datasets while Lessons 9–2
       vocabCount: 40,
       t1Snippet: '家月，最近学习太紧张了，咱们明天出去放松放松吧。',
       t4Snippet: '只要能放松，去哪儿都合适。',
+    },
+    {
+      id: 9,
+      vocabCount: 40,
+      t1Snippet: '家月，给你的，祝你生日快乐！',
+      t4Snippet: '爱，从来都是相互尊重、理解与支持',
+    },
+    {
+      id: 10,
+      vocabCount: 43,
+      t1Snippet: '这个小伙子从广州去哈尔滨出差',
+      t4Snippet: '让绿色生活成为我们的日常习惯',
     },
   ];
 
@@ -190,8 +202,8 @@ test('HSK 4 Lessons 1–8 contain complete verbatim datasets while Lessons 9–2
     }
   }
 
-  // Lessons 9–20 remain placeholders
-  for (let id = 9; id <= 20; id += 1) {
+  // Lessons 11–20 (Tập Hạ 4B) remain placeholders
+  for (let id = 11; id <= 20; id += 1) {
     assert.equal(HSK4_INITIAL_LESSONS[id].isFullContent, false);
     assert.equal(NEW_HSK4_OUTLINES[id - 1].hasFullContent, false);
   }
@@ -239,6 +251,24 @@ test('Homework resolver isolates HSK 4 from HSK 3 SBT mock datasets', () => {
   const hsk4Hw3 = getHomeworkForLesson(HSK4_INITIAL_LESSONS[3], 'hsk4');
   assert.equal(hsk4Hw3.kind, 'generated');
   assert.equal(hsk4Hw3.audioMode, 'ai');
+
+  const hsk4Hw9 = getHomeworkForLesson(HSK4_INITIAL_LESSONS[9], 'hsk4');
+  assert.equal(hsk4Hw9.kind, 'hsk4_workbook');
+  assert.equal(hsk4Hw9.audioMode, 'ai');
+  assert.equal(hsk4Hw9.listening.length, 5);
+  assert.deepEqual(
+    hsk4Hw9.reading.slice(0, 4).map((r) => r.correctKey),
+    ['D', 'B', 'A', 'C']
+  );
+
+  const hsk4Hw10 = getHomeworkForLesson(HSK4_INITIAL_LESSONS[10], 'hsk4');
+  assert.equal(hsk4Hw10.kind, 'hsk4_workbook');
+  assert.equal(hsk4Hw10.audioMode, 'ai');
+  assert.equal(hsk4Hw10.listening.length, 5);
+  assert.deepEqual(
+    hsk4Hw10.reading.slice(0, 4).map((r) => r.correctKey),
+    ['C', 'B', 'A', 'D']
+  );
 });
 
 test('Pure curriculum & saved-progress resolvers handle invalid values safely', () => {

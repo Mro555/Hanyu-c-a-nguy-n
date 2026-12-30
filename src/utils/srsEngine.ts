@@ -416,3 +416,75 @@ export function summarizeAdminSrsProgress(
     isNewCardsFallback,
   };
 }
+
+export interface PushWrongWordSrsInput {
+  curriculum: HskCurriculum;
+  lessonId: number;
+  hanzi: string;
+}
+
+export interface PushWrongWordsSrsResult {
+  nextMap: AdminSrsMap;
+  addedCount: number;
+  updatedCount: number;
+  totalProcessed: number;
+}
+
+/**
+ * Pushes wrong/missed words (e.g., from the 4 Mini Games) directly into
+ * `hanyu_admin_srs_v1` with `nextReviewAt = now` so they appear as due
+ * immediately in Admin Pro SRS review.
+ */
+export function pushWrongWordsToAdminSrs(
+  currentMap: AdminSrsMap,
+  entries: readonly PushWrongWordSrsInput[],
+  now: number = Date.now()
+): PushWrongWordsSrsResult {
+  const nextMap: AdminSrsMap = { ...currentMap };
+  const seenKeys = new Set<string>();
+  let addedCount = 0;
+  let updatedCount = 0;
+
+  for (const entry of entries) {
+    const hanzi = entry.hanzi?.trim();
+    if (!hanzi) continue;
+    const key = makeSrsCardKey(entry.curriculum, entry.lessonId, hanzi);
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+
+    const prev = nextMap[key];
+    const nextEase = prev
+      ? Math.max(
+          SRS_MIN_EASE_FACTOR,
+          Number((prev.easeFactor - 0.15).toFixed(2))
+        )
+      : SRS_DEFAULT_EASE_FACTOR;
+
+    nextMap[key] = {
+      key,
+      course: entry.curriculum,
+      lessonId: entry.lessonId,
+      hanzi,
+      interval: 0,
+      repetitions: 0,
+      easeFactor: nextEase,
+      lapses: (prev?.lapses ?? 0) + 1,
+      nextReviewAt: now,
+      lastReviewedAt: now,
+    };
+
+    if (prev) {
+      updatedCount += 1;
+    } else {
+      addedCount += 1;
+    }
+  }
+
+  return {
+    nextMap,
+    addedCount,
+    updatedCount,
+    totalProcessed: seenKeys.size,
+  };
+}
+

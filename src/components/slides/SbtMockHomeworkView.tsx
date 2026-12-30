@@ -24,9 +24,11 @@ import {
   SbtThreeChoiceKey,
   countHomeworkProgress,
   createEmptyHomeworkResponses,
+  getHsk3ListeningPart1Data,
   gradeHomework,
 } from '../../data/homework';
 import { HomeworkAudioPlayer } from './HomeworkAudioPlayer';
+import { SbtListeningPart1Section } from './SbtListeningPart1Section';
 
 type SbtTabKey = 'listening' | 'reading' | 'writing';
 
@@ -95,7 +97,15 @@ const SbtMockHomeworkView: React.FC<SbtMockHomeworkViewProps> = ({
     }
   };
 
+  const part1Data = useMemo(
+    () => getHsk3ListeningPart1Data(lesson.id),
+    [lesson.id]
+  );
+
   const handleSelectListening = (num: number, key: HomeworkChoiceKey) => {
+    if (num >= 1 && num <= 3) {
+      clearGradeOnEdit();
+    }
     setResponses((prev) => ({
       ...prev,
       sbtListening: { ...prev.sbtListening, [num]: key },
@@ -300,69 +310,81 @@ const SbtMockHomeworkView: React.FC<SbtMockHomeworkViewProps> = ({
               isMobileMode={isMobileMode}
             />
 
-            {/* Part I: Câu 1–3 */}
-            <section className="space-y-2.5">
-              <div
-                data-no-slide-scale="true"
-                className="flex items-center justify-between gap-2 flex-wrap"
-              >
-                <h3 className="text-sm font-extrabold text-[#2E7D32] dark:text-[#86EFAC]">
-                  第一部分 · Câu 1–3
-                </h3>
-                <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
-                  <Info className="w-3.5 h-3.5 shrink-0 text-[#0277BD] dark:text-[#7DD3FC]" />
-                  Nghe file audio &amp; đối chiếu hình trong SBT
-                </span>
-              </div>
+            {/* Part I: Câu 1–3 (4 thẻ minh họa A / B / C / D + chấm tự động) */}
+            {part1Data ? (
+              <SbtListeningPart1Section
+                lessonId={lesson.id}
+                part1Data={part1Data}
+                sbtListening={responses.sbtListening}
+                submitted={submitted}
+                grade={grade}
+                isMobileMode={isMobileMode}
+                onSelect={handleSelectListening}
+              />
+            ) : (
+              <section className="space-y-2.5">
+                <div
+                  data-no-slide-scale="true"
+                  className="flex items-center justify-between gap-2 flex-wrap"
+                >
+                  <h3 className="text-sm font-extrabold text-[#2E7D32] dark:text-[#86EFAC]">
+                    第一部分 · Câu 1–3
+                  </h3>
+                  <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+                    <Info className="w-3.5 h-3.5 shrink-0 text-[#0277BD] dark:text-[#7DD3FC]" />
+                    Nghe file audio &amp; đối chiếu hình trong SBT
+                  </span>
+                </div>
 
-              <div
-                className={`grid gap-2.5 ${
-                  isMobileMode ? 'grid-cols-1' : 'grid-cols-3'
-                }`}
-              >
-                {homework.listening.part1Numbers.map((num) => {
-                  const picked = responses.sbtListening[num];
-                  return (
-                    <div
-                      key={num}
-                      data-testid={`sbt-listen-q-${num}`}
-                      className="rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-[#1B2634] p-3 flex items-center justify-between gap-2"
-                    >
-                      <span
-                        data-no-slide-scale="true"
-                        className="shrink-0 w-7 h-7 rounded-full bg-[#559E2D] text-white text-xs font-extrabold flex items-center justify-center tabular-nums"
-                      >
-                        {num}
-                      </span>
+                <div
+                  className={`grid gap-2.5 ${
+                    isMobileMode ? 'grid-cols-1' : 'grid-cols-3'
+                  }`}
+                >
+                  {homework.listening.part1Numbers.map((num) => {
+                    const picked = responses.sbtListening[num];
+                    return (
                       <div
-                        data-no-slide-scale="true"
-                        className="flex items-center gap-1.5 flex-1 justify-end"
+                        key={num}
+                        data-testid={`sbt-listen-q-${num}`}
+                        className="rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-[#1B2634] p-3 flex items-center justify-between gap-2"
                       >
-                        {PART1_CHOICES.map((key) => {
-                          const isSelected = picked === key;
-                          return (
-                            <button
-                              key={key}
-                              type="button"
-                              aria-pressed={isSelected}
-                              data-testid={`sbt-listen-${num}-${key}`}
-                              onClick={() => handleSelectListening(num, key)}
-                              className={`w-9 h-8 rounded-lg border text-xs font-extrabold transition-colors cursor-pointer ${
-                                isSelected
-                                  ? 'bg-[#559E2D] border-[#4A8B26] text-white shadow-2xs'
-                                  : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:border-[#559E2D]'
-                              }`}
-                            >
-                              {key}
-                            </button>
-                          );
-                        })}
+                        <span
+                          data-no-slide-scale="true"
+                          className="shrink-0 w-7 h-7 rounded-full bg-[#559E2D] text-white text-xs font-extrabold flex items-center justify-center tabular-nums"
+                        >
+                          {num}
+                        </span>
+                        <div
+                          data-no-slide-scale="true"
+                          className="flex items-center gap-1.5 flex-1 justify-end"
+                        >
+                          {PART1_CHOICES.map((key) => {
+                            const isSelected = picked === key;
+                            return (
+                              <button
+                                key={key}
+                                type="button"
+                                aria-pressed={isSelected}
+                                data-testid={`sbt-listen-${num}-${key}`}
+                                onClick={() => handleSelectListening(num, key)}
+                                className={`w-9 h-8 rounded-lg border text-xs font-extrabold transition-colors cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-[#559E2D] border-[#4A8B26] text-white shadow-2xs'
+                                    : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:border-[#559E2D]'
+                                }`}
+                              >
+                                {key}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
 
             {/* Part II: Câu 4–6 */}
             <section className="space-y-2.5">
@@ -520,9 +542,9 @@ const SbtMockHomeworkView: React.FC<SbtMockHomeworkViewProps> = ({
               data-no-slide-scale="true"
               className="text-xs text-slate-500 dark:text-slate-400 pt-1"
             >
-              Ghi chú: Phần Nghe hiểu (Câu 1–10) dùng để luyện nghe trực tiếp với file Audio SBT. Nút{' '}
+              Ghi chú: Bấm{' '}
               <strong className="text-slate-700 dark:text-slate-200">Nộp bài &amp; Chấm điểm</strong>{' '}
-              chấm điểm tự động 17 câu có đáp án chuẩn (Câu 11–27).
+              để chấm tự động {progress.autoGradedTotal} câu có đáp án chuẩn (Câu 1–3 &amp; Câu 11–27) và mở gợi ý nghe cho Câu 1–3.
             </p>
           </div>
         )}
@@ -1297,13 +1319,18 @@ const SbtMockHomeworkView: React.FC<SbtMockHomeworkViewProps> = ({
                 Kết quả: {grade.correct}/{grade.total} ({grade.percentage}%)
               </span>
               <span className="hidden sm:inline text-xs font-semibold text-slate-500 dark:text-slate-400">
+                {grade.listeningTotal > 0 && (
+                  <>
+                    · Nghe {grade.listeningCorrect}/{grade.listeningTotal}{' '}
+                  </>
+                )}
                 · Đọc hiểu {grade.readingCorrect}/{grade.readingTotal} · Viết chữ{' '}
                 {grade.writingCorrect}/{grade.writingTotal}
               </span>
             </div>
           ) : (
             <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
-              Đã làm {progress.autoGradedAnswered}/{progress.autoGradedTotal} câu chấm điểm (11–27)
+              Đã làm {progress.autoGradedAnswered}/{progress.autoGradedTotal} câu chấm điểm (1–3, 11–27)
               <span className="hidden sm:inline text-slate-400 dark:text-slate-500">
                 {' '}
                 · Tổng {progress.totalAnswered}/{progress.totalQuestions} câu

@@ -74,7 +74,13 @@ test('Lessons 1–3 load verbatim New HSK 3 (3.0) SBT 30-question 模拟测练 s
   }
 });
 
-test('gradeHomework auto-grades all 17 canonical SBT items (Questions 11–27) accurately for Lessons 1–3', () => {
+test('gradeHomework auto-grades all 20 canonical SBT items (Questions 1–3 & 11–27) accurately for Lessons 1–3', () => {
+  const part1Keys: Record<number, Record<number, 'A' | 'B' | 'C'>> = {
+    1: { 1: 'A', 2: 'C', 3: 'B' },
+    2: { 1: 'A', 2: 'C', 3: 'B' },
+    3: { 1: 'B', 2: 'A', 3: 'C' },
+  };
+
   for (const id of [1, 2, 3]) {
     const hw = getHomeworkForLesson(INITIAL_LESSONS[id]);
     assert.equal(hw.kind, 'sbt_mock');
@@ -82,13 +88,15 @@ test('gradeHomework auto-grades all 17 canonical SBT items (Questions 11–27) a
     const empty = createEmptyHomeworkResponses();
     const emptyGrade = gradeHomework(hw, empty);
     assert.equal(emptyGrade.correct, 0);
-    assert.equal(emptyGrade.total, 17);
+    assert.equal(emptyGrade.total, 20);
+    assert.equal(emptyGrade.listeningTotal, 3);
     assert.equal(emptyGrade.readingTotal, 14);
     assert.equal(emptyGrade.writingTotal, 3);
     assert.equal(emptyGrade.percentage, 0);
 
-    // Perfect answers for 11–27 (including spaces around Hanzi input)
+    // Perfect answers for 1–3 & 11–27 (including spaces around Hanzi input)
     const perfect = createEmptyHomeworkResponses();
+    perfect.sbtListening = { ...part1Keys[id] };
     for (const q of hw.reading.part1Items) perfect.sbtReadingMatch[q.num] = q.correctKey;
     for (const q of hw.reading.part2Items) perfect.sbtReadingFill[q.num] = q.correctKey;
     for (const g of hw.reading.part3Groups) {
@@ -99,20 +107,21 @@ test('gradeHomework auto-grades all 17 canonical SBT items (Questions 11–27) a
     }
 
     const prog = countHomeworkProgress(hw, perfect);
-    assert.equal(prog.autoGradedAnswered, 17);
-    assert.equal(prog.autoGradedTotal, 17);
+    assert.equal(prog.autoGradedAnswered, 20);
+    assert.equal(prog.autoGradedTotal, 20);
     assert.equal(prog.totalQuestions, 30);
 
     const fullGrade = gradeHomework(hw, perfect);
-    assert.equal(fullGrade.correct, 17);
+    assert.equal(fullGrade.correct, 20);
+    assert.equal(fullGrade.listeningCorrect, 3);
     assert.equal(fullGrade.readingCorrect, 14);
     assert.equal(fullGrade.writingCorrect, 3);
     assert.equal(fullGrade.percentage, 100);
   }
 });
 
-test('Lessons 4–18 continue generating complete fallback homework sets and grade cleanly', () => {
-  for (let id = 4; id <= 18; id++) {
+test('Lessons 16–18 continue generating complete fallback homework sets and grade cleanly with Part 1 Q1–3', () => {
+  for (let id = 16; id <= 18; id++) {
     const lesson = INITIAL_LESSONS[id];
     assert.ok(lesson, `Lesson ${id} must exist`);
 
@@ -129,14 +138,15 @@ test('Lessons 4–18 continue generating complete fallback homework sets and gra
     assert.ok(hw.readingWriting.grammarMcq.length >= 3);
   }
 
-  // Grade Lesson 5 generated set
-  const hw5 = getHomeworkForLesson(INITIAL_LESSONS[5]);
-  assert.equal(hw5.kind, 'generated');
+  // Grade Lesson 16 generated set (including Q1–3: C, B, A)
+  const hw16 = getHomeworkForLesson(INITIAL_LESSONS[16]);
+  assert.equal(hw16.kind, 'generated');
   const perfect = createEmptyHomeworkResponses();
-  for (const q of hw5.listening.trueFalse) perfect.trueFalse[q.id] = q.isTrue;
-  for (const q of hw5.listening.mcq) perfect.listeningMcq[q.id] = q.correctKey;
-  for (const q of hw5.readingWriting.fillBlanks) perfect.fillBlank[q.id] = q.answer;
-  for (const q of hw5.readingWriting.reorder) {
+  perfect.sbtListening = { 1: 'C', 2: 'B', 3: 'A' };
+  for (const q of hw16.listening.trueFalse) perfect.trueFalse[q.id] = q.isTrue;
+  for (const q of hw16.listening.mcq) perfect.listeningMcq[q.id] = q.correctKey;
+  for (const q of hw16.readingWriting.fillBlanks) perfect.fillBlank[q.id] = q.answer;
+  for (const q of hw16.readingWriting.reorder) {
     const used = new Set<number>();
     perfect.reorder[q.id] = q.answerTokens.map((tok) => {
       const idx = q.tokens.findIndex((t, i) => t === tok && !used.has(i));
@@ -144,9 +154,9 @@ test('Lessons 4–18 continue generating complete fallback homework sets and gra
       return idx;
     });
   }
-  for (const q of hw5.readingWriting.grammarMcq) perfect.grammarMcq[q.id] = q.correctKey;
+  for (const q of hw16.readingWriting.grammarMcq) perfect.grammarMcq[q.id] = q.correctKey;
 
-  const fullGrade = gradeHomework(hw5, perfect);
+  const fullGrade = gradeHomework(hw16, perfect);
   assert.equal(fullGrade.correct, fullGrade.total);
   assert.equal(fullGrade.percentage, 100);
 });

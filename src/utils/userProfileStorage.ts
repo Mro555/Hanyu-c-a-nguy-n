@@ -114,10 +114,11 @@ export const MANAGED_PROFILE_EXACT_KEYS: readonly string[] = [
   'nhattam_hsk3_homework_progress_v1',
   'hsk4_nhattam_homework_progress_v1',
 
-  // Flashcard grammar bookmarks & mini-game best scores
+  // Flashcard grammar bookmarks, mini-game best scores, & coin/skin wallet
   'hsk3_saved_grammar_cloze_v1',
   'hsk3_match_best_ms_v1',
   'hsk3_gate_smash_best_v1',
+  'hanyu_coins_skins_v1',
   'hsk3_desert_best_score_v1',
   'hanyu_aviator_best_distance_v1',
   'hanyu_game_lantern_best',

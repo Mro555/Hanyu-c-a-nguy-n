@@ -38,6 +38,12 @@ import {
 import { playDriftSfx } from '../utils/neonDriftAudio';
 import { speakChinese, stopSpeaking } from '../utils/speech';
 
+import {
+  DriftSkinId,
+  computeGameCoinReward,
+} from '../utils/coinEconomy';
+import type { GamePushSrsResult } from './GameArcadeHub';
+
 export interface NeonDriftGameProps {
   primaryPool: AviatorVocabEntry[];
   distractorPool: AviatorVocabEntry[];
@@ -46,6 +52,11 @@ export interface NeonDriftGameProps {
   speakOnCorrect: boolean;
   speechRate: number;
   initialLives?: number;
+  equippedSkinId?: DriftSkinId;
+  isAdmin?: boolean;
+  onRecordWrongWord?: (entry: AviatorVocabEntry) => void;
+  onAwardCoins?: (coins: number) => void;
+  onPushWrongWordsToSrs?: (entries: AviatorVocabEntry[]) => GamePushSrsResult;
   onBackToArcade: () => void;
   onScoreSaved?: (bestScore: number) => void;
 }
@@ -208,12 +219,19 @@ export function NeonDriftGame({
   speakOnCorrect,
   speechRate,
   initialLives = DEFAULT_ARCADE_LIVES,
+  equippedSkinId = 'neon_cyan',
+  isAdmin = false,
+  onRecordWrongWord,
+  onAwardCoins,
+  onPushWrongWordsToSrs,
   onBackToArcade,
   onScoreSaved,
 }: NeonDriftGameProps) {
   const [phase, setPhase] = useState<DriftGamePhase>('playing');
   const [muted, setMuted] = useState<boolean>(false);
   const [wrongWords, setWrongWords] = useState<DriftWrongRecord[]>([]);
+  const [runCoinsEarned, setRunCoinsEarned] = useState<number>(0);
+  const [srsPushFeedback, setSrsPushFeedback] = useState<string | null>(null);
   const [hud, setHud] = useState<DriftHudState>(() => ({
     score: 0,
     bestScore: loadDriftBestScore(),
@@ -234,12 +252,16 @@ export function NeonDriftGame({
 
   const phaseRef = useRef<DriftGamePhase>('playing');
   const mutedRef = useRef<boolean>(false);
+  const runCoinsAwardedRef = useRef<boolean>(false);
   const configRef = useRef({
     primaryPool,
     distractorPool,
     showPinyin,
     speakOnCorrect,
     speechRate,
+    equippedSkinId,
+    onRecordWrongWord,
+    onAwardCoins,
     onScoreSaved,
   });
 
@@ -261,9 +283,22 @@ export function NeonDriftGame({
       showPinyin,
       speakOnCorrect,
       speechRate,
+      equippedSkinId,
+      onRecordWrongWord,
+      onAwardCoins,
       onScoreSaved,
     };
-  }, [primaryPool, distractorPool, showPinyin, speakOnCorrect, speechRate, onScoreSaved]);
+  }, [
+    primaryPool,
+    distractorPool,
+    showPinyin,
+    speakOnCorrect,
+    speechRate,
+    equippedSkinId,
+    onRecordWrongWord,
+    onAwardCoins,
+    onScoreSaved,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -549,6 +584,7 @@ export function NeonDriftGame({
 
       s.wrongRecords = recordDriftWrongWord(s.wrongRecords, target);
       setWrongWords([...s.wrongRecords]);
+      configRef.current.onRecordWrongWord?.(target);
       const pinyinPart = target.pinyin ? ` (${target.pinyin})` : '';
       s.reminderText = `Đáp án đúng: ${target.hanzi}${pinyinPart}`;
       s.reminderTimer = 1.5;
@@ -576,6 +612,12 @@ export function NeonDriftGame({
         const updatedBest = saveDriftBestScore(s.counters.score);
         s.bestScore = updatedBest;
         configRef.current.onScoreSaved?.(updatedBest);
+        const earnedCoins = computeGameCoinReward(s.counters.correctCount);
+        setRunCoinsEarned(earnedCoins);
+        if (!runCoinsAwardedRef.current && earnedCoins > 0) {
+          runCoinsAwardedRef.current = true;
+          configRef.current.onAwardCoins?.(earnedCoins);
+        }
         s.pendingGameOverTimer = 0.52;
       } else {
         s.nextWaveTimer = 0.78;
@@ -619,6 +661,9 @@ export function NeonDriftGame({
     for (const p of s.particles) p.active = false;
     for (const f of s.floats) f.active = false;
 
+    runCoinsAwardedRef.current = false;
+    setRunCoinsEarned(0);
+    setSrsPushFeedback(null);
     setWrongWords([]);
     setPhase('playing');
     syncHudFromSim();
@@ -715,14 +760,25 @@ export function NeonDriftGame({
     ) => {
       const carW = Math.max(54, Math.min(82, 74 * scale));
       const carH = carW * 1.18;
+      const skin = configRef.current.equippedSkinId;
+      const isCyberRed = skin === 'cyber_red';
+      const isGoldViolet = skin === 'gold_violet_nitro';
 
       c.save();
       c.translate(cx, cy);
       c.rotate(tilt);
 
-      // Ground neon underglow
+      // Ground neon underglow (skin-aware)
       const glowGrad = c.createRadialGradient(0, carH * 0.14, 6, 0, carH * 0.14, carW * 0.98);
-      if (nitro) {
+      if (isGoldViolet) {
+        glowGrad.addColorStop(0, nitro ? 'rgba(192, 132, 252, 0.72)' : 'rgba(168, 85, 247, 0.55)');
+        glowGrad.addColorStop(0.55, 'rgba(250, 204, 21, 0.24)');
+        glowGrad.addColorStop(1, 'rgba(168, 85, 247, 0)');
+      } else if (isCyberRed) {
+        glowGrad.addColorStop(0, nitro ? 'rgba(249, 115, 22, 0.68)' : 'rgba(239, 68, 68, 0.52)');
+        glowGrad.addColorStop(0.55, 'rgba(244, 63, 94, 0.22)');
+        glowGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      } else if (nitro) {
         glowGrad.addColorStop(0, 'rgba(16, 185, 129, 0.58)');
         glowGrad.addColorStop(0.55, 'rgba(34, 211, 238, 0.28)');
         glowGrad.addColorStop(1, 'rgba(34, 211, 238, 0)');
@@ -736,17 +792,27 @@ export function NeonDriftGame({
       c.ellipse(0, carH * 0.18, carW * 0.96, carH * 0.45, 0, 0, Math.PI * 2);
       c.fill();
 
-      // Emerald-Cyan Nitro Boost Twin Exhaust Flames when Combo >= 3
-      if (nitro) {
+      // Twin Exhaust Nitro Flames (always subtle violet flame on Gold Violet Nitro, full boost on Nitro)
+      if (nitro || isGoldViolet) {
         const flicker = 0.85 + Math.sin(t * 58) * 0.18;
-        const flameLen = carH * 0.62 * flicker;
+        const flameLen = carH * (nitro ? 0.66 : 0.36) * flicker;
         const exhaustOffsets = [-carW * 0.21, carW * 0.21];
         for (const ox of exhaustOffsets) {
           const fGrad = c.createLinearGradient(ox, carH * 0.34, ox, carH * 0.34 + flameLen);
           fGrad.addColorStop(0, '#FFFFFF');
-          fGrad.addColorStop(0.25, '#67E8F9');
-          fGrad.addColorStop(0.65, '#10B981');
-          fGrad.addColorStop(1, 'rgba(16, 185, 129, 0)');
+          if (isGoldViolet) {
+            fGrad.addColorStop(0.28, '#E879F9');
+            fGrad.addColorStop(0.65, '#9333EA');
+            fGrad.addColorStop(1, 'rgba(147, 51, 234, 0)');
+          } else if (isCyberRed) {
+            fGrad.addColorStop(0.28, '#FDBA74');
+            fGrad.addColorStop(0.65, '#EF4444');
+            fGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+          } else {
+            fGrad.addColorStop(0.25, '#67E8F9');
+            fGrad.addColorStop(0.65, '#10B981');
+            fGrad.addColorStop(1, 'rgba(16, 185, 129, 0)');
+          }
           c.fillStyle = fGrad;
           c.beginPath();
           c.moveTo(ox - 6.5, carH * 0.33);
@@ -764,12 +830,24 @@ export function NeonDriftGame({
       c.roundRect(carW * 0.38, carH * 0.02, carW * 0.16, carH * 0.34, 4);
       c.fill();
 
-      // Main aerodynamic futuristic chassis
+      // Main aerodynamic futuristic chassis (skin-aware)
       const bodyGrad = c.createLinearGradient(0, -carH * 0.52, 0, carH * 0.38);
-      bodyGrad.addColorStop(0, '#E2E8F0');
-      bodyGrad.addColorStop(0.28, '#38BDF8');
-      bodyGrad.addColorStop(0.62, '#1E293B');
-      bodyGrad.addColorStop(1, '#0F172A');
+      if (isCyberRed) {
+        bodyGrad.addColorStop(0, '#FECACA');
+        bodyGrad.addColorStop(0.26, '#EF4444');
+        bodyGrad.addColorStop(0.64, '#7F1D1D');
+        bodyGrad.addColorStop(1, '#111827');
+      } else if (isGoldViolet) {
+        bodyGrad.addColorStop(0, '#FEF9C3');
+        bodyGrad.addColorStop(0.3, '#FACC15');
+        bodyGrad.addColorStop(0.68, '#B45309');
+        bodyGrad.addColorStop(1, '#3B0764');
+      } else {
+        bodyGrad.addColorStop(0, '#E2E8F0');
+        bodyGrad.addColorStop(0.28, '#38BDF8');
+        bodyGrad.addColorStop(0.62, '#1E293B');
+        bodyGrad.addColorStop(1, '#0F172A');
+      }
 
       c.fillStyle = bodyGrad;
       c.beginPath();
@@ -783,7 +861,13 @@ export function NeonDriftGame({
       c.fill();
 
       // Chassis neon trim outline
-      c.strokeStyle = nitro ? '#34D399' : '#38BDF8';
+      c.strokeStyle = isGoldViolet
+        ? '#E879F9'
+        : isCyberRed
+          ? '#FB923C'
+          : nitro
+            ? '#34D399'
+            : '#38BDF8';
       c.lineWidth = 2;
       c.stroke();
 
@@ -791,7 +875,7 @@ export function NeonDriftGame({
       const glassGrad = c.createLinearGradient(0, -carH * 0.34, 0, carH * 0.08);
       glassGrad.addColorStop(0, '#020617');
       glassGrad.addColorStop(0.5, '#0F172A');
-      glassGrad.addColorStop(1, '#1E1B4B');
+      glassGrad.addColorStop(1, isGoldViolet ? '#3B0764' : isCyberRed ? '#450A0A' : '#1E1B4B');
       c.fillStyle = glassGrad;
       c.beginPath();
       c.moveTo(-carW * 0.24, -carH * 0.28);
@@ -800,40 +884,51 @@ export function NeonDriftGame({
       c.lineTo(-carW * 0.3, carH * 0.05);
       c.closePath();
       c.fill();
-      c.strokeStyle = 'rgba(103, 232, 249, 0.45)';
+      c.strokeStyle = isGoldViolet
+        ? 'rgba(254, 240, 138, 0.55)'
+        : isCyberRed
+          ? 'rgba(252, 165, 165, 0.5)'
+          : 'rgba(103, 232, 249, 0.45)';
       c.lineWidth = 1.2;
       c.stroke();
 
       // Rear carbon spoiler wing
       c.fillStyle = '#0B1120';
-      c.strokeStyle = nitro ? '#6EE7B7' : '#22D3EE';
+      c.strokeStyle = isGoldViolet
+        ? '#C084FC'
+        : isCyberRed
+          ? '#F97316'
+          : nitro
+            ? '#6EE7B7'
+            : '#22D3EE';
       c.lineWidth = 1.6;
       c.beginPath();
       c.roundRect(-carW * 0.5, carH * 0.1, carW, carH * 0.11, 3);
       c.fill();
       c.stroke();
 
-      // Rear diffuser & twin neon red taillight bars
+      // Rear diffuser & twin neon taillight bars
       c.fillStyle = '#020617';
       c.beginPath();
       c.roundRect(-carW * 0.36, carH * 0.23, carW * 0.72, carH * 0.11, 3);
       c.fill();
 
-      // Left & Right Glowing Crimson Taillights (lightweight layered glow, zero shadowBlur overhead)
-      c.fillStyle = 'rgba(255, 30, 86, 0.35)';
+      c.fillStyle = isGoldViolet
+        ? 'rgba(192, 132, 252, 0.42)'
+        : 'rgba(255, 30, 86, 0.35)';
       c.beginPath();
       c.roundRect(-carW * 0.46, carH * 0.185, carW * 0.32, carH * 0.125, 4);
       c.roundRect(carW * 0.14, carH * 0.185, carW * 0.32, carH * 0.125, 4);
       c.fill();
 
-      c.fillStyle = '#FF2A5F';
+      c.fillStyle = isGoldViolet ? '#D946EF' : '#FF2A5F';
       c.beginPath();
       c.roundRect(-carW * 0.42, carH * 0.21, carW * 0.24, carH * 0.075, 2.5);
       c.roundRect(carW * 0.18, carH * 0.21, carW * 0.24, carH * 0.075, 2.5);
       c.fill();
 
       // Bright taillight cores
-      c.fillStyle = '#FFE4E6';
+      c.fillStyle = isGoldViolet ? '#FAE8FF' : '#FFE4E6';
       c.beginPath();
       c.roundRect(-carW * 0.39, carH * 0.228, carW * 0.18, carH * 0.032, 1.5);
       c.roundRect(carW * 0.21, carH * 0.228, carW * 0.18, carH * 0.032, 1.5);
@@ -1784,11 +1879,56 @@ export function NeonDriftGame({
               </div>
             </div>
 
-            {/* Wrong Words Review List with TTS Speaker */}
-            <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-2 bg-slate-900">
+            {/* Wrong Words Review List with Coins & Push to SRS */}
+            <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-2.5 bg-slate-900">
+              <div
+                data-testid="drift-gameover-coins"
+                className="flex items-center justify-between gap-2 rounded-xl bg-amber-500/15 border border-amber-400/40 px-3.5 py-2 text-xs font-extrabold text-amber-200"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden="true">🪙</span>
+                  <span>Xu học tập kiếm được</span>
+                </span>
+                <span className="tabular-nums text-amber-300">
+                  +{runCoinsEarned} 🪙
+                </span>
+              </div>
+
+              {wrongWords.length > 0 && onPushWrongWordsToSrs && (
+                <button
+                  type="button"
+                  data-testid="drift-push-srs-btn"
+                  disabled={!isAdmin || Boolean(srsPushFeedback)}
+                  onClick={() => {
+                    const res = onPushWrongWordsToSrs(
+                      wrongWords.map((w) => w.entry)
+                    );
+                    if (res.ok) {
+                      setSrsPushFeedback(
+                        `✓ Đã đẩy ${res.count} từ vào SRS ôn ngay!`
+                      );
+                    }
+                  }}
+                  className={`w-full py-2 px-3 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                    srsPushFeedback
+                      ? 'bg-emerald-600 text-white'
+                      : isAdmin
+                        ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm cursor-pointer'
+                        : 'bg-slate-800 border border-slate-700 text-slate-400 cursor-not-allowed'
+                  }`}
+                >
+                  <span>
+                    {srsPushFeedback ??
+                      (isAdmin
+                        ? '🧠 Đẩy toàn bộ từ sai vào SRS ôn ngay'
+                        : '🧠 Đăng nhập Admin để đẩy từ sai vào SRS')}
+                  </span>
+                </button>
+              )}
+
               <p className="text-xs font-bold text-slate-300">
                 {wrongWords.length > 0
-                  ? `Các từ vừa đi nhầm cổng (${wrongWords.length} từ) — Bấm loa để nghe lại:`
+                  ? `Các từ vừa đi nhầm cổng (${wrongWords.length} từ) — Đã lưu vào Từ hay sai:`
                   : 'Xuất sắc! Bạn vượt cổng chuẩn xác không sai từ nào.'}
               </p>
 

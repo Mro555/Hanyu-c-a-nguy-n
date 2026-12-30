@@ -177,8 +177,8 @@ export interface ChoiceQuestion {
   questionCn: string;
   questionPinyin: string;
   questionVn: string;
-  options: { key: 'A' | 'B' | 'C'; cn: string; pinyin: string; vn: string }[];
-  correctKey: 'A' | 'B' | 'C';
+  options: { key: 'A' | 'B' | 'C' | 'D'; cn: string; pinyin: string; vn: string }[];
+  correctKey: 'A' | 'B' | 'C' | 'D';
 }
 
 export interface OpenQuestion {

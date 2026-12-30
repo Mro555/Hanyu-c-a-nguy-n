@@ -9,6 +9,8 @@ import { HSK4_LESSON_5 } from './lesson05';
 import { HSK4_LESSON_6 } from './lesson06';
 import { HSK4_LESSON_7 } from './lesson07';
 import { HSK4_LESSON_8 } from './lesson08';
+import { HSK4_LESSON_9 } from './lesson09';
+import { HSK4_LESSON_10 } from './lesson10';
 
 export { HSK4_VOLUME_SECTIONS };
 
@@ -24,6 +26,8 @@ const POPULATED_HSK4_LESSONS: Partial<Record<number, LessonData>> = {
   6: HSK4_LESSON_6,
   7: HSK4_LESSON_7,
   8: HSK4_LESSON_8,
+  9: HSK4_LESSON_9,
+  10: HSK4_LESSON_10,
 };
 
 export const HSK4_INITIAL_LESSONS: Record<number, LessonData> = Object.fromEntries(

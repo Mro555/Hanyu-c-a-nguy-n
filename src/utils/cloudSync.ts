@@ -30,6 +30,7 @@ import { STORAGE_ADMIN_THEME_KEY } from './adminVipTheme';
 import { ADMIN_DICTATION_HISTORY_KEY } from './dictationEngine';
 import { STORAGE_SMOOTH_MODE_KEY } from './smoothMode';
 import { STORAGE_AUTOSCROLL_LEAD_KEY } from './textAudioPlayer';
+import { STORAGE_COINS_SKINS_KEY } from './coinEconomy';
 import {
   StorageLike,
   UserProfileMeta,
@@ -64,6 +65,7 @@ export const ADMIN_CLOUD_ONLY_KEYS: readonly string[] = [
 export const EXTRA_SHARED_SYNC_KEYS: readonly string[] = [
   STORAGE_SMOOTH_MODE_KEY,
   STORAGE_AUTOSCROLL_LEAD_KEY,
+  STORAGE_COINS_SKINS_KEY,
 ] as const;
 
 const ADMIN_CLOUD_ONLY_KEY_SET = new Set<string>(ADMIN_CLOUD_ONLY_KEYS);

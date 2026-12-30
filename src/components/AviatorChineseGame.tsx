@@ -14,6 +14,7 @@ import {
   AviatorQuestion,
   AviatorReflexMode,
   AviatorRunCounters,
+  AviatorVocabEntry,
   AviatorVocabSource,
   AviatorWeatherStage,
   buildAllAviatorVocabPools,
@@ -30,6 +31,12 @@ import {
   selectVocabPoolForSource,
 } from '../utils/aviatorGameEngine';
 
+import {
+  AviatorSkinId,
+  computeGameCoinReward,
+} from '../utils/coinEconomy';
+import type { GamePushSrsResult } from './GameArcadeHub';
+
 export interface AviatorChineseGameProps {
   hsk3LessonsMap: Record<number, LessonData>;
   hsk4LessonsMap: Record<number, LessonData>;
@@ -38,6 +45,11 @@ export interface AviatorChineseGameProps {
   initialVocabSource?: AviatorVocabSource;
   initialShowPinyin?: boolean;
   initialSpeakOnCorrect?: boolean;
+  equippedSkinId?: AviatorSkinId;
+  isAdmin?: boolean;
+  onRecordWrongWord?: (entry: AviatorVocabEntry) => void;
+  onAwardCoins?: (coins: number) => void;
+  onPushWrongWordsToSrs?: (entries: AviatorVocabEntry[]) => GamePushSrsResult;
   onClose: () => void;
 }
 
@@ -257,6 +269,11 @@ export function AviatorChineseGame({
   initialVocabSource = 'hsk3',
   initialShowPinyin = true,
   initialSpeakOnCorrect = true,
+  equippedSkinId = 'classic',
+  isAdmin = false,
+  onRecordWrongWord,
+  onAwardCoins,
+  onPushWrongWordsToSrs,
   onClose,
 }: AviatorChineseGameProps) {
   // Pre-flight config
@@ -272,6 +289,8 @@ export function AviatorChineseGame({
     loadAviatorBestDistance()
   );
   const [missedWords, setMissedWords] = useState<AviatorMissedWord[]>([]);
+  const [runCoinsEarned, setRunCoinsEarned] = useState<number>(0);
+  const [srsPushFeedback, setSrsPushFeedback] = useState<string | null>(null);
   const [hud, setHud] = useState<HudSnapshot>(() => ({
     energy: ENERGY_MAX,
     trailingEnergy: ENERGY_MAX,
@@ -311,6 +330,8 @@ export function AviatorChineseGame({
   const energyTextRef = useRef<HTMLSpanElement | null>(null);
   const distanceTextRef = useRef<HTMLSpanElement | null>(null);
   const phaseRef = useRef<AviatorGamePhase>(phase);
+  const runCoinsAwardedRef = useRef<boolean>(false);
+  const exhaustAccumRef = useRef<number>(0);
   const configRef = useRef({
     vocabSource,
     reflexMode,
@@ -318,6 +339,9 @@ export function AviatorChineseGame({
     speakOnCorrect,
     muted,
     speechRate,
+    equippedSkinId,
+    onRecordWrongWord,
+    onAwardCoins,
   });
   const poolsRef = useRef(pools);
   const bestDistanceRef = useRef(bestDistance);
@@ -336,8 +360,21 @@ export function AviatorChineseGame({
       speakOnCorrect,
       muted,
       speechRate,
+      equippedSkinId,
+      onRecordWrongWord,
+      onAwardCoins,
     };
-  }, [vocabSource, reflexMode, showPinyin, speakOnCorrect, muted, speechRate]);
+  }, [
+    vocabSource,
+    reflexMode,
+    showPinyin,
+    speakOnCorrect,
+    muted,
+    speechRate,
+    equippedSkinId,
+    onRecordWrongWord,
+    onAwardCoins,
+  ]);
 
   useEffect(() => {
     poolsRef.current = pools;
@@ -612,6 +649,9 @@ export function AviatorChineseGame({
     for (let i = 0; i < MAX_PARTICLES; i++) sim.particles[i].active = false;
     for (let i = 0; i < MAX_FLOATERS; i++) sim.floaters[i].active = false;
 
+    runCoinsAwardedRef.current = false;
+    setRunCoinsEarned(0);
+    setSrsPushFeedback(null);
     setMissedWords([]);
     phaseRef.current = 'playing';
     document.body.dataset.state = 'playing';
@@ -779,6 +819,12 @@ export function AviatorChineseGame({
       bestDistanceRef.current = savedBest;
       setBestDistance(savedBest);
       setMissedWords([...sim.missedList]);
+      const earnedCoins = computeGameCoinReward(sim.counters.correctCount);
+      setRunCoinsEarned(earnedCoins);
+      if (!runCoinsAwardedRef.current && earnedCoins > 0) {
+        runCoinsAwardedRef.current = true;
+        configRef.current.onAwardCoins?.(earnedCoins);
+      }
       playAviatorSfx('splash', configRef.current.muted);
       syncHudNow();
     };
@@ -809,6 +855,7 @@ export function AviatorChineseGame({
 
       if (target) {
         sim.missedList = recordMissedWordInRun(sim.missedList, target, reason);
+        cfg.onRecordWrongWord?.(target);
         const pinyinPart = target.pinyin ? ` (${target.pinyin})` : '';
         sim.reminderText = `Đáp án đúng: ${target.hanzi}${pinyinPart} — ${target.capsuleMeaning}`;
         sim.reminderTimer = 1.65;
@@ -1253,6 +1300,9 @@ export function AviatorChineseGame({
     const drawAviatorPlane = () => {
       const sim = simRef.current;
       const scale = sim.width < 640 ? 0.84 : 1.14;
+      const skin = configRef.current.equippedSkinId;
+      const isDragon = skin === 'dragon_fire';
+      const isGolden = skin === 'golden_jet';
 
       ctx.save();
       ctx.translate(sim.planeX, sim.planeY);
@@ -1262,6 +1312,26 @@ export function AviatorChineseGame({
       if (sim.planeHurtTimer > 0) {
         const wobble = Math.sin(sim.time * 58) * 5 * (sim.planeHurtTimer / 0.42);
         ctx.translate(0, wobble);
+      }
+
+      // Golden Jet luminous aura behind plane
+      if (isGolden) {
+        const auraGrad = ctx.createRadialGradient(-6, 0, 8, -6, 0, 56);
+        auraGrad.addColorStop(0, 'rgba(254, 240, 138, 0.36)');
+        auraGrad.addColorStop(0.6, 'rgba(245, 158, 11, 0.14)');
+        auraGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+        ctx.fillStyle = auraGrad;
+        ctx.beginPath();
+        ctx.arc(-6, 0, 56, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (isDragon) {
+        const auraGrad = ctx.createRadialGradient(-8, 0, 8, -8, 0, 50);
+        auraGrad.addColorStop(0, 'rgba(239, 68, 68, 0.32)');
+        auraGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+        ctx.fillStyle = auraGrad;
+        ctx.beginPath();
+        ctx.arc(-8, 0, 50, 0, Math.PI * 2);
+        ctx.fill();
       }
 
       // Flowing multi-segment pilot scarf (drawn in world-relative trailing curve before pitch rotation)
@@ -1278,14 +1348,14 @@ export function AviatorChineseGame({
           Math.sin(sim.time * 16 - i * 0.9) * (2.5 + i * 0.85);
         ctx.lineTo(nx, ny);
       }
-      ctx.strokeStyle = '#E11D48';
+      ctx.strokeStyle = isDragon ? '#F97316' : isGolden ? '#FDE047' : '#E11D48';
       ctx.lineWidth = 7;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.stroke();
 
-      // Gold trim edge along scarf
-      ctx.strokeStyle = '#FDE047';
+      // Accent trim edge along scarf
+      ctx.strokeStyle = isDragon ? '#FEF08A' : isGolden ? '#FFFFFF' : '#FDE047';
       ctx.lineWidth = 2;
       ctx.stroke();
       ctx.restore();
@@ -1294,8 +1364,14 @@ export function AviatorChineseGame({
 
       const isHitFlash = sim.planeFlashTimer > 0;
 
-      // Tail fin (classic teal-blue with cream edge)
-      ctx.fillStyle = isHitFlash ? '#FFFFFF' : '#0284C7';
+      // Tail fin
+      ctx.fillStyle = isHitFlash
+        ? '#FFFFFF'
+        : isDragon
+          ? '#111827'
+          : isGolden
+            ? '#B45309'
+            : '#0284C7';
       ctx.beginPath();
       ctx.moveTo(-48, -2);
       ctx.lineTo(-56, -24);
@@ -1305,7 +1381,13 @@ export function AviatorChineseGame({
       ctx.fill();
 
       // Tail horizontal stabilizer
-      ctx.fillStyle = isHitFlash ? '#FFFFFF' : '#0369A1';
+      ctx.fillStyle = isHitFlash
+        ? '#FFFFFF'
+        : isDragon
+          ? '#7F1D1D'
+          : isGolden
+            ? '#D97706'
+            : '#0369A1';
       drawRoundedRectPath(ctx, -56, -3, 20, 6, 3);
       ctx.fill();
 
@@ -1322,16 +1404,30 @@ export function AviatorChineseGame({
       ctx.beginPath();
       ctx.arc(17, 26, 6.5, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#E2E8F0';
+      ctx.fillStyle = isGolden ? '#FEF08A' : '#E2E8F0';
       ctx.beginPath();
       ctx.arc(17, 26, 2.5, 0, Math.PI * 2);
       ctx.fill();
 
-      // Main fuselage body (iconic aviation vermilion-orange)
+      // Main fuselage body (skin-aware gradient)
       const bodyGrad = ctx.createLinearGradient(-48, -16, 42, 18);
-      bodyGrad.addColorStop(0, isHitFlash ? '#FFF1F2' : '#FB923C');
-      bodyGrad.addColorStop(0.55, isHitFlash ? '#FECDD3' : '#EA580C');
-      bodyGrad.addColorStop(1, isHitFlash ? '#FDA4AF' : '#C2410C');
+      if (isHitFlash) {
+        bodyGrad.addColorStop(0, '#FFF1F2');
+        bodyGrad.addColorStop(0.55, '#FECDD3');
+        bodyGrad.addColorStop(1, '#FDA4AF');
+      } else if (isDragon) {
+        bodyGrad.addColorStop(0, '#EF4444');
+        bodyGrad.addColorStop(0.52, '#991B1B');
+        bodyGrad.addColorStop(1, '#111827');
+      } else if (isGolden) {
+        bodyGrad.addColorStop(0, '#FEF08A');
+        bodyGrad.addColorStop(0.5, '#F59E0B');
+        bodyGrad.addColorStop(1, '#92400E');
+      } else {
+        bodyGrad.addColorStop(0, '#FB923C');
+        bodyGrad.addColorStop(0.55, '#EA580C');
+        bodyGrad.addColorStop(1, '#C2410C');
+      }
       ctx.fillStyle = bodyGrad;
       ctx.beginPath();
       ctx.moveTo(-48, -4);
@@ -1342,8 +1438,14 @@ export function AviatorChineseGame({
       ctx.closePath();
       ctx.fill();
 
-      // Cream & Teal racing stripe along fuselage
-      ctx.fillStyle = isHitFlash ? '#FFFFFF' : '#FEF3C7';
+      // Racing stripe along fuselage
+      ctx.fillStyle = isHitFlash
+        ? '#FFFFFF'
+        : isDragon
+          ? '#F97316'
+          : isGolden
+            ? '#FFFBEB'
+            : '#FEF3C7';
       ctx.beginPath();
       ctx.moveTo(-40, 0);
       ctx.lineTo(35, -3);
@@ -1352,7 +1454,13 @@ export function AviatorChineseGame({
       ctx.closePath();
       ctx.fill();
 
-      ctx.fillStyle = isHitFlash ? '#FFFFFF' : '#0EA5E9';
+      ctx.fillStyle = isHitFlash
+        ? '#FFFFFF'
+        : isDragon
+          ? '#111827'
+          : isGolden
+            ? '#FBBF24'
+            : '#0EA5E9';
       ctx.fillRect(-28, 3.2, 54, 2.6);
 
       // Cockpit cutout + Pilot with aviator helmet & goggles
@@ -1367,15 +1475,15 @@ export function AviatorChineseGame({
       ctx.arc(-5, -18, 8.2, 0, Math.PI * 2);
       ctx.fill();
 
-      // Brown leather aviator cap
-      ctx.fillStyle = '#78350F';
+      // Aviator helmet
+      ctx.fillStyle = isDragon ? '#1F2937' : isGolden ? '#B45309' : '#78350F';
       ctx.beginPath();
       ctx.arc(-6, -19.5, 8.5, Math.PI * 0.88, Math.PI * 2.02);
       ctx.closePath();
       ctx.fill();
 
-      // Aviator flight goggles (amber glass + metallic rim)
-      ctx.fillStyle = '#FDE047';
+      // Aviator flight goggles
+      ctx.fillStyle = isDragon ? '#FB923C' : '#FDE047';
       ctx.strokeStyle = '#334155';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
@@ -1391,10 +1499,21 @@ export function AviatorChineseGame({
       ctx.quadraticCurveTo(10, -23, 2, -25);
       ctx.stroke();
 
-      // Swept teal-blue wing (foreground side)
+      // Swept foreground wing
       const wingGrad = ctx.createLinearGradient(-8, 2, 16, 15);
-      wingGrad.addColorStop(0, isHitFlash ? '#FFFFFF' : '#38BDF8');
-      wingGrad.addColorStop(1, isHitFlash ? '#E0F2FE' : '#0284C7');
+      if (isHitFlash) {
+        wingGrad.addColorStop(0, '#FFFFFF');
+        wingGrad.addColorStop(1, '#E0F2FE');
+      } else if (isDragon) {
+        wingGrad.addColorStop(0, '#1F2937');
+        wingGrad.addColorStop(1, '#030712');
+      } else if (isGolden) {
+        wingGrad.addColorStop(0, '#FDE047');
+        wingGrad.addColorStop(1, '#D97706');
+      } else {
+        wingGrad.addColorStop(0, '#38BDF8');
+        wingGrad.addColorStop(1, '#0284C7');
+      }
       ctx.fillStyle = wingGrad;
       ctx.beginPath();
       ctx.moveTo(-14, 3);
@@ -1405,10 +1524,10 @@ export function AviatorChineseGame({
       ctx.fill();
 
       // Metallic engine cowling & nose spinner
-      ctx.fillStyle = '#E2E8F0';
+      ctx.fillStyle = isDragon ? '#1F2937' : isGolden ? '#FEF08A' : '#E2E8F0';
       drawRoundedRectPath(ctx, 36, -11, 10, 22, 4);
       ctx.fill();
-      ctx.fillStyle = '#DC2626';
+      ctx.fillStyle = isDragon ? '#F97316' : isGolden ? '#D97706' : '#DC2626';
       ctx.beginPath();
       ctx.moveTo(46, -6);
       ctx.quadraticCurveTo(55, 0, 46, 6);
@@ -1417,12 +1536,14 @@ export function AviatorChineseGame({
 
       // Spinning propeller blades + motion blur disc
       const bladeSpan = 22 * Math.abs(Math.sin(sim.propAngle)) + 5;
-      ctx.fillStyle = 'rgba(241, 245, 249, 0.32)';
+      ctx.fillStyle = isGolden
+        ? 'rgba(254, 240, 138, 0.42)'
+        : 'rgba(241, 245, 249, 0.32)';
       ctx.beginPath();
       ctx.ellipse(50, 0, 3.5, 25, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.strokeStyle = '#1E293B';
+      ctx.strokeStyle = isGolden ? '#92400E' : '#1E293B';
       ctx.lineWidth = 3.2;
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -1612,6 +1733,36 @@ export function AviatorChineseGame({
           sim.planeY = Math.max(minY, Math.min(maxY, sim.planeY));
           const targetPitch = Math.max(-0.34, Math.min(0.34, sim.planeVy * 0.00085));
           sim.planePitch = lerp(sim.planePitch, targetPitch, Math.min(1, simDt * 12));
+
+          // Skin exhaust trail particles (Golden Jet golden smoke / Dragon Fire embers)
+          const activeSkin = configRef.current.equippedSkinId;
+          if (activeSkin === 'golden_jet' || activeSkin === 'dragon_fire') {
+            exhaustAccumRef.current += simDt;
+            const interval = activeSkin === 'golden_jet' ? 0.045 : 0.075;
+            if (exhaustAccumRef.current >= interval) {
+              exhaustAccumRef.current = 0;
+              const p = sim.particles[sim.particleCursor];
+              sim.particleCursor = (sim.particleCursor + 1) % MAX_PARTICLES;
+              p.active = true;
+              p.x = sim.planeX - 54;
+              p.y = sim.planeY + (Math.random() - 0.5) * 10;
+              p.vx = -(115 + Math.random() * 85);
+              p.vy = (Math.random() - 0.5) * 26;
+              p.size = activeSkin === 'golden_jet' ? 4 + Math.random() * 4.5 : 2.8 + Math.random() * 3.2;
+              p.maxLife = activeSkin === 'golden_jet' ? 0.55 : 0.38;
+              p.life = p.maxLife;
+              p.color =
+                activeSkin === 'golden_jet'
+                  ? Math.random() > 0.45
+                    ? '#FDE047'
+                    : '#F59E0B'
+                  : Math.random() > 0.5
+                    ? '#F97316'
+                    : '#EF4444';
+              p.gravity = activeSkin === 'golden_jet' ? -12 : -22;
+              p.kind = 'spark';
+            }
+          }
 
           // Distance & ambient energy drain
           sim.counters.distance += diff.distancePerSec * simDt;
@@ -2590,9 +2741,23 @@ export function AviatorChineseGame({
                 </div>
               </div>
 
+              {/* Earned Coins Banner */}
+              <div
+                data-testid="aviator-gameover-coins"
+                className="flex items-center justify-between gap-2 rounded-2xl bg-amber-100/90 border border-amber-300 px-3.5 py-2.5 text-xs sm:text-sm font-extrabold text-amber-900"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden="true">🪙</span>
+                  <span>Xu học tập kiếm được</span>
+                </span>
+                <span className="tabular-nums text-amber-700">
+                  +{runCoinsEarned} 🪙
+                </span>
+              </div>
+
               {/* Compact Quick Review List for Words Missed During This Run */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <h3 className="text-xs sm:text-sm font-extrabold text-slate-800">
                     Ôn nhanh từ vừa chọn sai ({missedWords.length})
                   </h3>
@@ -2602,6 +2767,43 @@ export function AviatorChineseGame({
                     </span>
                   )}
                 </div>
+
+                {missedWords.length > 0 && onPushWrongWordsToSrs && (
+                  <div className="space-y-1">
+                    <button
+                      type="button"
+                      data-testid="aviator-push-srs-btn"
+                      disabled={!isAdmin || Boolean(srsPushFeedback)}
+                      onClick={() => {
+                        const res = onPushWrongWordsToSrs(
+                          missedWords.map((m) => m.entry)
+                        );
+                        if (res.ok) {
+                          setSrsPushFeedback(
+                            `✓ Đã đẩy ${res.count} từ vào SRS ôn ngay!`
+                          );
+                        }
+                      }}
+                      className={`w-full py-2 px-3 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                        srsPushFeedback
+                          ? 'bg-emerald-600 text-white'
+                          : isAdmin
+                            ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm cursor-pointer'
+                            : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                      }`}
+                    >
+                      <span>
+                        {srsPushFeedback ??
+                          (isAdmin
+                            ? '🧠 Đẩy toàn bộ từ sai vào SRS ôn ngay'
+                            : '🧠 Đăng nhập Admin để đẩy từ sai vào SRS')}
+                      </span>
+                    </button>
+                    <p className="text-[11px] font-semibold text-slate-500">
+                      Tất cả từ sai cũng đã tự động lưu vào mục Từ hay sai ở Sảnh chờ.
+                    </p>
+                  </div>
+                )}
 
                 {missedWords.length === 0 ? (
                   <p className="text-xs font-semibold text-emerald-700 bg-emerald-50/80 border border-emerald-200/70 rounded-xl px-3.5 py-3">
