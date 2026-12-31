@@ -125,6 +125,7 @@ export const MANAGED_PROFILE_EXACT_KEYS: readonly string[] = [
   'hanyu_game_drift_best',
   'hanyu_game_meteor_best',
   'hanyu_arcade_lives_v1',
+  'nguyen_hsk_roleplay_v1',
 
   // Personal UI, reading, sound, & YouTube/MP3 BGM settings
   'click_sound_type',

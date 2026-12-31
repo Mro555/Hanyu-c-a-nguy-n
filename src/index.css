@@ -2927,6 +2927,216 @@ html[data-smooth-mode="true"] [class*="backdrop-blur"] {
   -webkit-backdrop-filter: none !important;
 }
 
+/* ============================================================================
+   19. 2D ROLEPLAY RPG ANIMATIONS ("NHẬP VAI GIAO TIẾP · 情景对话")
+   GPU-composited transform/opacity keyframes for sprites, portraits & living 2D scenes.
+   ============================================================================ */
+@keyframes rpIdleBreathe {
+  0%, 100% { transform: translateY(0px) scaleY(1); }
+  50% { transform: translateY(-2.5px) scaleY(1.018); }
+}
+
+@keyframes rpWalkBob {
+  0%, 100% { transform: translateY(0px) rotate(-1.5deg); }
+  25% { transform: translateY(-7px) rotate(1.5deg); }
+  50% { transform: translateY(0px) rotate(1.5deg); }
+  75% { transform: translateY(-7px) rotate(-1.5deg); }
+}
+
+@keyframes rpLegSwingLeft {
+  0%, 100% { transform: rotate(-14deg); }
+  50% { transform: rotate(14deg); }
+}
+
+@keyframes rpLegSwingRight {
+  0%, 100% { transform: rotate(14deg); }
+  50% { transform: rotate(-14deg); }
+}
+
+@keyframes rpExprHappy {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  35% { transform: translateY(-9px) scale(1.04); }
+  65% { transform: translateY(-3px) scale(0.99); }
+}
+
+@keyframes rpExprLove {
+  0%, 100% { transform: translateY(0px) rotate(-2deg) scale(1); }
+  50% { transform: translateY(-7px) rotate(2deg) scale(1.04); }
+}
+
+@keyframes rpExprConfused {
+  0%, 100% { transform: rotate(0deg) translateY(0px); }
+  45% { transform: rotate(-5.5deg) translateY(-2px); }
+  75% { transform: rotate(-3.5deg) translateY(0px); }
+}
+
+@keyframes rpExprAnnoyed {
+  0%, 100% { transform: translateX(0px); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+
+@keyframes rpExprSurprised {
+  0% { transform: translateY(0px) scale(0.96); }
+  35% { transform: translateY(-11px) scale(1.07); }
+  100% { transform: translateY(0px) scale(1); }
+}
+
+@keyframes rpFxFloat {
+  0%, 100% { transform: translateY(0px); opacity: 0.95; }
+  50% { transform: translateY(-6px); opacity: 1; }
+}
+
+@keyframes rpSteamRise {
+  0% { transform: translateY(6px); opacity: 0.25; }
+  50% { transform: translateY(-8px); opacity: 0.82; }
+  100% { transform: translateY(-22px); opacity: 0.1; }
+}
+
+@keyframes rpLanternSway {
+  0%, 100% { transform: rotate(-2.2deg); }
+  50% { transform: rotate(2.2deg); }
+}
+
+@keyframes rpLeafDrift {
+  0% { transform: translate(0px, 0px) rotate(0deg); opacity: 0.85; }
+  50% { transform: translate(32px, 42px) rotate(16deg); opacity: 0.95; }
+  100% { transform: translate(64px, 95px) rotate(-10deg); opacity: 0.15; }
+}
+
+@keyframes rpFerrisSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes rpRoadScroll {
+  0% { transform: translateX(0px); }
+  100% { transform: translateX(-1200px); }
+}
+
+@keyframes rpExpPop {
+  0% { transform: translate(-50%, 10px) scale(0.85); opacity: 0; }
+  20% { transform: translate(-50%, -6px) scale(1.08); opacity: 1; }
+  80% { transform: translate(-50%, -26px) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -44px) scale(0.95); opacity: 0; }
+}
+
+.rp-idle-breathe {
+  transform-origin: center bottom;
+  animation: rpIdleBreathe 2.6s ease-in-out infinite;
+}
+
+.rp-walk-bob {
+  transform-origin: center bottom;
+  animation: rpWalkBob 0.36s ease-in-out infinite;
+}
+
+.rp-leg-left {
+  transform-origin: 68px 158px;
+  animation: rpLegSwingLeft 0.36s ease-in-out infinite;
+}
+
+.rp-leg-right {
+  transform-origin: 92px 158px;
+  animation: rpLegSwingRight 0.36s ease-in-out infinite;
+}
+
+.rp-expr-happy {
+  transform-origin: center bottom;
+  animation: rpExprHappy 0.85s ease-in-out 2;
+}
+
+.rp-expr-love {
+  transform-origin: center bottom;
+  animation: rpExprLove 1.6s ease-in-out infinite;
+}
+
+.rp-expr-confused {
+  transform-origin: center bottom;
+  animation: rpExprConfused 1.4s ease-in-out 2;
+}
+
+.rp-expr-annoyed {
+  transform-origin: center bottom;
+  animation: rpExprAnnoyed 0.42s ease-in-out 2;
+}
+
+.rp-expr-surprised {
+  transform-origin: center bottom;
+  animation: rpExprSurprised 0.52s ease-out 1;
+}
+
+.rp-fx-float {
+  animation: rpFxFloat 1.5s ease-in-out infinite;
+}
+
+.rp-steam-rise {
+  animation: rpSteamRise 3.2s ease-in-out infinite;
+}
+
+.rp-lantern-sway {
+  transform-origin: center top;
+  transform-box: fill-box;
+  animation: rpLanternSway 3.6s ease-in-out infinite;
+}
+
+.rp-leaf-drift {
+  animation: rpLeafDrift 5.5s linear infinite;
+}
+
+.rp-ferris-spin {
+  transform-origin: 0px 0px;
+  animation: rpFerrisSpin 28s linear infinite;
+}
+
+.rp-road-scroll {
+  animation: rpRoadScroll 7.5s linear infinite;
+}
+
+.rp-exp-pop {
+  animation: rpExpPop 1.55s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rp-idle-breathe,
+  .rp-walk-bob,
+  .rp-leg-left,
+  .rp-leg-right,
+  .rp-expr-happy,
+  .rp-expr-love,
+  .rp-expr-confused,
+  .rp-expr-annoyed,
+  .rp-expr-surprised,
+  .rp-fx-float,
+  .rp-steam-rise,
+  .rp-lantern-sway,
+  .rp-leaf-drift,
+  .rp-ferris-spin,
+  .rp-road-scroll {
+    animation: none !important;
+  }
+}
+
+/* High-contrast fixed green/red choice feedback inside RoleplayGame's dark translucent glass dialogue box */
+html [data-testid="roleplay-game-overlay"] .answer-opt-correct,
+html[data-vip-theme] [data-testid="roleplay-game-overlay"] .answer-opt-correct {
+  background-color: rgba(20, 83, 45, 0.88) !important;
+  border-color: #22c55e !important;
+  color: #dcfce7 !important;
+  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.55) !important;
+}
+
+html [data-testid="roleplay-game-overlay"] .answer-opt-wrong,
+html[data-vip-theme] [data-testid="roleplay-game-overlay"] .answer-opt-wrong {
+  background-color: rgba(127, 29, 29, 0.85) !important;
+  border-color: #ef4444 !important;
+  color: #fee2e2 !important;
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.55) !important;
+}
+
+
 
 
 

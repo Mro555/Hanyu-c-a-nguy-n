@@ -6,6 +6,7 @@ import {
   Gamepad2,
   Heart,
   Lock,
+  MessageCircle,
   Plane,
   Play,
   Sparkles,
@@ -48,6 +49,12 @@ import {
   isSkinUnlocked,
 } from '../utils/coinEconomy';
 
+import {
+  getCoreNpcProgress,
+  loadRoleplayProgress,
+} from '../utils/roleplayEngine';
+import { RoleplayProgress } from '../types/roleplayGame';
+
 const AviatorChineseGame = React.lazy(() =>
   import('./AviatorChineseGame').then((m) => ({ default: m.AviatorChineseGame }))
 );
@@ -59,6 +66,9 @@ const MeteorDefenseGame = React.lazy(() =>
 );
 const NeonDriftGame = React.lazy(() =>
   import('./NeonDriftGame').then((m) => ({ default: m.NeonDriftGame }))
+);
+const RoleplayGame = React.lazy(() =>
+  import('./RoleplayGame').then((m) => ({ default: m.RoleplayGame }))
 );
 import { HoloTiltCard } from './HoloTiltCard';
 import { useSpotlightGrid } from '../hooks/useSpotlightGrid';
@@ -82,10 +92,11 @@ export interface GameArcadeHubProps {
   onRecordGameWrongWord?: (entry: AviatorVocabEntry) => void;
   onAwardGameCoins?: (coins: number, gameId: ArcadeGameId) => void;
   onPushWrongWordsToSrs?: (entries: AviatorVocabEntry[]) => GamePushSrsResult;
+  onOpenRoleplay?: () => void;
   onClose: () => void;
 }
 
-type ActiveMiniGame = 'hub' | 'aviator' | 'lantern' | 'drift' | 'meteor';
+type ActiveMiniGame = 'hub' | 'aviator' | 'lantern' | 'drift' | 'meteor' | 'roleplay';
 type HubTab = 'games' | 'skins';
 
 function SkinVisualPreview({
@@ -296,6 +307,7 @@ export function GameArcadeHub({
   onRecordGameWrongWord,
   onAwardGameCoins,
   onPushWrongWordsToSrs,
+  onOpenRoleplay,
   onClose,
 }: GameArcadeHubProps) {
   const { containerRef: arcadeGridRef } = useSpotlightGrid<HTMLDivElement>();
@@ -321,6 +333,9 @@ export function GameArcadeHub({
   const [meteorBest, setMeteorBest] = useState<number>(() =>
     loadMeteorBestScore()
   );
+  const [roleplayProgress, setRoleplayProgress] = useState<RoleplayProgress>(
+    () => loadRoleplayProgress()
+  );
 
   // Refresh localStorage BEST records whenever returning to the hub
   useEffect(() => {
@@ -329,6 +344,7 @@ export function GameArcadeHub({
       setLanternBest(loadLanternBestScore());
       setDriftBest(loadDriftBestScore());
       setMeteorBest(loadMeteorBestScore());
+      setRoleplayProgress(loadRoleplayProgress());
     }
   }, [activeGame]);
 
@@ -470,6 +486,20 @@ export function GameArcadeHub({
           onPushWrongWordsToSrs={onPushWrongWordsToSrs}
           onBackToArcade={() => setActiveGame('hub')}
           onScoreSaved={(best) => setMeteorBest(best)}
+        />
+      </Suspense>
+    );
+  }
+
+  // Sub-game #5: Roleplay Communication (Nhập vai giao tiếp · 情景对话)
+  if (activeGame === 'roleplay') {
+    return (
+      <Suspense fallback={gameLoadingFallback}>
+        <RoleplayGame
+          speechRate={speechRate}
+          isDark={isDark}
+          onBackToArcade={() => setActiveGame('hub')}
+          onProgressUpdated={(next) => setRoleplayProgress(next)}
         />
       </Suspense>
     );
@@ -1288,6 +1318,75 @@ export function GameArcadeHub({
                         >
                           <Flame className="w-4 h-4" />
                           <span>Chơi ngay</span>
+                        </button>
+                      </div>
+                    </article>
+                  </HoloTiltCard>
+
+                  {/* Game #5: Roleplay Communication (Nhập vai giao tiếp · 情景对话) */}
+                  <HoloTiltCard
+                    enableSpotlight
+                    foilRoundedClass="rounded-2xl"
+                    className="h-full sm:col-span-2 md:col-span-2"
+                    data-testid="arcade-holo-roleplay"
+                  >
+                    <article
+                      data-testid="arcade-card-roleplay"
+                      className={`h-full rounded-2xl border p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors ${
+                        isDark
+                          ? 'bg-[#0F2229] border-emerald-500/45 hover:border-emerald-400'
+                          : 'bg-white border-emerald-300 hover:border-emerald-500'
+                      }`}
+                    >
+                      <div className="flex items-start gap-4 min-w-0 flex-1">
+                        <div className="w-12 h-12 rounded-xl flex items-center justify-center bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 shrink-0">
+                          <MessageCircle className="w-6 h-6" />
+                        </div>
+
+                        <div className="min-w-0 space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-base sm:text-lg font-extrabold leading-snug">
+                              🎭 Nhập vai giao tiếp ·{' '}
+                              <span className="font-cn text-emerald-600 dark:text-emerald-300">
+                                情景对话
+                              </span>
+                            </h3>
+                            <span
+                              data-testid="arcade-roleplay-stats"
+                              className={`text-xs font-bold tabular-nums inline-flex items-center gap-1.5 ${
+                                isDark ? 'text-amber-300' : 'text-amber-700'
+                              }`}
+                            >
+                              <Sparkles className="w-3.5 h-3.5" />
+                              {roleplayProgress.exp} EXP ·{' '}
+                              {getCoreNpcProgress(roleplayProgress).completedCount}/8 nhân vật gốc
+                            </span>
+                          </div>
+                          <p
+                            className={`text-xs sm:text-sm leading-relaxed ${
+                              isDark ? 'text-slate-300' : 'text-slate-600'
+                            }`}
+                          >
+                            Thực chiến hội thoại đời sống chuẩn HSK 3 &amp; HSK 4 cùng 14 nhân vật tại 10 địa điểm quen thuộc — phản xạ chọn câu 3 độ khó (Dễ · Vừa · Khó), tích EXP Tự tin mở khóa người lạ.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="sm:w-48 shrink-0">
+                        <button
+                          type="button"
+                          data-testid="arcade-play-roleplay"
+                          onClick={() => {
+                            if (onOpenRoleplay) {
+                              onOpenRoleplay();
+                            } else {
+                              setActiveGame('roleplay');
+                            }
+                          }}
+                          className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-sm inline-flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer whitespace-nowrap"
+                        >
+                          <MessageCircle className="w-4 h-4" />
+                          <span>Vào nhập vai</span>
                         </button>
                       </div>
                     </article>

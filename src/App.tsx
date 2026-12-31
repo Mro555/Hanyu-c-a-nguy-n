@@ -183,6 +183,11 @@ const GameArcadeHub = lazy(() =>
     default: m.GameArcadeHub,
   }))
 );
+const RoleplayGame = lazy(() =>
+  import('./components/RoleplayGame').then((m) => ({
+    default: m.RoleplayGame,
+  }))
+);
 import {
   resolveInitialAutoPronounce,
   shouldAutoSpeakWordLookup,
@@ -659,6 +664,7 @@ export default function App() {
   const [studyNotebookExportOpen, setStudyNotebookExportOpen] = useState(false);
   const [studyNotebookExportPreset, setStudyNotebookExportPreset] =
     useState<StudyNotebookExportPreset | null>(null);
+  const [isRoleplayOpen, setIsRoleplayOpen] = useState(false);
 
   // Admin Pro #4 (SM-2 SRS) & Admin Pro #6 (Selection AI Tutor Drawer)
   const [adminSrsMap, setAdminSrsMap] = useState<AdminSrsMap>(() =>
@@ -2993,6 +2999,53 @@ export default function App() {
     }
   };
 
+  // Exclusive full-screen render for Game #5 (RoleplayGame):
+  // Completely unmounts the main Header, Home Dashboard (Sảnh chờ), and Arcade Hub while open.
+  if (isRoleplayOpen) {
+    return (
+      <Suspense
+        fallback={
+          <div
+            style={{
+              position: 'fixed',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              width: '100vw',
+              height: '100vh',
+              zIndex: 2147483647,
+              backgroundColor: isDark ? '#0b1021' : '#f8fafc',
+              opacity: 1,
+              isolation: 'isolate',
+            }}
+            className="flex flex-col items-center justify-center gap-3"
+          >
+            <div className="w-10 h-10 rounded-full border-4 border-emerald-400/30 border-t-emerald-400 animate-spin" />
+            <p
+              className={`text-sm font-bold ${
+                isDark ? 'text-slate-200' : 'text-slate-800'
+              }`}
+            >
+              Đang mở Nhập vai giao tiếp...
+            </p>
+          </div>
+        }
+      >
+        <RoleplayGame
+          speechRate={readingSettings.speechRate}
+          isDark={isDark}
+          onBackToArcade={() => {
+            setIsRoleplayOpen(false);
+            if (isAdmin || activeProfile) {
+              setCloudMutationEpoch((prev) => prev + 1);
+            }
+          }}
+        />
+      </Suspense>
+    );
+  }
+
   return (
     <MotionConfig reducedMotion={smoothMode ? 'always' : 'user'}>
     <div
@@ -3921,6 +3974,7 @@ export default function App() {
             onRecordGameWrongWord={handleRecordGameWrongWord}
             onAwardGameCoins={handleAwardGameCoins}
             onPushWrongWordsToSrs={handlePushGameWrongWordsToSrs}
+            onOpenRoleplay={() => setIsRoleplayOpen(true)}
             onClose={() => {
               setAviatorGameOpen(false);
               if (isAdmin || activeProfile) {
