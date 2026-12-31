@@ -13,6 +13,8 @@ import { ALL_ROLEPLAY_SCENARIOS, SCENARIO_BY_ID } from '../data/roleplayScenario
 import { HSK3_PART1_SCENARIOS } from '../data/roleplayScenarios/hsk3Part1';
 import { HSK3_PART2_SCENARIOS } from '../data/roleplayScenarios/hsk3Part2';
 import { HSK4_PART1_SCENARIOS } from '../data/roleplayScenarios/hsk4Part1';
+import { HSK4_PART2_SCENARIOS } from '../data/roleplayScenarios/hsk4Part2';
+import { EXPANDED_NPC_SCENARIOS } from '../data/roleplayScenarios/expandedNpcs';
 import {
   COMBO_ZERO_ERROR_BONUS_EXP,
   HARD_HINT_EXP_PENALTY,
@@ -323,9 +325,8 @@ test('2D Exploration helpers: clampPlayerX, proximity detection, and initial lev
     getScenariosForNpcAtLocation(ALL_ROLEPLAY_SCENARIOS, 'me', 'o_bep', 'HSK3').length,
     2
   );
-  assert.equal(
-    getScenariosForNpcAtLocation(ALL_ROLEPLAY_SCENARIOS, 'bo', 'phong_khach', 'HSK4').length,
-    1
+  assert.ok(
+    getScenariosForNpcAtLocation(ALL_ROLEPLAY_SCENARIOS, 'bo', 'phong_khach', 'HSK4').length >= 2
   );
 });
 
@@ -465,8 +466,8 @@ test('Batch 3 HSK 3 (Lessons 10–18) Social Scenarios: 8 complete scenarios, 10
 
 test('Batch 4 HSK 4 Thượng (Lessons 1–10) Core NPC Upgrades: 8 complete scenarios, all 8/8 core NPCs placed in HSK4', () => {
   assert.equal(HSK4_PART1_SCENARIOS.length, 8);
-  assert.equal(ALL_ROLEPLAY_SCENARIOS.length, 26);
-  assert.equal(Object.keys(SCENARIO_BY_ID).length, 26);
+  assert.ok(ALL_ROLEPLAY_SCENARIOS.length >= 26);
+  assert.equal(Object.keys(SCENARIO_BY_ID).length, ALL_ROLEPLAY_SCENARIOS.length);
 
   const expectedMeta: Array<{
     id: string;
@@ -534,6 +535,181 @@ test('Batch 4 HSK 4 Thượng (Lessons 1–10) Core NPC Upgrades: 8 complete sce
     );
   }
 });
+
+test('Batch 5 HSK 4 Hạ (Lessons 11–20) Real-World Scenarios: 8 complete scenarios, 10/10 locations covered in HSK4', () => {
+  assert.equal(HSK4_PART2_SCENARIOS.length, 8);
+  assert.ok(ALL_ROLEPLAY_SCENARIOS.length >= 34);
+  assert.equal(Object.keys(SCENARIO_BY_ID).length, ALL_ROLEPLAY_SCENARIOS.length);
+
+  // Confirm Demo 2 and Batch 5 B15 coexist with distinct IDs
+  assert.ok(SCENARIO_BY_ID['demo-hsk4-bo-phong-khach']);
+  assert.ok(SCENARIO_BY_ID['hsk4_b15_bo_phong_khach']);
+
+  const expectedMeta: Array<{
+    id: string;
+    npcId: string;
+    locationId: string;
+    difficulty: 'easy' | 'medium' | 'hard';
+    unlockExpCost: number;
+    rewardExp: number;
+  }> = [
+    { id: 'hsk4_b11_hang_xom_cong_vien', npcId: 'hang_xom', locationId: 'cong_vien', difficulty: 'easy', unlockExpCost: 0, rewardExp: 45 },
+    { id: 'hsk4_b12_13_me_o_bep', npcId: 'me', locationId: 'o_bep', difficulty: 'easy', unlockExpCost: 0, rewardExp: 45 },
+    { id: 'hsk4_b14_co_ban_thit_o_cho', npcId: 'co_ban_thit', locationId: 'o_cho', difficulty: 'medium', unlockExpCost: 50, rewardExp: 60 },
+    { id: 'hsk4_b15_bo_phong_khach', npcId: 'bo', locationId: 'phong_khach', difficulty: 'medium', unlockExpCost: 60, rewardExp: 60 },
+    { id: 'hsk4_b16_ban_gai_khu_vui_choi', npcId: 'ban_gai', locationId: 'khu_vui_choi', difficulty: 'medium', unlockExpCost: 60, rewardExp: 60 },
+    { id: 'hsk4_b17_anh_cong_vien', npcId: 'anh', locationId: 'cong_vien', difficulty: 'medium', unlockExpCost: 60, rewardExp: 60 },
+    { id: 'hsk4_b18_taxi_tren_xe', npcId: 'tai_xe_taxi', locationId: 'tren_xe', difficulty: 'hard', unlockExpCost: 80, rewardExp: 85 },
+    { id: 'hsk4_b19_20_em_gai_quan_an', npcId: 'em_gai', locationId: 'quan_an', difficulty: 'hard', unlockExpCost: 80, rewardExp: 85 },
+  ];
+
+  const validExpressions = new Set(['neutral', 'happy', 'love', 'confused', 'annoyed', 'surprised']);
+
+  for (const exp of expectedMeta) {
+    const sc = SCENARIO_BY_ID[exp.id];
+    assert.ok(sc, `Missing scenario ${exp.id}`);
+    assert.equal(sc.level, 'HSK4');
+    assert.equal(sc.npcId, exp.npcId);
+    assert.equal(sc.locationId, exp.locationId);
+    assert.equal(sc.difficulty, exp.difficulty);
+    assert.equal(sc.unlockExpCost, exp.unlockExpCost);
+    assert.equal(sc.rewardExp, exp.rewardExp);
+    assert.ok(sc.targetVocab.length >= 5, `${exp.id} should have >= 5 targetVocab items`);
+    assert.equal(sc.turns.length, 3, `${exp.id} must have 3 turns`);
+
+    const effectiveNpcs = getEffectiveSceneNpcs(sc.locationId, ALL_ROLEPLAY_SCENARIOS, 'HSK4');
+    assert.ok(
+      effectiveNpcs.some((p) => p.npcId === sc.npcId),
+      `NPC ${sc.npcId} must be placed in 2D location ${sc.locationId} for HSK4 (${sc.id})`
+    );
+
+    for (const turn of sc.turns) {
+      assert.ok(turn.npcLineZh.length > 0 && turn.npcLinePinyin.length > 0 && turn.npcLineVi.length > 0);
+      assert.equal(turn.choices.length, 3);
+      assert.equal(turn.choices.filter((c) => c.isCorrect).length, 1);
+      for (const ch of turn.choices) {
+        assert.ok(ch.textZh.length > 0 && ch.pinyin.length > 0 && ch.meaningVi.length > 0);
+        assert.ok(ch.npcReplyZh.length > 0 && ch.npcReplyPinyin.length > 0 && ch.npcReplyVi.length > 0);
+        assert.ok(ch.feedbackVi.length > 0);
+        assert.ok(validExpressions.has(ch.npcExpression), `Invalid expression ${ch.npcExpression} in ${ch.id}`);
+      }
+    }
+  }
+
+  // All 10/10 locations now have at least 1 playable HSK4 scenario
+  for (const loc of ROLEPLAY_LOCATIONS) {
+    assert.ok(
+      countPlayableScenariosAtLocation(ALL_ROLEPLAY_SCENARIOS, loc.id, 'HSK4') >= 1,
+      `Location ${loc.id} must have at least 1 playable HSK4 scenario`
+    );
+  }
+});
+
+test('Batch 6 VIP Expanded NPC Scenarios: 6 complete scenarios, 40 total, 14/14 NPCs covered, strict 8/8 lock + single EXP charge', () => {
+  assert.equal(EXPANDED_NPC_SCENARIOS.length, 6);
+  assert.equal(ALL_ROLEPLAY_SCENARIOS.length, 40);
+  assert.equal(Object.keys(SCENARIO_BY_ID).length, 40);
+
+  const expectedMeta: Array<{
+    id: string;
+    level: 'HSK3' | 'HSK4';
+    npcId: string;
+    locationId: string;
+    difficulty: 'easy' | 'medium' | 'hard';
+    npcUnlockExpCost: number;
+    unlockExpCost: number;
+    rewardExp: number;
+  }> = [
+    { id: 'exp_grab_tren_xe_hsk3', level: 'HSK3', npcId: 'tai_xe_grab', locationId: 'tren_xe', difficulty: 'medium', npcUnlockExpCost: 80, unlockExpCost: 0, rewardExp: 65 },
+    { id: 'exp_maxim_tren_xe_hsk3', level: 'HSK3', npcId: 'tai_xe_maxim', locationId: 'tren_xe', difficulty: 'medium', npcUnlockExpCost: 80, unlockExpCost: 0, rewardExp: 65 },
+    { id: 'exp_co_ban_rau_o_cho_hsk3', level: 'HSK3', npcId: 'co_ban_rau', locationId: 'o_cho', difficulty: 'hard', npcUnlockExpCost: 100, unlockExpCost: 0, rewardExp: 85 },
+    { id: 'exp_xanh_sm_tren_xe_hsk4', level: 'HSK4', npcId: 'tai_xe_xanh_sm', locationId: 'tren_xe', difficulty: 'medium', npcUnlockExpCost: 120, unlockExpCost: 0, rewardExp: 70 },
+    { id: 'exp_co_ban_sach_o_truong_hsk4', level: 'HSK4', npcId: 'co_ban_sach', locationId: 'o_truong', difficulty: 'hard', npcUnlockExpCost: 120, unlockExpCost: 0, rewardExp: 90 },
+    { id: 'exp_chu_ban_o_to_o_nha_hsk4', level: 'HSK4', npcId: 'chu_ban_o_to', locationId: 'o_nha', difficulty: 'hard', npcUnlockExpCost: 150, unlockExpCost: 0, rewardExp: 95 },
+  ];
+
+  const validExpressions = new Set(['neutral', 'happy', 'love', 'confused', 'annoyed', 'surprised']);
+
+  // Progress with only 7/8 core NPCs and huge EXP -> must remain strictly locked
+  const prog7Core = {
+    ...createDefaultRoleplayProgress(),
+    exp: 999,
+    completedCoreNpcIds: CORE_NPCS.slice(0, 7).map((n) => n.id),
+  };
+
+  // Progress with 8/8 core NPCs and 500 EXP -> eligible to unlock each VIP NPC once
+  const prog8Core = {
+    ...createDefaultRoleplayProgress(),
+    exp: 500,
+    completedCoreNpcIds: CORE_NPCS.map((n) => n.id),
+  };
+
+  for (const exp of expectedMeta) {
+    const sc = SCENARIO_BY_ID[exp.id];
+    assert.ok(sc, `Missing VIP scenario ${exp.id}`);
+    assert.equal(sc.level, exp.level);
+    assert.equal(sc.npcId, exp.npcId);
+    assert.equal(sc.locationId, exp.locationId);
+    assert.equal(sc.difficulty, exp.difficulty);
+    assert.equal(sc.unlockExpCost, 0, `${exp.id} must cost 0 EXP once VIP NPC is unlocked`);
+    assert.equal(sc.rewardExp, exp.rewardExp);
+    assert.ok(sc.targetVocab.length >= 5, `${exp.id} should have >= 5 targetVocab items`);
+    assert.equal(sc.turns.length, 3, `${exp.id} must have 3 turns`);
+
+    const npc = NPC_BY_ID[exp.npcId];
+    assert.ok(npc, `Missing NPC ${exp.npcId}`);
+    assert.equal(npc.group, 'expanded');
+    assert.equal(npc.unlockExpCost, exp.npcUnlockExpCost);
+
+    // Hard lock with 7/8 core NPCs
+    assert.equal(isScenarioUnlocked(prog7Core, sc, npc), false);
+    const blockedAttempt = unlockExpandedNpc(prog7Core, npc);
+    assert.equal(blockedAttempt.ok, false);
+    assert.equal(blockedAttempt.reason, 'need_all_core_npcs');
+
+    // Unlock with 8/8 core NPCs -> single EXP deduction, scenario immediately playable
+    assert.equal(isScenarioUnlocked(prog8Core, sc, npc), false);
+    const unlockedAttempt = unlockExpandedNpc(prog8Core, npc);
+    assert.equal(unlockedAttempt.ok, true);
+    assert.equal(unlockedAttempt.progress.exp, 500 - exp.npcUnlockExpCost);
+    assert.equal(isNpcUnlocked(unlockedAttempt.progress, npc), true);
+    assert.equal(isScenarioUnlocked(unlockedAttempt.progress, sc, npc), true);
+
+    // 2D World placement check
+    const effectiveNpcs = getEffectiveSceneNpcs(sc.locationId, ALL_ROLEPLAY_SCENARIOS, sc.level);
+    assert.ok(
+      effectiveNpcs.some((p) => p.npcId === sc.npcId),
+      `VIP NPC ${sc.npcId} must be placed in 2D location ${sc.locationId} for ${sc.level} (${sc.id})`
+    );
+    const npcScenarios = getScenariosForNpcAtLocation(ALL_ROLEPLAY_SCENARIOS, sc.npcId, sc.locationId, sc.level);
+    assert.ok(
+      npcScenarios.some((s) => s.id === sc.id),
+      `VIP scenario ${sc.id} must be retrievable for ${sc.npcId} at ${sc.locationId} (${sc.level})`
+    );
+
+    for (const turn of sc.turns) {
+      assert.ok(turn.npcLineZh.length > 0 && turn.npcLinePinyin.length > 0 && turn.npcLineVi.length > 0);
+      assert.equal(turn.choices.length, 3);
+      assert.equal(turn.choices.filter((c) => c.isCorrect).length, 1);
+      for (const ch of turn.choices) {
+        assert.ok(ch.textZh.length > 0 && ch.pinyin.length > 0 && ch.meaningVi.length > 0);
+        assert.ok(ch.npcReplyZh.length > 0 && ch.npcReplyPinyin.length > 0 && ch.npcReplyVi.length > 0);
+        assert.ok(ch.feedbackVi.length > 0);
+        assert.ok(validExpressions.has(ch.npcExpression), `Invalid expression ${ch.npcExpression} in ${ch.id}`);
+      }
+    }
+  }
+
+  // Grand check: all 14/14 NPCs (8 Core + 6 VIP Expanded) now have at least 1 playable scenario
+  for (const npc of ALL_ROLEPLAY_NPCS) {
+    const scenariosForNpc = ALL_ROLEPLAY_SCENARIOS.filter((s) => s.npcId === npc.id);
+    assert.ok(
+      scenariosForNpc.length >= 1,
+      `NPC ${npc.id} must have at least 1 playable scenario across ALL_ROLEPLAY_SCENARIOS`
+    );
+  }
+});
+
 
 
 

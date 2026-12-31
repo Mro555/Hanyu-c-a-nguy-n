@@ -3,16 +3,16 @@ import { DEMO_SCENARIOS } from './demoScenarios';
 import { HSK3_PART1_SCENARIOS } from './hsk3Part1';
 import { HSK3_PART2_SCENARIOS } from './hsk3Part2';
 import { HSK4_PART1_SCENARIOS } from './hsk4Part1';
-
-// Chặng 5/6: import { HSK4_PART2_SCENARIOS } from './hsk4Part2';
-// Chặng 6/6: import { EXPANDED_NPC_SCENARIOS } from './expandedNpc';
+import { HSK4_PART2_SCENARIOS } from './hsk4Part2';
+import { EXPANDED_NPC_SCENARIOS } from './expandedNpcs';
 
 export const ALL_ROLEPLAY_SCENARIOS: RoleplayScenario[] = [
   ...DEMO_SCENARIOS,
   ...HSK3_PART1_SCENARIOS,
   ...HSK3_PART2_SCENARIOS,
   ...HSK4_PART1_SCENARIOS,
-  // Batches 5–6 append cleanly here without changing any UI code.
+  ...HSK4_PART2_SCENARIOS,
+  ...EXPANDED_NPC_SCENARIOS,
 ];
 
 export const SCENARIO_BY_ID: Record<string, RoleplayScenario> =
