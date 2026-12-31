@@ -169,6 +169,7 @@ const POS_VIETNAMESE_MAP: Record<string, string> = {
   // Thán từ
   叹: 'Thán từ',
   ct: 'Thán từ',
+  int: 'Thán từ',
   // Từ tượng thanh
   拟声: 'Từ tượng thanh',
   tượng: 'Từ tượng thanh',
@@ -177,6 +178,7 @@ const POS_VIETNAMESE_MAP: Record<string, string> = {
   ttố: 'Tiền tố',
   后缀: 'Hậu tố',
   htố: 'Hậu tố',
+  词缀: 'Hậu tố',
   // Danh từ riêng
   专名: 'Danh từ riêng',
   专: 'Danh từ riêng',

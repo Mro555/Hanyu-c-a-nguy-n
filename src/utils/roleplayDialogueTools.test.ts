@@ -1,11 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { ALL_ROLEPLAY_SCENARIOS } from '../data/roleplayScenarios/index';
+import { AMBIENT_GREETINGS } from '../data/roleplayWorldConfig';
+import { ROLEPLAY_DICTIONARY } from '../data/roleplayDictionary';
 import {
   ROLEPLAY_FONT_SCALES,
   ROLEPLAY_PREFS_STORAGE_KEY,
   createDefaultDisplayPrefs,
   getGlobalRoleplayDictionary,
   loadRoleplayDisplayPrefs,
+  resolveRoleplayTargetVocabEntry,
   resolveShowPinyin,
   resolveShowVi,
   saveRoleplayDisplayPrefs,
@@ -140,3 +144,98 @@ test('Longest-match Chinese tokenizer prioritizes targetVocab, resolves compound
     sentence.slice(0, 5)
   );
 });
+
+test('ROLEPLAY_DICTIONARY achieves 100% zero-gap coverage across all 40 scenarios (Đợt 1–6) and 14 ambient greetings', () => {
+  const validHskLevels = new Set([
+    'HSK 1',
+    'HSK 2',
+    'HSK 3',
+    'HSK 4',
+    'HSK 5+',
+    'Khẩu ngữ',
+  ]);
+
+  assert.ok(
+    Object.keys(ROLEPLAY_DICTIONARY).length >= 900,
+    'ROLEPLAY_DICTIONARY should contain comprehensive supplemental entries'
+  );
+
+  // Every entry in ROLEPLAY_DICTIONARY itself must have all 4 mandatory fields
+  for (const [key, entry] of Object.entries(ROLEPLAY_DICTIONARY)) {
+    assert.equal(entry.hanzi, key);
+    assert.ok(entry.pinyin.trim().length > 0, `Missing pinyin for ${key}`);
+    assert.ok(entry.pos.trim().length > 0, `Missing pos for ${key}`);
+    assert.ok(!/[\u4e00-\u9fff]/.test(entry.pos), `POS must be Vietnamese for ${key}: ${entry.pos}`);
+    assert.ok(entry.meaningVi.trim().length > 0, `Missing meaningVi for ${key}`);
+    assert.ok(
+      validHskLevels.has(entry.hskLevel),
+      `Invalid hskLevel for ${key}: ${entry.hskLevel}`
+    );
+  }
+
+  let totalChineseTokens = 0;
+
+  // Scan every single NPC line, A/B/C choice, NPC reply, and targetVocab across all 40 scenarios
+  for (const sc of ALL_ROLEPLAY_SCENARIOS) {
+    for (const tv of sc.targetVocab) {
+      const resolved = resolveRoleplayTargetVocabEntry(tv, sc.lessonRef);
+      assert.ok(resolved.pinyin.trim().length > 0, `Missing targetVocab pinyin: ${sc.id}/${tv.hanzi}`);
+      assert.ok(resolved.pos.trim().length > 0, `Missing targetVocab pos: ${sc.id}/${tv.hanzi}`);
+      assert.ok(!/[\u4e00-\u9fff]/.test(resolved.pos), `Non-Vietnamese POS for targetVocab ${tv.hanzi}: ${resolved.pos}`);
+      assert.ok(resolved.meaningVi.trim().length > 0, `Missing targetVocab meaningVi: ${sc.id}/${tv.hanzi}`);
+      assert.ok(validHskLevels.has(resolved.hskLevel), `Invalid targetVocab hskLevel: ${tv.hanzi}`);
+    }
+
+    for (const turn of sc.turns) {
+      const lines = [
+        turn.npcLineZh,
+        ...turn.choices.flatMap((c) => [c.textZh, c.npcReplyZh]),
+      ];
+      for (const line of lines) {
+        const tokens = tokenizeRoleplayChinese(line, sc.targetVocab);
+        assert.equal(tokens.map((t) => t.text).join(''), line);
+        for (const tok of tokens) {
+          if (!tok.isChinese) continue;
+          totalChineseTokens++;
+          assert.ok(tok.entry, `Null dictionary entry for "${tok.text}" in "${line}"`);
+          assert.ok(tok.entry.pinyin.trim().length > 0, `Empty pinyin for "${tok.text}"`);
+          assert.ok(tok.entry.pos.trim().length > 0, `Empty pos for "${tok.text}"`);
+          assert.ok(
+            !/[\u4e00-\u9fff]/.test(tok.entry.pos) && tok.entry.pos !== 'int.',
+            `POS must be clean Vietnamese for "${tok.text}": got "${tok.entry.pos}"`
+          );
+          assert.ok(tok.entry.meaningVi.trim().length > 0, `Empty meaningVi for "${tok.text}"`);
+          assert.ok(
+            validHskLevels.has(tok.entry.hskLevel),
+            `Invalid hskLevel for "${tok.text}": ${tok.entry.hskLevel}`
+          );
+        }
+      }
+    }
+  }
+
+  // Scan all 14 NPC ambient greetings
+  for (const [npcId, gr] of Object.entries(AMBIENT_GREETINGS)) {
+    const tokens = tokenizeRoleplayChinese(gr.lineZh, []);
+    for (const tok of tokens) {
+      if (!tok.isChinese) continue;
+      totalChineseTokens++;
+      assert.ok(tok.entry, `Null entry in ambient greeting (${npcId}): "${tok.text}"`);
+      assert.ok(tok.entry.pinyin.trim().length > 0);
+      assert.ok(tok.entry.pos.trim().length > 0);
+      assert.ok(tok.entry.meaningVi.trim().length > 0);
+      assert.ok(validHskLevels.has(tok.entry.hskLevel));
+    }
+  }
+
+  assert.ok(totalChineseTokens >= 10000, `Expected >= 10,000 scanned tokens, got ${totalChineseTokens}`);
+
+  // Key idioms & compounds resolve cleanly as single interactive tokens
+  const idiomTokens = tokenizeRoleplayChinese('物美价廉，好心当成驴肝肺，循序渐进，性价比很高，鸳鸯锅！');
+  for (const expected of ['物美价廉', '好心当成驴肝肺', '循序渐进', '性价比', '鸳鸯锅']) {
+    const match = idiomTokens.find((t) => t.text === expected);
+    assert.ok(match && match.entry, `Expected compound/idiom "${expected}" to match as a single token`);
+    assert.ok(match.entry.pos.length > 0 && validHskLevels.has(match.entry.hskLevel));
+  }
+});
+

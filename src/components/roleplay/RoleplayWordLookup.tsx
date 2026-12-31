@@ -231,7 +231,7 @@ export const WordLookupPopover: React.FC<WordLookupPopoverProps> = ({
               >
                 {word}
               </span>
-              {entry?.sourceBadge && (
+              {entry?.sourceBadge && entry.sourceBadge !== entry.hskLevel && (
                 <span
                   data-testid="rp-lookup-badge"
                   className={`px-2 py-0.5 rounded-lg text-[11px] font-extrabold border ${
@@ -293,8 +293,29 @@ export const WordLookupPopover: React.FC<WordLookupPopoverProps> = ({
             <>
               <div className="flex items-center gap-2 flex-wrap">
                 {entry.pos && (
-                  <span className="px-2 py-0.5 rounded-md bg-indigo-500/25 border border-indigo-300/35 text-[11px] font-bold text-indigo-200">
+                  <span
+                    data-testid="rp-lookup-pos"
+                    className="px-2 py-0.5 rounded-md bg-indigo-500/25 border border-indigo-300/35 text-[11px] font-bold text-indigo-200"
+                  >
                     {formatPartOfSpeech(entry.pos)}
+                  </span>
+                )}
+                {entry.hskLevel && (
+                  <span
+                    data-testid="rp-lookup-hsk"
+                    className={`px-2 py-0.5 rounded-md border text-[11px] font-extrabold ${
+                      entry.hskLevel === 'HSK 1' || entry.hskLevel === 'HSK 2'
+                        ? 'bg-emerald-500/20 border-emerald-300/40 text-emerald-200'
+                        : entry.hskLevel === 'HSK 3'
+                          ? 'bg-sky-500/20 border-sky-300/40 text-sky-200'
+                          : entry.hskLevel === 'HSK 4'
+                            ? 'bg-amber-500/20 border-amber-300/45 text-amber-200'
+                            : entry.hskLevel === 'HSK 5+'
+                              ? 'bg-violet-500/25 border-violet-300/40 text-violet-200'
+                              : 'bg-teal-500/20 border-teal-300/40 text-teal-200'
+                    }`}
+                  >
+                    {entry.hskLevel}
                   </span>
                 )}
               </div>

@@ -1,7 +1,14 @@
 import { BASE_DICTIONARY } from '../data/dictionary';
 import { INITIAL_LESSONS } from '../data/index';
 import { HSK4_INITIAL_LESSONS } from '../data/hsk4/index';
+import {
+  ROLEPLAY_DICTIONARY,
+  RoleplayHskLevel,
+} from '../data/roleplayDictionary';
 import { RoleplayDifficulty, TargetVocabItem } from '../types/roleplayGame';
+import { formatPartOfSpeech } from './chinese';
+
+export type { RoleplayHskLevel };
 
 export type RoleplayFontSize = 'small' | 'medium' | 'large';
 
@@ -24,7 +31,9 @@ export interface RoleplayDictEntry {
   pinyin: string;
   meaningVi: string;
   hanViet?: string;
-  pos?: string;
+  pos: string;
+  hskLevel: RoleplayHskLevel;
+  lessonRef?: string;
   sourceBadge: string;
   isTargetVocab?: boolean;
 }
@@ -244,14 +253,34 @@ const CONVERSATIONAL_FALLBACK_DICT: Record<
   您: { pinyin: 'nín', meaningVi: 'ngài, bác, ông/bà (kính trọng)', pos: '代' },
 };
 
+export function normalizeRoleplayHskLevel(raw?: string): RoleplayHskLevel {
+  if (!raw) return 'Khẩu ngữ';
+  const cleaned = raw.trim().toUpperCase();
+  if (cleaned === 'HSK 1' || cleaned === 'HSK1') return 'HSK 1';
+  if (cleaned === 'HSK 2' || cleaned === 'HSK2') return 'HSK 2';
+  if (cleaned === 'HSK 3' || cleaned === 'HSK3') return 'HSK 3';
+  if (cleaned === 'HSK 4' || cleaned === 'HSK4') return 'HSK 4';
+  if (
+    cleaned.startsWith('HSK 5') ||
+    cleaned.startsWith('HSK5') ||
+    cleaned.startsWith('HSK 6') ||
+    cleaned.startsWith('HSK6') ||
+    cleaned.startsWith('HSK 7')
+  ) {
+    return 'HSK 5+';
+  }
+  return 'Khẩu ngữ';
+}
+
 let cachedGlobalDict: Record<string, RoleplayDictEntry> | null = null;
 
 /**
  * Lazily builds & caches the unified Roleplay lookup dictionary across:
  * 1) Conversational fallback entries
  * 2) BASE_DICTIONARY (HSK 1–3 comprehensive base lexicon)
- * 3) All 18 HSK 3 lessons (tagged `HSK 3 · Bài X`)
- * 4) All 20 HSK 4 lessons (tagged `HSK 4 · Bài X`)
+ * 3) ROLEPLAY_DICTIONARY (complete supplemental Roleplay Đợt 1–6 lexicon with POS + HSK level)
+ * 4) All 18 HSK 3 lessons (tagged `HSK 3 · Bài X`)
+ * 5) All 20 HSK 4 lessons (tagged `HSK 4 · Bài X`)
  */
 export function getGlobalRoleplayDictionary(): Record<string, RoleplayDictEntry> {
   if (cachedGlobalDict) return cachedGlobalDict;
@@ -264,25 +293,44 @@ export function getGlobalRoleplayDictionary(): Record<string, RoleplayDictEntry>
       hanzi,
       pinyin: info.pinyin,
       meaningVi: info.meaningVi,
-      pos: info.pos,
-      sourceBadge: 'Từ thông dụng',
+      pos: formatPartOfSpeech(info.pos),
+      hskLevel: 'Khẩu ngữ',
+      sourceBadge: 'Khẩu ngữ',
     };
   }
 
   // Layer 2: App BASE_DICTIONARY
   for (const [hanzi, entry] of Object.entries(BASE_DICTIONARY)) {
     if (!hanzi) continue;
+    const hskLevel = normalizeRoleplayHskLevel(entry.hskLevel);
     map[hanzi] = {
       hanzi: entry.hanzi || hanzi,
       pinyin: entry.pinyin,
       meaningVi: entry.meaning,
       hanViet: entry.hanViet,
-      pos: entry.pos,
-      sourceBadge: entry.hskLevel ? `Từ điển ${entry.hskLevel}` : 'Từ điển HSK',
+      pos: formatPartOfSpeech(entry.pos),
+      hskLevel,
+      sourceBadge: entry.hskLevel ? `Từ điển ${entry.hskLevel}` : hskLevel,
     };
   }
 
-  // Layer 3: All 18 HSK 3 lessons (with exact lesson badge)
+  // Layer 3: Complete supplemental ROLEPLAY_DICTIONARY (Đợt 1–6)
+  for (const [hanzi, entry] of Object.entries(ROLEPLAY_DICTIONARY)) {
+    if (!hanzi) continue;
+    const existing = map[hanzi];
+    map[hanzi] = {
+      hanzi: entry.hanzi || hanzi,
+      pinyin: entry.pinyin,
+      meaningVi: entry.meaningVi,
+      hanViet: existing?.hanViet,
+      pos: formatPartOfSpeech(entry.pos),
+      hskLevel: entry.hskLevel,
+      lessonRef: entry.lessonRef,
+      sourceBadge: entry.lessonRef ?? entry.hskLevel,
+    };
+  }
+
+  // Layer 4: All 18 HSK 3 lessons (with exact lesson badge)
   const hsk3Ids = Object.keys(INITIAL_LESSONS)
     .map(Number)
     .sort((a, b) => a - b);
@@ -297,13 +345,15 @@ export function getGlobalRoleplayDictionary(): Record<string, RoleplayDictEntry>
         pinyin: v.pinyin,
         meaningVi: v.meaning,
         hanViet: v.hanViet ?? map[key]?.hanViet,
-        pos: v.pos,
+        pos: formatPartOfSpeech(v.pos),
+        hskLevel: 'HSK 3',
+        lessonRef: `HSK 3 · Bài ${lessonId}`,
         sourceBadge: `HSK 3 · Bài ${lessonId}`,
       };
     }
   }
 
-  // Layer 4: All 20 HSK 4 lessons (with exact lesson badge; keep HSK 3 badge if already taught earlier unless missing)
+  // Layer 5: All 20 HSK 4 lessons (with exact lesson badge; keep HSK 3 badge if already taught earlier unless missing)
   const hsk4Ids = Object.keys(HSK4_INITIAL_LESSONS)
     .map(Number)
     .sort((a, b) => a - b);
@@ -323,7 +373,9 @@ export function getGlobalRoleplayDictionary(): Record<string, RoleplayDictEntry>
         pinyin: v.pinyin,
         meaningVi: v.meaning,
         hanViet: v.hanViet ?? existing?.hanViet,
-        pos: v.pos,
+        pos: formatPartOfSpeech(v.pos),
+        hskLevel: 'HSK 4',
+        lessonRef: `HSK 4 · Bài ${lessonId}`,
         sourceBadge: `HSK 4 · Bài ${lessonId}`,
       };
     }
@@ -334,14 +386,53 @@ export function getGlobalRoleplayDictionary(): Record<string, RoleplayDictEntry>
 }
 
 /**
+ * Resolves a scenario's targetVocab chip into a complete RoleplayDictEntry
+ * with guaranteed pinyin, Vietnamese POS, meaningVi, and HSK level.
+ */
+export function resolveRoleplayTargetVocabEntry(
+  item: TargetVocabItem,
+  fallbackLessonRef?: string
+): RoleplayDictEntry {
+  const globalDict = getGlobalRoleplayDictionary();
+  const key = item.hanzi.trim();
+  const baseMatch = globalDict[key];
+
+  const inferredLevel: RoleplayHskLevel =
+    baseMatch?.hskLevel ??
+    (fallbackLessonRef?.includes('HSK 4')
+      ? 'HSK 4'
+      : fallbackLessonRef?.includes('HSK 3')
+        ? 'HSK 3'
+        : 'Khẩu ngữ');
+
+  const sourceBadge = baseMatch?.sourceBadge?.startsWith('HSK ')
+    ? `Từ trọng tâm · ${baseMatch.sourceBadge}`
+    : fallbackLessonRef
+      ? `Từ trọng tâm · ${fallbackLessonRef}`
+      : 'Từ trọng tâm';
+
+  return {
+    hanzi: key,
+    pinyin: item.pinyin || baseMatch?.pinyin || '',
+    meaningVi: item.meaningVi || baseMatch?.meaningVi || '',
+    hanViet: baseMatch?.hanViet,
+    pos: formatPartOfSpeech(baseMatch?.pos || 'Cụm giao tiếp'),
+    hskLevel: inferredLevel,
+    lessonRef: baseMatch?.lessonRef ?? fallbackLessonRef,
+    sourceBadge,
+    isTargetVocab: true,
+  };
+}
+
+/**
  * Longest-match Chinese tokenizer for Roleplay dialogue lines & choices.
- * Priority: scenario targetVocab -> HSK 3 (18 lessons) + HSK 4 (20 lessons) + BASE_DICTIONARY -> single Chinese char.
+ * Priority: scenario targetVocab -> HSK 3 (18 lessons) + HSK 4 (20 lessons) + ROLEPLAY_DICTIONARY + BASE_DICTIONARY.
  * Non-CJK punctuation, spaces, and digits are preserved as non-interactive tokens.
  */
 export function tokenizeRoleplayChinese(
   text: string,
   targetVocab: TargetVocabItem[] = [],
-  maxWordLen = 6
+  maxWordLen = 8
 ): RoleplayWordToken[] {
   if (!text) return [];
 
@@ -351,18 +442,7 @@ export function tokenizeRoleplayChinese(
   for (const item of targetVocab) {
     const key = item.hanzi.trim();
     if (!key) continue;
-    const baseMatch = globalDict[key];
-    targetMap[key] = {
-      hanzi: key,
-      pinyin: item.pinyin || baseMatch?.pinyin || '',
-      meaningVi: item.meaningVi || baseMatch?.meaningVi || '',
-      hanViet: baseMatch?.hanViet,
-      pos: baseMatch?.pos,
-      sourceBadge: baseMatch?.sourceBadge?.startsWith('HSK ')
-        ? `Từ trọng tâm · ${baseMatch.sourceBadge}`
-        : 'Từ trọng tâm',
-      isTargetVocab: true,
-    };
+    targetMap[key] = resolveRoleplayTargetVocabEntry(item);
   }
 
   const tokens: RoleplayWordToken[] = [];
@@ -388,7 +468,7 @@ export function tokenizeRoleplayChinese(
     let matchedToken: RoleplayWordToken | null = null;
 
     // Greedy longest-match: prefer targetVocab match at the same or longer length,
-    // otherwise longest match from global HSK 3 + HSK 4 + base dictionary.
+    // otherwise longest match from global HSK 3 + HSK 4 + Roleplay + base dictionary.
     for (let len = upper; len >= 1; len--) {
       const candidate = text.slice(i, i + len);
       // Ensure candidate contains only CJK chars (don't match across punctuation)

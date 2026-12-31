@@ -77,6 +77,7 @@ import {
   RoleplayFontSize,
   RoleplayWordToken,
   loadRoleplayDisplayPrefs,
+  resolveRoleplayTargetVocabEntry,
   resolveShowPinyin,
   resolveShowVi,
   saveRoleplayDisplayPrefs,
@@ -1916,13 +1917,10 @@ export function RoleplayGame({
                         speakZh(v.hanzi);
                         setActiveLookup({
                           word: v.hanzi,
-                          entry: {
-                            hanzi: v.hanzi,
-                            pinyin: v.pinyin,
-                            meaningVi: v.meaningVi,
-                            sourceBadge: `Từ trọng tâm · ${dialogue.scenario.lessonRef}`,
-                            isTargetVocab: true,
-                          },
+                          entry: resolveRoleplayTargetVocabEntry(
+                            v,
+                            dialogue.scenario.lessonRef
+                          ),
                           contextSentenceZh: activeTurn.npcLineZh,
                           contextSentenceVi: activeTurn.npcLineVi,
                         });

@@ -12,6 +12,7 @@ import {
 import { ALL_ROLEPLAY_SCENARIOS, SCENARIO_BY_ID } from '../data/roleplayScenarios';
 import { HSK3_PART1_SCENARIOS } from '../data/roleplayScenarios/hsk3Part1';
 import { HSK3_PART2_SCENARIOS } from '../data/roleplayScenarios/hsk3Part2';
+import { HSK3_PART3_SCENARIOS } from '../data/roleplayScenarios/hsk3Part3';
 import { HSK4_PART1_SCENARIOS } from '../data/roleplayScenarios/hsk4Part1';
 import { HSK4_PART2_SCENARIOS } from '../data/roleplayScenarios/hsk4Part2';
 import { EXPANDED_NPC_SCENARIOS } from '../data/roleplayScenarios/expandedNpcs';
@@ -321,9 +322,8 @@ test('2D Exploration helpers: clampPlayerX, proximity detection, and initial lev
   assert.equal(getInitialLocationForLevel('HSK4'), 'phong_khach');
   assert.ok(countPlayableScenariosAtLocation(ALL_ROLEPLAY_SCENARIOS, 'o_bep', 'HSK3') >= 2);
   assert.ok(countPlayableScenariosAtLocation(ALL_ROLEPLAY_SCENARIOS, 'phong_khach', 'HSK4') >= 1);
-  assert.equal(
-    getScenariosForNpcAtLocation(ALL_ROLEPLAY_SCENARIOS, 'me', 'o_bep', 'HSK3').length,
-    2
+  assert.ok(
+    getScenariosForNpcAtLocation(ALL_ROLEPLAY_SCENARIOS, 'me', 'o_bep', 'HSK3').length >= 2
   );
   assert.ok(
     getScenariosForNpcAtLocation(ALL_ROLEPLAY_SCENARIOS, 'bo', 'phong_khach', 'HSK4').length >= 2
@@ -607,8 +607,8 @@ test('Batch 5 HSK 4 Hạ (Lessons 11–20) Real-World Scenarios: 8 complete scen
 
 test('Batch 6 VIP Expanded NPC Scenarios: 6 complete scenarios, 40 total, 14/14 NPCs covered, strict 8/8 lock + single EXP charge', () => {
   assert.equal(EXPANDED_NPC_SCENARIOS.length, 6);
-  assert.equal(ALL_ROLEPLAY_SCENARIOS.length, 40);
-  assert.equal(Object.keys(SCENARIO_BY_ID).length, 40);
+  assert.ok(ALL_ROLEPLAY_SCENARIOS.length >= 40);
+  assert.equal(Object.keys(SCENARIO_BY_ID).length, ALL_ROLEPLAY_SCENARIOS.length);
 
   const expectedMeta: Array<{
     id: string;
@@ -708,6 +708,79 @@ test('Batch 6 VIP Expanded NPC Scenarios: 6 complete scenarios, 40 total, 14/14 
       `NPC ${npc.id} must have at least 1 playable scenario across ALL_ROLEPLAY_SCENARIOS`
     );
   }
+});
+
+test('HSK 3 Part 3 (10 new scenarios): covers all 10 locations & 8 core NPCs, total 50 unique scenarios', () => {
+  assert.equal(HSK3_PART3_SCENARIOS.length, 10);
+  assert.equal(ALL_ROLEPLAY_SCENARIOS.length, 50);
+  assert.equal(Object.keys(SCENARIO_BY_ID).length, 50);
+
+  const expectedMeta: Array<{
+    id: string;
+    npcId: string;
+    locationId: string;
+    difficulty: 'easy' | 'medium' | 'hard';
+    unlockExpCost: number;
+    rewardExp: number;
+  }> = [
+    { id: 'hsk3_extra_01_me_o_bep_jiaozi', npcId: 'me', locationId: 'o_bep', difficulty: 'easy', unlockExpCost: 0, rewardExp: 35 },
+    { id: 'hsk3_extra_02_bo_cong_vien_sanbu', npcId: 'bo', locationId: 'cong_vien', difficulty: 'easy', unlockExpCost: 0, rewardExp: 35 },
+    { id: 'hsk3_extra_03_em_gai_o_nha_zuoye', npcId: 'em_gai', locationId: 'o_nha', difficulty: 'easy', unlockExpCost: 0, rewardExp: 35 },
+    { id: 'hsk3_extra_04_anh_quan_an_qingke', npcId: 'anh', locationId: 'quan_an', difficulty: 'medium', unlockExpCost: 40, rewardExp: 50 },
+    { id: 'hsk3_extra_05_ban_gai_o_truong_tushuguan', npcId: 'ban_gai', locationId: 'o_truong', difficulty: 'medium', unlockExpCost: 40, rewardExp: 50 },
+    { id: 'hsk3_extra_06_hang_xom_phong_khach_cha', npcId: 'hang_xom', locationId: 'phong_khach', difficulty: 'medium', unlockExpCost: 50, rewardExp: 50 },
+    { id: 'hsk3_extra_07_co_ban_thit_o_cho_niunai', npcId: 'co_ban_thit', locationId: 'o_cho', difficulty: 'medium', unlockExpCost: 50, rewardExp: 50 },
+    { id: 'hsk3_extra_08_taxi_tren_xe_qifei', npcId: 'tai_xe_taxi', locationId: 'tren_xe', difficulty: 'hard', unlockExpCost: 70, rewardExp: 80 },
+    { id: 'hsk3_extra_09_ban_gai_mi_cay_paizhao', npcId: 'ban_gai', locationId: 'quan_mi_cay', difficulty: 'hard', unlockExpCost: 70, rewardExp: 80 },
+    { id: 'hsk3_extra_10_anh_khu_vui_choi_xiongmao', npcId: 'anh', locationId: 'khu_vui_choi', difficulty: 'hard', unlockExpCost: 70, rewardExp: 80 },
+  ];
+
+  const validExpressions = new Set(['neutral', 'happy', 'love', 'confused', 'annoyed', 'surprised']);
+  const coveredLocations = new Set<string>();
+  const coveredCoreNpcs = new Set<string>();
+
+  for (const exp of expectedMeta) {
+    const sc = SCENARIO_BY_ID[exp.id];
+    assert.ok(sc, `Missing scenario ${exp.id}`);
+    assert.equal(sc.level, 'HSK3');
+    assert.equal(sc.npcId, exp.npcId);
+    assert.equal(sc.locationId, exp.locationId);
+    assert.equal(sc.difficulty, exp.difficulty);
+    assert.equal(sc.unlockExpCost, exp.unlockExpCost);
+    assert.equal(sc.rewardExp, exp.rewardExp);
+    assert.ok(sc.targetVocab.length >= 5, `${exp.id} should have >= 5 targetVocab items`);
+    assert.equal(sc.turns.length, 3, `${exp.id} must have 3 turns`);
+
+    coveredLocations.add(sc.locationId);
+    coveredCoreNpcs.add(sc.npcId);
+
+    const effectiveNpcs = getEffectiveSceneNpcs(sc.locationId, ALL_ROLEPLAY_SCENARIOS, 'HSK3');
+    assert.ok(
+      effectiveNpcs.some((p) => p.npcId === sc.npcId),
+      `NPC ${sc.npcId} must be placed in 2D location ${sc.locationId} for HSK3 (${sc.id})`
+    );
+    const npcScenarios = getScenariosForNpcAtLocation(ALL_ROLEPLAY_SCENARIOS, sc.npcId, sc.locationId, 'HSK3');
+    assert.ok(
+      npcScenarios.some((s) => s.id === sc.id),
+      `Scenario ${sc.id} must be retrievable for ${sc.npcId} at ${sc.locationId}`
+    );
+
+    for (const turn of sc.turns) {
+      assert.ok(turn.npcLineZh.length > 0 && turn.npcLinePinyin.length > 0 && turn.npcLineVi.length > 0);
+      assert.equal(turn.choices.length, 3);
+      assert.equal(turn.choices.filter((c) => c.isCorrect).length, 1);
+      for (const ch of turn.choices) {
+        assert.ok(ch.textZh.length > 0 && ch.pinyin.length > 0 && ch.meaningVi.length > 0);
+        assert.ok(ch.npcReplyZh.length > 0 && ch.npcReplyPinyin.length > 0 && ch.npcReplyVi.length > 0);
+        assert.ok(ch.feedbackVi.length > 0);
+        assert.ok(validExpressions.has(ch.npcExpression), `Invalid expression ${ch.npcExpression} in ${ch.id}`);
+      }
+    }
+  }
+
+  // HSK 3 Part 3 alone covers all 10/10 locations and all 8/8 core NPCs
+  assert.equal(coveredLocations.size, 10, 'HSK 3 Part 3 must cover all 10 locations');
+  assert.equal(coveredCoreNpcs.size, 8, 'HSK 3 Part 3 must cover all 8 core NPCs');
 });
 
 
